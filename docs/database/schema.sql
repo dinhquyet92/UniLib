@@ -3,72 +3,178 @@
 -- Khoá ngoại xuyên schema chỉ được trỏ tới sáu bảng dữ liệu gốc: iam.person,
 -- iam.library, catalog.instance, catalog.item, catalog.collection,
 -- repository.digital_object.
--- Mỗi trường (tenant) có một CSDL riêng nạp từ tệp này, nên không bảng nào cần cột
--- tenant_id. Danh bạ các trường nằm ở control.sql.
+-- Mọi trường (tenant) dùng chung CSDL này. Ba lớp giữ dữ liệu không lẫn sang nhau:
+--   1. RLS bắt buộc trên mọi bảng, theo app.tenant_id của giao dịch.
+--   2. Khoá chính, khoá ngoại, ràng buộc duy nhất đều bắt đầu bằng tenant_id. Khoá
+--      ngoại cần điều này vì PostgreSQL kiểm khoá ngoại mà bỏ qua RLS.
+--   3. Ứng dụng nối bằng tài khoản không sở hữu bảng và không có BYPASSRLS.
 -- Đây là lược đồ thiết kế: khi hiện thực, tách thành migration theo module.
 
 BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- ràng buộc chống trùng lịch phòng
-CREATE EXTENSION IF NOT EXISTS citext;
+
+-- ============================================================ TENANCY (danh bạ các trường)
+CREATE SCHEMA tenancy;
+
+-- Trường của giao dịch hiện tại. Chưa đặt thì trả NULL: đọc ra 0 dòng, ghi bị từ chối.
+CREATE FUNCTION tenancy.current_tenant() RETURNS uuid LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT nullif(current_setting('app.tenant_id', true), '')::uuid
+$$;
+
+CREATE TABLE tenancy.tenant (
+  id              uuid PRIMARY KEY DEFAULT uuidv7(),
+  slug            text NOT NULL UNIQUE CHECK (slug ~ '^[a-z][a-z0-9]{1,20}$'),
+  name            text NOT NULL,
+  handle_prefix   text UNIQUE,                    -- '20.500.12345', của riêng từng trường
+  status          text NOT NULL DEFAULT 'provisioning'
+                  CHECK (status IN ('provisioning','active','suspended','closing')),
+  closing_at      timestamptz,                    -- bắt đầu rời đi; xoá được sau 30 ngày
+  storage_bytes   bigint  NOT NULL DEFAULT 1099511627776 CHECK (storage_bytes > 0),
+  requests_per_s  integer NOT NULL DEFAULT 100 CHECK (requests_per_s > 0),
+  worker_slots    integer NOT NULL DEFAULT 2   CHECK (worker_slots > 0),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  CHECK ((status = 'closing') = (closing_at IS NOT NULL))
+);
+
+-- id và slug đã nằm trong mọi bảng, tên bucket và chỉ mục, nên không đổi được.
+CREATE FUNCTION tenancy.keep_slug() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'tenant id/slug is immutable' USING ERRCODE = 'P0001';
+END $$;
+CREATE TRIGGER tenant_keep_slug BEFORE UPDATE ON tenancy.tenant FOR EACH ROW
+  WHEN (OLD.slug IS DISTINCT FROM NEW.slug OR OLD.id IS DISTINCT FROM NEW.id)
+  EXECUTE FUNCTION tenancy.keep_slug();
+
+CREATE TABLE tenancy.domain (
+  domain       text PRIMARY KEY                   -- một tên miền chỉ thuộc một trường
+               CHECK (domain ~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$'),
+  tenant_id    uuid NOT NULL REFERENCES tenancy.tenant,
+  app          text NOT NULL CHECK (app IN ('web','admin','media')),
+  is_primary   boolean NOT NULL DEFAULT false,    -- dùng cho URL chuẩn, sitemap, email
+  verified_at  timestamptz                        -- đã chứng minh sở hữu qua bản ghi DNS
+);
+CREATE UNIQUE INDEX one_primary_domain ON tenancy.domain (tenant_id, app) WHERE is_primary;
+
+CREATE TABLE tenancy.integration (
+  tenant_id   uuid NOT NULL REFERENCES tenancy.tenant,
+  kind        text NOT NULL CHECK (kind IN ('oidc','lms','sis','smtp')),
+  config      jsonb NOT NULL DEFAULT '{}',        -- {"issuer": "...", "client_id": "..."}
+  secret_ref  text CHECK (secret_ref LIKE 'vault:%'),  -- chỉ là đường dẫn tới Vault
+  PRIMARY KEY (tenant_id, kind),
+  CHECK (NOT config ?| ARRAY['client_secret','secret','password','private_key','token'])
+);
+
+-- Hỗ trợ kỹ thuật vào dữ liệu của trường: trường duyệt, có hạn, để lại dấu vết.
+CREATE TABLE tenancy.support_access (
+  id           uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id    uuid NOT NULL REFERENCES tenancy.tenant,
+  operator     text NOT NULL,
+  approved_by  text NOT NULL,                     -- người của trường
+  reason       text NOT NULL CHECK (length(reason) >= 10),
+  granted_at   timestamptz NOT NULL DEFAULT now(),
+  expires_at   timestamptz NOT NULL,
+  CHECK (approved_by <> operator),
+  CHECK (expires_at > granted_at AND expires_at <= granted_at + interval '4 hours')
+);
+
+-- Ứng dụng không đọc được các bảng trên, chỉ gọi các lối vào hẹp dưới đây.
+-- Tên miền lạ, chưa xác minh hoặc trường không hoạt động: không có dòng nào, trả 404.
+CREATE FUNCTION tenancy.resolve(p_domain text)
+RETURNS TABLE (tenant_id uuid, slug text, app text, requests_per_s integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT t.id, t.slug, d.app, t.requests_per_s
+    FROM tenancy.domain d JOIN tenancy.tenant t ON t.id = d.tenant_id
+   WHERE d.domain = lower(p_domain) AND d.verified_at IS NOT NULL AND t.status = 'active'
+$$;
+CREATE FUNCTION tenancy.active_tenants()              -- cho tác vụ nền đi lần lượt từng trường
+RETURNS TABLE (tenant_id uuid, slug text, worker_slots integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT id, slug, worker_slots FROM tenancy.tenant WHERE status = 'active'
+$$;
+CREATE VIEW tenancy.my_tenant WITH (security_barrier) AS
+  SELECT id, slug, name, handle_prefix, storage_bytes FROM tenancy.tenant
+   WHERE id = tenancy.current_tenant();
+CREATE VIEW tenancy.my_integration WITH (security_barrier) AS
+  SELECT kind, config, secret_ref FROM tenancy.integration
+   WHERE tenant_id = tenancy.current_tenant();
 
 -- ============================================================ IAM
 CREATE SCHEMA iam;
 
 CREATE TABLE iam.library (                   -- cơ sở / chi nhánh / kho
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
-  code        text NOT NULL UNIQUE,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  code        text NOT NULL,
   name        jsonb NOT NULL,                -- {"vi": "...", "en": "..."}
-  timezone    text NOT NULL DEFAULT 'Asia/Ho_Chi_Minh'
+  timezone    text NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, code)
 );
 
 CREATE TABLE iam.person (
-  id            uuid PRIMARY KEY DEFAULT uuidv7(),
-  external_id   text UNIQUE,                 -- mã SV/CB từ hệ thống đào tạo / nhân sự
-  idp_subject   text UNIQUE,                 -- claim "sub" từ WSO2
-  email         citext UNIQUE,
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  external_id   text,                        -- mã SV/CB từ hệ thống đào tạo / nhân sự
+  idp_subject   text,                        -- claim "sub" từ WSO2
+  email         text CHECK (email = lower(email)),         -- không dùng citext, xem cuối tệp
   full_name     text NOT NULL,
   status        text NOT NULL DEFAULT 'active'
                 CHECK (status IN ('active','suspended','departed','erased')),
   source        text NOT NULL DEFAULT 'sis' CHECK (source IN ('sis','hr','local')),
   synced_at     timestamptz,
-  created_at    timestamptz NOT NULL DEFAULT now()
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, external_id),
+  UNIQUE (tenant_id, idp_subject),
+  UNIQUE (tenant_id, email)
 );
 
 -- Một người có thể vừa là học viên cao học vừa là trợ giảng.
 CREATE TABLE iam.affiliation (
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
-  person_id   uuid NOT NULL REFERENCES iam.person ON DELETE CASCADE,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  person_id   uuid NOT NULL,
   kind        text NOT NULL CHECK (kind IN
               ('undergraduate','postgraduate','lecturer','staff','alumni','guest')),
   org_unit    text,                          -- mã khoa / viện
   valid       daterange NOT NULL,
-  EXCLUDE USING gist (person_id WITH =, kind WITH =,
-                      (coalesce(org_unit,'')) WITH =, valid WITH &&)
+  EXCLUDE USING gist (tenant_id WITH =, person_id WITH =, kind WITH =,
+                      (coalesce(org_unit,'')) WITH =, valid WITH &&),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE
 );
 
 CREATE TABLE iam.role_grant (                -- vai trò nghiệp vụ, có phạm vi
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
-  person_id   uuid NOT NULL REFERENCES iam.person ON DELETE CASCADE,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  person_id   uuid NOT NULL,
   role        text NOT NULL,                 -- 'cataloger', 'circulation_desk', ...
-  library_id  uuid REFERENCES iam.library,   -- NULL = toàn hệ thống
-  granted_by  uuid REFERENCES iam.person,
+  library_id  uuid,                          -- NULL = toàn hệ thống
+  granted_by  uuid,
   expires_at  timestamptz,
-  UNIQUE NULLS NOT DISTINCT (person_id, role, library_id)
+  UNIQUE NULLS NOT DISTINCT (tenant_id, person_id, role, library_id),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library,
+  FOREIGN KEY (tenant_id, granted_by) REFERENCES iam.person
 );
 
 -- ============================================================ CATALOG
 CREATE SCHEMA catalog;
 
 CREATE TABLE catalog.work (                  -- tác phẩm trừu tượng, gom các ấn bản
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
   title       text NOT NULL,
-  created_at  timestamptz NOT NULL DEFAULT now()
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
 );
 
 CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ người dùng tìm thấy
-  id             uuid PRIMARY KEY DEFAULT uuidv7(),
-  work_id        uuid REFERENCES catalog.work,
+  tenant_id      uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id             uuid NOT NULL DEFAULT uuidv7(),
+  work_id        uuid,
   kind           text NOT NULL CHECK (kind IN
                  ('book','textbook','thesis','article','journal','dataset',
                   'audio','video','map','other')),
@@ -86,94 +192,134 @@ CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ ng�
   version        integer NOT NULL DEFAULT 1, -- khoá lạc quan khi nhiều người biên mục
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
-  CHECK (visibility <> 'public' OR first_public_at IS NOT NULL)
+  CHECK (visibility <> 'public' OR first_public_at IS NOT NULL),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, work_id) REFERENCES catalog.work
 );
-CREATE INDEX ON catalog.instance (work_id);
-CREATE INDEX instance_harvest ON catalog.instance (updated_at, id)  -- OAI-PMH
+CREATE INDEX ON catalog.instance (tenant_id, work_id);
+CREATE INDEX instance_harvest ON catalog.instance (tenant_id, updated_at, id)  -- OAI-PMH
   WHERE first_public_at IS NOT NULL;
 
 CREATE TABLE catalog.collection (            -- bộ sưu tập: "scope" của REST, "set" của OAI
-  id        uuid PRIMARY KEY DEFAULT uuidv7(),
-  parent_id uuid REFERENCES catalog.collection,
-  code      text NOT NULL UNIQUE,
-  name      jsonb NOT NULL
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id        uuid NOT NULL DEFAULT uuidv7(),
+  parent_id uuid,
+  code      text NOT NULL,
+  name      jsonb NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, parent_id) REFERENCES catalog.collection,
+  UNIQUE (tenant_id, code)
 );
 CREATE TABLE catalog.instance_collection (
-  instance_id   uuid NOT NULL REFERENCES catalog.instance ON DELETE CASCADE,
-  collection_id uuid NOT NULL REFERENCES catalog.collection,
-  PRIMARY KEY (instance_id, collection_id)
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  instance_id   uuid NOT NULL,
+  collection_id uuid NOT NULL,
+  PRIMARY KEY (tenant_id, instance_id, collection_id),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, collection_id) REFERENCES catalog.collection
 );
-CREATE INDEX ON catalog.instance_collection (collection_id);
+CREATE INDEX ON catalog.instance_collection (tenant_id, collection_id);
 
 CREATE TABLE catalog.identifier (
-  instance_id uuid NOT NULL REFERENCES catalog.instance ON DELETE CASCADE,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  instance_id uuid NOT NULL,
   scheme      text NOT NULL CHECK (scheme IN
               ('isbn','issn','doi','handle','oclc','local')),
   value       text NOT NULL,                 -- đã chuẩn hoá (ISBN-13 bỏ gạch)
-  PRIMARY KEY (scheme, value, instance_id)   -- ISBN thực tế có thể bị in trùng
+  PRIMARY KEY (tenant_id, scheme, value, instance_id),   -- ISBN thực tế có thể bị in trùng
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance ON DELETE CASCADE
 );
-CREATE INDEX ON catalog.identifier (instance_id);
+CREATE INDEX ON catalog.identifier (tenant_id, instance_id);
 CREATE UNIQUE INDEX one_target_per_handle     -- liên kết cố định chỉ trỏ một nơi
-  ON catalog.identifier (value) WHERE scheme = 'handle';
-CREATE SEQUENCE catalog.handle_suffix;        -- cấp số, không dùng lại
+  ON catalog.identifier (tenant_id, value) WHERE scheme = 'handle';
+CREATE TABLE catalog.handle_counter (        -- mỗi trường một dãy số, không dùng lại
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  last_value  bigint NOT NULL,
+  PRIMARY KEY (tenant_id)
+);
+CREATE FUNCTION catalog.next_handle_suffix() RETURNS bigint LANGUAGE sql AS $$
+  INSERT INTO catalog.handle_counter AS c (last_value) VALUES (1)
+  ON CONFLICT (tenant_id) DO UPDATE SET last_value = c.last_value + 1
+  RETURNING last_value
+$$;
 
 CREATE TABLE catalog.authority (             -- tên tác giả, đề mục đã kiểm soát
-  id        uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id        uuid NOT NULL DEFAULT uuidv7(),
   kind      text NOT NULL CHECK (kind IN ('person','organization','subject')),
   label     text NOT NULL,
   variants  text[] NOT NULL DEFAULT '{}',
-  uri       text UNIQUE,                     -- ORCID, ROR, LCSH...
-  person_id uuid REFERENCES iam.person       -- tác giả là người trong trường
+  uri       text,                            -- ORCID, ROR, LCSH...
+  person_id uuid,                            -- tác giả là người trong trường
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, uri),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person
 );
 
 CREATE TABLE catalog.contribution (
-  instance_id  uuid NOT NULL REFERENCES catalog.instance ON DELETE CASCADE,
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  instance_id  uuid NOT NULL,
   position     smallint NOT NULL,
-  authority_id uuid REFERENCES catalog.authority,
+  authority_id uuid,
   display_name text NOT NULL,
   role         text NOT NULL DEFAULT 'author',  -- author, advisor, editor, translator
-  PRIMARY KEY (instance_id, position)
+  PRIMARY KEY (tenant_id, instance_id, position),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, authority_id) REFERENCES catalog.authority
 );
-CREATE INDEX ON catalog.contribution (authority_id);
+CREATE INDEX ON catalog.contribution (tenant_id, authority_id);
 
 CREATE TABLE catalog.instance_subject (
-  instance_id  uuid NOT NULL REFERENCES catalog.instance ON DELETE CASCADE,
-  authority_id uuid NOT NULL REFERENCES catalog.authority,
-  PRIMARY KEY (instance_id, authority_id)
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  instance_id  uuid NOT NULL,
+  authority_id uuid NOT NULL,
+  PRIMARY KEY (tenant_id, instance_id, authority_id),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, authority_id) REFERENCES catalog.authority
 );
 
 CREATE TABLE catalog.item (                  -- bản in vật lý
-  id           uuid PRIMARY KEY DEFAULT uuidv7(),
-  instance_id  uuid NOT NULL REFERENCES catalog.instance,
-  library_id   uuid NOT NULL REFERENCES iam.library,
-  barcode      text NOT NULL UNIQUE,
-  rfid_uid     text UNIQUE,
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  instance_id  uuid NOT NULL,
+  library_id   uuid NOT NULL,
+  barcode      text NOT NULL,
+  rfid_uid     text,
   call_number  text,
   shelf        text,
   loan_type    text NOT NULL DEFAULT 'standard',  -- standard, short, reference
   condition    text NOT NULL DEFAULT 'normal'
-               CHECK (condition IN ('normal','repair','lost','withdrawn'))
+               CHECK (condition IN ('normal','repair','lost','withdrawn')),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance,
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library,
+  UNIQUE (tenant_id, barcode),
+  UNIQUE (tenant_id, rfid_uid)
 );
-CREATE INDEX ON catalog.item (instance_id);
+CREATE INDEX ON catalog.item (tenant_id, instance_id);
 
 -- ============================================================ REPOSITORY (tài liệu số)
 CREATE SCHEMA repository;
 
 CREATE TABLE repository.digital_object (
-  id            uuid PRIMARY KEY DEFAULT uuidv7(),  -- mã tệp cố định cho bên ngoài
-  instance_id   uuid NOT NULL REFERENCES catalog.instance,
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),     -- mã tệp cố định cho bên ngoài
+  instance_id   uuid NOT NULL,
   label         text NOT NULL,               -- 'Toàn văn', 'Phụ lục', 'Dữ liệu'
-  created_at    timestamptz NOT NULL DEFAULT now()
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance
 );
-CREATE INDEX ON repository.digital_object (instance_id);
+CREATE INDEX ON repository.digital_object (tenant_id, instance_id);
 
 CREATE TABLE repository.file (               -- bất biến: sửa = thêm phiên bản mới
-  id                uuid PRIMARY KEY DEFAULT uuidv7(),
-  digital_object_id uuid NOT NULL REFERENCES repository.digital_object,
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
+  digital_object_id uuid NOT NULL,
   version           integer NOT NULL,
   role              text NOT NULL CHECK (role IN
                     ('original','reading','ocr_text','page_images','thumbnail','hls')),
-  storage_key       text NOT NULL UNIQUE,
+  storage_key       text NOT NULL,
   media_type        text NOT NULL,
   byte_size         bigint NOT NULL CHECK (byte_size >= 0),
   sha256            bytea NOT NULL CHECK (octet_length(sha256) = 32),
@@ -181,15 +327,19 @@ CREATE TABLE repository.file (               -- bất biến: sửa = thêm phi�
                     CHECK (scan_status IN ('pending','clean','infected','failed')),
   fixity_checked_at timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (digital_object_id, version, role)
+  UNIQUE (tenant_id, digital_object_id, version, role),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object,
+  UNIQUE (tenant_id, storage_key)
 );
-CREATE INDEX ON repository.file (sha256);    -- phát hiện nộp trùng
+CREATE INDEX ON repository.file (tenant_id, sha256);    -- phát hiện nộp trùng
 
 CREATE TABLE repository.submission (         -- nộp khoá luận, luận văn, bài báo
-  id            uuid PRIMARY KEY DEFAULT uuidv7(),
-  submitter_id  uuid NOT NULL REFERENCES iam.person,
-  instance_id   uuid REFERENCES catalog.instance,   -- có khi được duyệt
-  collection_id uuid NOT NULL REFERENCES catalog.collection,
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  submitter_id  uuid NOT NULL,
+  instance_id   uuid,                               -- có khi được duyệt
+  collection_id uuid NOT NULL,
   metadata      jsonb NOT NULL,
   state         text NOT NULL DEFAULT 'draft' CHECK (state IN
                 ('draft','submitted','advisor_review','library_review',
@@ -198,15 +348,20 @@ CREATE TABLE repository.submission (         -- nộp khoá luận, luận văn,
   version       integer NOT NULL DEFAULT 1,
   updated_at    timestamptz NOT NULL DEFAULT now(),
   CHECK (state = 'draft' OR licence_agreed_at IS NOT NULL),
-  CHECK (state <> 'published' OR instance_id IS NOT NULL)
+  CHECK (state <> 'published' OR instance_id IS NOT NULL),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, submitter_id) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance,
+  FOREIGN KEY (tenant_id, collection_id) REFERENCES catalog.collection
 );
-CREATE INDEX ON repository.submission (state, updated_at);
+CREATE INDEX ON repository.submission (tenant_id, state, updated_at);
 
 -- ============================================================ ACCESS (quyền đọc)
 CREATE SCHEMA access;
 
 CREATE TABLE access.licence (                -- căn cứ pháp lý để phục vụ tài liệu
-  id                uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
   name              text NOT NULL,
   basis             text NOT NULL CHECK (basis IN
                     ('open_licence','public_domain','author_grant',
@@ -216,37 +371,48 @@ CREATE TABLE access.licence (                -- căn cứ pháp lý để phục
   allow_print       boolean NOT NULL DEFAULT false,
   allow_ai          boolean NOT NULL DEFAULT false,  -- có được đưa vào chỉ mục AI
   concurrent_limit  integer CHECK (concurrent_limit > 0),  -- NULL = không giới hạn
-  valid             daterange NOT NULL
+  valid             daterange NOT NULL,
+  PRIMARY KEY (tenant_id, id)
 );
 
 CREATE TABLE access.policy (                 -- mặc định từ chối: không có dòng = không đọc
-  id                uuid PRIMARY KEY DEFAULT uuidv7(),
-  digital_object_id uuid NOT NULL REFERENCES repository.digital_object,
-  licence_id        uuid NOT NULL REFERENCES access.licence,
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
+  digital_object_id uuid NOT NULL,
+  licence_id        uuid NOT NULL,
   level             text NOT NULL CHECK (level IN
                     ('open','authenticated','read_online','controlled_loan','closed')),
   affiliations      text[],                  -- NULL = mọi nhóm đã đăng nhập
   course_ids        uuid[],                  -- NULL = không giới hạn theo học phần
   onsite_only       boolean NOT NULL DEFAULT false,
   embargo_until     date,
-  UNIQUE (digital_object_id)
+  UNIQUE (tenant_id, digital_object_id),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object,
+  FOREIGN KEY (tenant_id, licence_id) REFERENCES access.licence
 );
 
 CREATE TABLE access.digital_loan (
-  id                uuid PRIMARY KEY DEFAULT uuidv7(),
-  licence_id        uuid NOT NULL REFERENCES access.licence,
-  digital_object_id uuid NOT NULL REFERENCES repository.digital_object,
-  person_id         uuid NOT NULL REFERENCES iam.person,
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
+  licence_id        uuid NOT NULL,
+  digital_object_id uuid NOT NULL,
+  person_id         uuid NOT NULL,
   starts_at         timestamptz NOT NULL DEFAULT now(),
   due_at            timestamptz NOT NULL,
   ended_at          timestamptz,             -- trả sớm hoặc hết hạn (worker đóng)
-  lcp_licence_id    text UNIQUE,             -- khi cấp bản đọc ngoại tuyến
-  CHECK (due_at > starts_at)
+  lcp_licence_id    text,                    -- khi cấp bản đọc ngoại tuyến
+  CHECK (due_at > starts_at),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, licence_id) REFERENCES access.licence,
+  FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
+  UNIQUE (tenant_id, lcp_licence_id)
 );
 CREATE UNIQUE INDEX one_open_digital_loan
-  ON access.digital_loan (digital_object_id, person_id) WHERE ended_at IS NULL;
+  ON access.digital_loan (tenant_id, digital_object_id, person_id) WHERE ended_at IS NULL;
 CREATE INDEX open_loans_by_object
-  ON access.digital_loan (digital_object_id, due_at) WHERE ended_at IS NULL;
+  ON access.digital_loan (tenant_id, digital_object_id, due_at) WHERE ended_at IS NULL;
 
 -- Mượn số có giới hạn bản đồng thời. Khoá dòng policy để tuần tự hoá các yêu cầu
 -- trên cùng một tài liệu; tài liệu khác nhau không chặn nhau.
@@ -300,8 +466,9 @@ END $$;
 CREATE SCHEMA circulation;
 
 CREATE TABLE circulation.rule (              -- chính sách mượn là dữ liệu, không phải code
-  id            uuid PRIMARY KEY DEFAULT uuidv7(),
-  library_id    uuid REFERENCES iam.library, -- NULL = mọi cơ sở
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  library_id    uuid,                        -- NULL = mọi cơ sở
   affiliation   text,                        -- NULL = mọi nhóm
   loan_type     text,                        -- NULL = mọi loại
   priority      integer NOT NULL,            -- số lớn thắng
@@ -309,136 +476,179 @@ CREATE TABLE circulation.rule (              -- chính sách mượn là dữ li
   loan_days     integer NOT NULL CHECK (loan_days >= 0),
   max_renewals  integer NOT NULL CHECK (max_renewals >= 0),
   fine_per_day  numeric(12,0) NOT NULL DEFAULT 0 CHECK (fine_per_day >= 0),
-  fine_cap      numeric(12,0) CHECK (fine_cap >= 0)
+  fine_cap      numeric(12,0) CHECK (fine_cap >= 0),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library
 );
 
 CREATE TABLE circulation.loan (
-  id             uuid PRIMARY KEY DEFAULT uuidv7(),
-  item_id        uuid NOT NULL REFERENCES catalog.item,
-  person_id      uuid REFERENCES iam.person,  -- NULL sau khi ẩn danh hoá lịch sử
-  library_id     uuid NOT NULL REFERENCES iam.library,
+  tenant_id      uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id             uuid NOT NULL DEFAULT uuidv7(),
+  item_id        uuid NOT NULL,
+  person_id      uuid,                        -- NULL sau khi ẩn danh hoá lịch sử
+  library_id     uuid NOT NULL,
   checked_out_at timestamptz NOT NULL DEFAULT now(),
   due_at         timestamptz NOT NULL,
   returned_at    timestamptz,
   renewals       integer NOT NULL DEFAULT 0,
   rule_snapshot  jsonb NOT NULL,              -- luật áp dụng lúc mượn, tránh đổi hồi tố
-  CHECK (person_id IS NOT NULL OR returned_at IS NOT NULL)
+  CHECK (person_id IS NOT NULL OR returned_at IS NOT NULL),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library
 );
 CREATE UNIQUE INDEX one_open_loan_per_item       -- một cuốn không thể ở hai nơi
-  ON circulation.loan (item_id) WHERE returned_at IS NULL;
-CREATE INDEX ON circulation.loan (person_id) WHERE returned_at IS NULL;
-CREATE INDEX ON circulation.loan (due_at)    WHERE returned_at IS NULL;
+  ON circulation.loan (tenant_id, item_id) WHERE returned_at IS NULL;
+CREATE INDEX ON circulation.loan (tenant_id, person_id) WHERE returned_at IS NULL;
+CREATE INDEX ON circulation.loan (tenant_id, due_at)    WHERE returned_at IS NULL;
 
 CREATE TABLE circulation.hold (              -- hàng đợi đặt trước, theo ấn bản
-  id             uuid PRIMARY KEY DEFAULT uuidv7(),
-  instance_id    uuid NOT NULL REFERENCES catalog.instance,
-  person_id      uuid NOT NULL REFERENCES iam.person,
-  pickup_library uuid NOT NULL REFERENCES iam.library,
-  item_id        uuid REFERENCES catalog.item,  -- gán khi có sách
+  tenant_id      uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id             uuid NOT NULL DEFAULT uuidv7(),
+  instance_id    uuid NOT NULL,
+  person_id      uuid NOT NULL,
+  pickup_library uuid NOT NULL,
+  item_id        uuid,                          -- gán khi có sách
   state          text NOT NULL DEFAULT 'waiting' CHECK (state IN
                  ('waiting','ready','fulfilled','expired','cancelled')),
   placed_at      timestamptz NOT NULL DEFAULT now(),
   pickup_until   timestamptz,
-  CHECK (state <> 'ready' OR (item_id IS NOT NULL AND pickup_until IS NOT NULL))
+  CHECK (state <> 'ready' OR (item_id IS NOT NULL AND pickup_until IS NOT NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, pickup_library) REFERENCES iam.library,
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item
 );
 CREATE UNIQUE INDEX one_active_hold
-  ON circulation.hold (instance_id, person_id) WHERE state IN ('waiting','ready');
+  ON circulation.hold (tenant_id, instance_id, person_id) WHERE state IN ('waiting','ready');
 CREATE UNIQUE INDEX one_ready_hold_per_item
-  ON circulation.hold (item_id) WHERE state = 'ready';
-CREATE INDEX hold_queue ON circulation.hold (instance_id, placed_at) WHERE state = 'waiting';
+  ON circulation.hold (tenant_id, item_id) WHERE state = 'ready';
+CREATE INDEX hold_queue ON circulation.hold (tenant_id, instance_id, placed_at) WHERE state = 'waiting';
 
 CREATE TABLE circulation.ledger (            -- sổ cái phí phạt: chỉ thêm, không sửa
-  id           uuid PRIMARY KEY DEFAULT uuidv7(),
-  person_id    uuid NOT NULL REFERENCES iam.person,
-  loan_id      uuid REFERENCES circulation.loan,
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  person_id    uuid NOT NULL,
+  loan_id      uuid,
   kind         text NOT NULL CHECK (kind IN ('fine','lost_fee','payment','waiver')),
   amount       numeric(12,0) NOT NULL,       -- VND; dương = nợ, âm = giảm nợ
-  external_ref text UNIQUE,                  -- mã giao dịch bên tài chính
-  created_by   uuid REFERENCES iam.person,
+  external_ref text,                         -- mã giao dịch bên tài chính
+  created_by   uuid,
   created_at   timestamptz NOT NULL DEFAULT now(),
   CHECK ((kind IN ('fine','lost_fee') AND amount > 0) OR
-         (kind IN ('payment','waiver') AND amount < 0))
+         (kind IN ('payment','waiver') AND amount < 0)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, loan_id) REFERENCES circulation.loan,
+  UNIQUE (tenant_id, external_ref),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
 );
-CREATE INDEX ON circulation.ledger (person_id);
+CREATE INDEX ON circulation.ledger (tenant_id, person_id);
 
 -- ============================================================ COURSE (học phần, học liệu)
 CREATE SCHEMA course;
 
 CREATE TABLE course.course (
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
-  code        text NOT NULL UNIQUE,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  code        text NOT NULL,
   title       jsonb NOT NULL,
-  org_unit    text
+  org_unit    text,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, code)
 );
 CREATE TABLE course.section (                -- lớp học phần theo học kỳ
-  id           uuid PRIMARY KEY DEFAULT uuidv7(),
-  course_id    uuid NOT NULL REFERENCES course.course,
-  external_id  text NOT NULL UNIQUE,         -- khoá từ hệ thống đào tạo
-  lti_context  text UNIQUE,                  -- khoá từ LMS: "{iss}|{deployment}|{context}"
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  course_id    uuid NOT NULL,
+  external_id  text NOT NULL,                -- khoá từ hệ thống đào tạo
+  lti_context  text,                         -- khoá từ LMS: "{iss}|{deployment}|{context}"
   term         text NOT NULL,
-  valid        daterange NOT NULL
+  valid        daterange NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, course_id) REFERENCES course.course,
+  UNIQUE (tenant_id, external_id),
+  UNIQUE (tenant_id, lti_context)
 );
 CREATE TABLE course.enrolment (
-  section_id  uuid NOT NULL REFERENCES course.section ON DELETE CASCADE,
-  person_id   uuid NOT NULL REFERENCES iam.person ON DELETE CASCADE,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  section_id  uuid NOT NULL,
+  person_id   uuid NOT NULL,
   role        text NOT NULL CHECK (role IN ('student','teacher','assistant')),
-  PRIMARY KEY (section_id, person_id, role)
+  PRIMARY KEY (tenant_id, section_id, person_id, role),
+  FOREIGN KEY (tenant_id, section_id) REFERENCES course.section ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE
 );
-CREATE INDEX ON course.enrolment (person_id);
+CREATE INDEX ON course.enrolment (tenant_id, person_id);
 
 CREATE TABLE course.reading_item (
-  id           uuid PRIMARY KEY DEFAULT uuidv7(),
-  course_id    uuid NOT NULL REFERENCES course.course,
-  section_id   uuid REFERENCES course.section, -- NULL = áp dụng cho mọi lớp
-  instance_id  uuid NOT NULL REFERENCES catalog.instance,
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  course_id    uuid NOT NULL,
+  section_id   uuid,                           -- NULL = áp dụng cho mọi lớp
+  instance_id  uuid NOT NULL,
   requirement  text NOT NULL CHECK (requirement IN ('textbook','required','recommended')),
   locator      text,                         -- 'Chương 3, tr. 45-78'
   week         smallint,
-  position     integer NOT NULL DEFAULT 0
+  position     integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, course_id) REFERENCES course.course,
+  FOREIGN KEY (tenant_id, section_id) REFERENCES course.section,
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance
 );
-CREATE INDEX ON course.reading_item (course_id, section_id);
-CREATE INDEX ON course.reading_item (instance_id);
+CREATE INDEX ON course.reading_item (tenant_id, course_id, section_id);
+CREATE INDEX ON course.reading_item (tenant_id, instance_id);
 
 -- ============================================================ SPACE (phòng, chỗ ngồi)
 CREATE SCHEMA space;
 
 CREATE TABLE space.room (
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
-  library_id  uuid NOT NULL REFERENCES iam.library,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  library_id  uuid NOT NULL,
   name        text NOT NULL,
   capacity    integer NOT NULL CHECK (capacity > 0),
-  features    text[] NOT NULL DEFAULT '{}'
+  features    text[] NOT NULL DEFAULT '{}',
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library
 );
 CREATE TABLE space.booking (
-  id          uuid PRIMARY KEY DEFAULT uuidv7(),
-  room_id     uuid NOT NULL REFERENCES space.room,
-  person_id   uuid NOT NULL REFERENCES iam.person,
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  room_id     uuid NOT NULL,
+  person_id   uuid NOT NULL,
   slot        tstzrange NOT NULL CHECK (NOT isempty(slot)
                 AND NOT lower_inf(slot) AND NOT upper_inf(slot)),
   state       text NOT NULL DEFAULT 'booked' CHECK (state IN
               ('booked','checked_in','no_show','cancelled')),
   CONSTRAINT no_double_booking
-    EXCLUDE USING gist (room_id WITH =, slot WITH &&)
-    WHERE (state IN ('booked','checked_in'))
+    EXCLUDE USING gist (tenant_id WITH =, room_id WITH =, slot WITH &&)
+    WHERE (state IN ('booked','checked_in')),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, room_id) REFERENCES space.room,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person
 );
 
 -- ============================================================ ENGAGEMENT (dữ liệu riêng tư)
 CREATE SCHEMA engagement;
 
 CREATE TABLE engagement.annotation (
-  id                uuid PRIMARY KEY DEFAULT uuidv7(),
-  person_id         uuid NOT NULL REFERENCES iam.person ON DELETE CASCADE,
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
+  person_id         uuid NOT NULL,
   digital_object_id uuid NOT NULL,
   target            jsonb NOT NULL,          -- W3C Web Annotation selector
   body              text,
   shared_section_id uuid,                    -- NULL = riêng tư
-  created_at        timestamptz NOT NULL DEFAULT now()
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE
 );
-CREATE INDEX ON engagement.annotation (person_id, digital_object_id);
+CREATE INDEX ON engagement.annotation (tenant_id, person_id, digital_object_id);
 
 -- Hàng rào cuối: kể cả khi code quên điều kiện WHERE, CSDL không trả ghi chú người khác.
-ALTER TABLE engagement.annotation ENABLE ROW LEVEL SECURITY;
-ALTER TABLE engagement.annotation FORCE  ROW LEVEL SECURITY;
 CREATE POLICY owner_only ON engagement.annotation
   USING (person_id = nullif(current_setting('app.person_id', true), '')::uuid);
 CREATE POLICY shared_read ON engagement.annotation FOR SELECT
@@ -447,15 +657,6 @@ CREATE POLICY shared_read ON engagement.annotation FOR SELECT
 
 -- ============================================================ PLATFORM (hạ tầng dùng chung)
 CREATE SCHEMA platform;
-
--- Một dòng duy nhất, ghi lúc tạo CSDL. Ứng dụng đối chiếu với trường suy ra từ
--- tên miền mỗi khi mở kết nối; lệch là từ chối, để cấu hình nhầm không thành rò rỉ.
-CREATE TABLE platform.tenant_identity (
-  singleton  boolean PRIMARY KEY DEFAULT true CHECK (singleton),
-  tenant_id  uuid NOT NULL,
-  slug       text NOT NULL,
-  CHECK (current_database() = 'unilib_' || slug)
-);
 
 -- Tỉ lệ tương phản WCAG 2.x giữa hai màu #rrggbb.
 CREATE FUNCTION platform.luminance(hex text) RETURNS double precision
@@ -473,8 +674,9 @@ $$;
 
 -- Nhận diện thương hiệu của trường, có phiên bản. Chỉ lưu giá trị, không lưu CSS.
 CREATE TABLE platform.brand (
-  id             uuid PRIMARY KEY DEFAULT uuidv7(),
-  version        integer NOT NULL UNIQUE CHECK (version > 0),
+  tenant_id      uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id             uuid NOT NULL DEFAULT uuidv7(),
+  version        integer NOT NULL CHECK (version > 0),
   status         text NOT NULL DEFAULT 'draft'
                  CHECK (status IN ('draft','published','archived')),
   school_name    jsonb NOT NULL CHECK (school_name ? 'vi'),    -- {"vi": "...", "en": "..."}
@@ -487,7 +689,7 @@ CREATE TABLE platform.brand (
   favicon_key    text,
   hero_key       text,                       -- ảnh trang chủ; trống thì dùng tranh mặc định
   contact        jsonb NOT NULL DEFAULT '{}',-- địa chỉ, điện thoại, email ở chân trang
-  created_by     uuid REFERENCES iam.person,
+  created_by     uuid,
   created_at     timestamptz NOT NULL DEFAULT now(),
   published_at   timestamptz,
   CHECK ((status = 'draft') = (published_at IS NULL)),
@@ -495,10 +697,13 @@ CREATE TABLE platform.brand (
   -- màu chính, liên kết màu chính trên nền trắng, chữ đậm trên màu nhấn.
   CONSTRAINT brand_readable CHECK (status = 'draft' OR (
     platform.contrast(primary_color, '#ffffff') >= 4.5 AND
-    platform.contrast(accent_color,  '#23181a') >= 4.5))
+    platform.contrast(accent_color,  '#23181a') >= 4.5)),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, version),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
 );
-CREATE UNIQUE INDEX one_published_brand ON platform.brand ((true)) WHERE status = 'published';
-CREATE UNIQUE INDEX one_draft_brand     ON platform.brand ((true)) WHERE status = 'draft';
+CREATE UNIQUE INDEX one_published_brand ON platform.brand (tenant_id) WHERE status = 'published';
+CREATE UNIQUE INDEX one_draft_brand     ON platform.brand (tenant_id) WHERE status = 'draft';
 
 -- Bản đã công bố chỉ được đổi trạng thái, để quay lại đúng bản cũ.
 CREATE FUNCTION platform.freeze_brand() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -513,32 +718,37 @@ CREATE TRIGGER brand_freeze BEFORE UPDATE OR DELETE ON platform.brand FOR EACH R
   WHEN (OLD.status <> 'draft') EXECUTE FUNCTION platform.freeze_brand();
 
 CREATE TABLE platform.outbox (               -- ghi cùng giao dịch nghiệp vụ
-  id            uuid PRIMARY KEY DEFAULT uuidv7(),
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
   type          text NOT NULL,               -- 'vn.edu.unilib.loan.created.v1'
   subject       text NOT NULL,
   data          jsonb NOT NULL,
   occurred_at   timestamptz NOT NULL DEFAULT now(),
-  published_at  timestamptz
+  published_at  timestamptz,
+  PRIMARY KEY (tenant_id, id)
 );
-CREATE INDEX outbox_pending ON platform.outbox (id) WHERE published_at IS NULL;
+CREATE INDEX outbox_pending ON platform.outbox (tenant_id, id) WHERE published_at IS NULL;
 
 CREATE TABLE platform.inbox (                -- bên nhận khử trùng lặp
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   consumer     text NOT NULL,
   event_id     uuid NOT NULL,
   processed_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (consumer, event_id)
+  PRIMARY KEY (tenant_id, consumer, event_id)
 );
 
 CREATE TABLE platform.idempotency_key (      -- API ghi an toàn khi gọi lại
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   client_id    text NOT NULL,
   key          text NOT NULL,
   request_hash bytea NOT NULL,
   response     jsonb,
   created_at   timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (client_id, key)
+  PRIMARY KEY (tenant_id, client_id, key)
 );
 
 CREATE TABLE platform.audit_log (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   id          uuid NOT NULL DEFAULT uuidv7(),
   at          timestamptz NOT NULL DEFAULT now(),
   actor_id    uuid,
@@ -547,7 +757,7 @@ CREATE TABLE platform.audit_log (
   resource    text NOT NULL,
   ip          inet,
   detail      jsonb NOT NULL DEFAULT '{}',   -- không chứa nội dung đọc của bạn đọc
-  PRIMARY KEY (at, id)
+  PRIMARY KEY (tenant_id, at, id)
 ) PARTITION BY RANGE (at);
 CREATE TABLE platform.audit_log_default PARTITION OF platform.audit_log DEFAULT;
 
@@ -561,5 +771,83 @@ CREATE TRIGGER audit_append_only  BEFORE UPDATE OR DELETE ON platform.audit_log
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
 CREATE TRIGGER ledger_append_only BEFORE UPDATE OR DELETE ON circulation.ledger
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
+CREATE TRIGGER support_append_only BEFORE UPDATE OR DELETE ON tenancy.support_access
+  FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
+
+-- ============================================================ RANH GIỚI GIỮA CÁC TRƯỜNG
+-- Bật cho mọi bảng nghiệp vụ, kể cả phân vùng (truy vấn thẳng phân vùng không dùng
+-- policy của bảng cha). Policy RESTRICTIVE nên luôn là điều kiện VÀ: policy khác thêm
+-- sau này không nới được ranh giới. Migration tạo bảng mới phải gọi lại hàm này.
+CREATE FUNCTION tenancy.protect_all() RETURNS void LANGUAGE plpgsql AS $$
+DECLARE t regclass;
+BEGIN
+  FOR t IN SELECT table_ref FROM tenancy.unprotected_table LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY tenant_boundary ON %s AS RESTRICTIVE
+                    USING (tenant_id = tenancy.current_tenant())', t);
+    IF t <> 'engagement.annotation'::regclass THEN   -- bảng này có policy cho phép riêng
+      EXECUTE format('CREATE POLICY same_tenant ON %s USING (true)', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- CI bắt buộc view này rỗng: bảng mới mà quên bảo vệ thì không phát hành được.
+CREATE VIEW tenancy.unprotected_table AS
+  SELECT c.oid::regclass AS table_ref
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.relkind IN ('r','p')
+     AND n.nspname NOT IN ('tenancy','public','information_schema') AND n.nspname !~ '^pg_'
+     AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
+       SELECT FROM pg_policy p WHERE p.polrelid = c.oid
+          AND p.polname = 'tenant_boundary' AND NOT p.polpermissive));
+DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
+
+-- Lưu ý về tốc độ: dưới RLS, PostgreSQL chỉ đẩy điều kiện xuống chỉ mục nếu toán tử là
+-- LEAKPROOF. So sánh text, uuid, thời gian thì được; citext thì không, nên email lưu
+-- chữ thường trong cột text.
+
+-- Vai trò nhóm. Tài khoản đăng nhập của từng module nhận phần quyền trong unilib_app.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unilib_app') THEN
+    CREATE ROLE unilib_app NOLOGIN;       -- ứng dụng: mọi bảng nghiệp vụ, luôn qua RLS
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unilib_platform') THEN
+    CREATE ROLE unilib_platform NOLOGIN;  -- người vận hành: chỉ danh bạ trường
+  END IF;
+END $$;
+GRANT USAGE ON SCHEMA iam, catalog, repository, access, circulation, course, space,
+  engagement, platform, tenancy TO unilib_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, catalog, repository,
+  access, circulation, course, space, engagement, platform TO unilib_app;
+GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration TO unilib_app;
+GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
+GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,
+  tenancy.support_access TO unilib_platform;
+GRANT DELETE ON tenancy.domain, tenancy.integration TO unilib_platform;
+REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants() TO unilib_app;
+
+-- Xoá hẳn một trường. Chỉ superuser chạy được (cần tắt trigger và khoá ngoại), chỉ khi
+-- trường đã ở trạng thái 'closing' đủ 30 ngày. Xuất dữ liệu cho trường trước khi gọi.
+CREATE FUNCTION tenancy.purge_tenant(p_slug text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE v_id uuid; t regclass;
+BEGIN
+  SELECT id INTO v_id FROM tenancy.tenant
+   WHERE slug = p_slug AND status = 'closing' AND closing_at <= now() - interval '30 days'
+     FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'tenant not ready to purge' USING ERRCODE = 'P0001';
+  END IF;
+  PERFORM set_config('session_replication_role', 'replica', true);
+  FOR t IN SELECT a.attrelid::regclass FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+            WHERE a.attname = 'tenant_id' AND c.relkind IN ('r','p') AND NOT c.relispartition
+  LOOP
+    EXECUTE format('DELETE FROM %s WHERE tenant_id = $1', t) USING v_id;
+  END LOOP;
+  DELETE FROM tenancy.tenant WHERE id = v_id;
+  PERFORM set_config('session_replication_role', 'origin', true);
+END $$;
+REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all() FROM PUBLIC;
 
 COMMIT;

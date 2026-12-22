@@ -4,19 +4,22 @@ Một bản cài UniLib phục vụ nhiều trường (tenant). Mỗi trường 
 
 **Trường khác với cơ sở.** Một trường nhiều cơ sở vẫn là **một** tenant: các cơ sở dùng chung bạn đọc, danh mục và thương hiệu (`iam.library`).
 
-## 9.1. Quyết định: chung ứng dụng, mỗi trường một CSDL
+## 9.1. Quyết định: dùng chung một CSDL
 
-| Cách | Cách ly | Vận hành | Kết luận |
-|---|---|---|---|
-| Chung bảng, thêm cột `tenant_id` và RLS | Một câu truy vấn hoặc một quyền sai là lộ dữ liệu trường khác | Một CSDL | Hợp với hàng nghìn khách nhỏ, không phải trường đại học |
-| Mỗi trường một schema | Trung bình. UniLib đã dùng schema cho module nên số schema nhân lên | Rối | Không chọn |
-| **Mỗi trường một CSDL, chung cụm** | **Tài khoản trường này không nối được CSDL trường kia** | Chạy migration nhiều lần | **Chọn** |
-| Mỗi trường một bản cài | Cao nhất | Nhân mọi chi phí | Chỉ khi trường bắt buộc đặt máy tại chỗ |
+Mọi trường dùng chung ứng dụng và **một CSDL PostgreSQL**. Mỗi bảng nghiệp vụ có cột `tenant_id`, và PostgreSQL tự lọc theo trường bằng Row-Level Security (RLS).
 
-Lý do chính: lịch sử mượn đọc là dữ liệu nhạy cảm, số trường tính bằng chục chứ không phải nghìn, và trường nào cũng có thể đòi mang dữ liệu đi. Với cách này, sao lưu, chuyển đi hay xoá một trường là thao tác trên **một** CSDL.
-Các bảng nghiệp vụ **không cần cột `tenant_id`**, nên không ai quên lọc theo trường được.
+| | Chung một CSDL (**chọn**) | Mỗi trường một CSDL |
+|---|---|---|
+| Nâng cấp | Migration chạy một lần | Chạy lại cho từng trường |
+| Kết nối | Một bộ kết nối dùng chung | Mỗi trường một bộ |
+| Thêm trường | Thêm vài dòng dữ liệu | Tạo CSDL, tài khoản |
+| Số trường | Nhiều trường nhỏ vẫn ổn | Hợp với vài chục |
+| Cách ly | Do RLS và ràng buộc giữ; sai một chỗ là có thể lộ | Tài khoản không nối được CSDL trường khác |
+| Khôi phục một trường | Phải lọc riêng dữ liệu của trường đó | Khôi phục đúng một CSDL |
 
-Cách này hợp với khoảng vài chục trường. Đây là đánh giá thiết kế, chưa đo; nếu tiến tới hàng trăm trường thì phải xem lại số kết nối và thời gian migration.
+Hai dòng cuối là cái giá của lựa chọn này. Mục 9.2 và 9.3 bù cho dòng cách ly, mục 9.6 cho dòng khôi phục.
+
+**Đường lui:** vì mọi bảng đều có `tenant_id`, sau này một trường lớn hoặc có yêu cầu pháp lý riêng vẫn tách sang bản cài khác được mà không đổi lược đồ.
 
 ## 9.2. Nhận ra trường từ đâu
 
@@ -25,25 +28,57 @@ flowchart LR
   a[lib.truong-a.edu.vn] --> px[Proxy, TLS]
   b[lib.truong-b.edu.vn] --> px
   px --> app[Next.js và NestJS<br/>dùng chung]
-  app -- 1. tên miền --> ctl[(unilib_control)]
-  app -- 2. tài khoản app_truonga --> da[(unilib_truonga)]
-  app -- 2. tài khoản app_truongb --> db[(unilib_truongb)]
+  app -- 1. tên miền --> r[tenancy.resolve]
+  app -- 2. giao dịch có app.tenant_id --> rls{RLS}
+  subgraph db[Một CSDL PostgreSQL]
+    r
+    rls --> t[(Bảng dùng chung,<br/>chỉ thấy dòng của trường)]
+  end
 ```
 
 Trường được suy ra **chỉ từ tên miền** mà proxy đã xác nhận. Không nhận mã trường từ tham số, thân yêu cầu hay header do trình duyệt gửi.
 
-1. Tra `control.route`, cache 60 giây. Tên miền lạ, chưa xác minh, hoặc trường đang tạm dừng: trả 404.
+1. Gọi `tenancy.resolve(tên miền)`, cache 60 giây. Tên miền lạ, chưa xác minh, hoặc trường đang tạm dừng: trả 404.
 2. Ngữ cảnh trường được giữ trong `AsyncLocalStorage`. Mã nào cần CSDL mà không có ngữ cảnh thì **báo lỗi**, không có trường mặc định.
-3. Lấy kết nối của đúng trường. Khi mở kết nối mới, đối chiếu `platform.tenant_identity` với trường đang phục vụ; lệch là đóng.
+3. Mọi truy vấn chạy trong giao dịch, mở đầu bằng `set_config('app.tenant_id', $1, true)`. Tham số `true` làm giá trị mất đi khi giao dịch kết thúc, nên kết nối trả về bộ dùng chung không mang theo trường cũ.
 4. Phiên đăng nhập gắn với trường. Cookie chỉ thuộc đúng tên miền (không đặt `Domain`); token phải đúng `issuer` và `client_id` của trường đó.
 
-Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường, và worker dựng ngữ cảnh trước khi chạy.
+```ts
+await db.transaction(async (tx) => {
+  await tx.query(`select set_config('app.tenant_id', $1, true)`, [tenant.id]);
+  return handler(tx);          // repository chỉ nhận tx, không có đường nối trực tiếp
+});
+```
+
+Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường. Tác vụ quét chung, như gửi outbox, lấy danh sách từ `tenancy.active_tenants()` rồi đi lần lượt từng trường.
 
 ## 9.3. Tách những gì
 
+**Trong CSDL**, mỗi lớp dưới đây đứng độc lập, lớp này hỏng thì còn lớp kia:
+
+| Lớp | Chặn điều gì |
+|---|---|
+| RLS bật và `FORCE` trên mọi bảng, kể cả phân vùng | Mã quên `WHERE tenant_id`: vẫn chỉ thấy trường mình. Quên đặt trường: thấy 0 dòng, không ghi được |
+| Policy `tenant_boundary` kiểu `RESTRICTIVE` | Policy thêm sau có viết lỏng cũng không nới được ranh giới |
+| Khoá ngoại gồm cả `tenant_id` | PostgreSQL kiểm khoá ngoại mà **bỏ qua RLS**. Thiếu lớp này, trường B ghi được lượt mượn trỏ vào sách của trường A |
+| Ràng buộc duy nhất gồm cả `tenant_id` | Lỗi "trùng" làm lộ rằng trường khác có dữ liệu đó. Hai trường cũng được dùng trùng mã vạch |
+| Tài khoản `unilib_app` không sở hữu bảng, không có `BYPASSRLS` | Ứng dụng không tự tắt được bảo vệ |
+| View `tenancy.unprotected_table`, CI bắt buộc rỗng | Bảng mới quên bảo vệ thì không phát hành được |
+
+**Quy tắc khi viết mã:**
+
+- Migration tạo bảng mới phải gọi `tenancy.protect_all()`.
+- View phải có `security_invoker = true`; mặc định view chạy bằng quyền của chủ sở hữu. Không dùng materialized view cho dữ liệu của trường, vì RLS không áp dụng được cho nó.
+- Hàm `SECURITY DEFINER` chỉ nằm trong schema `tenancy` và phải có người duyệt.
+- Cột dùng để tra cứu phải là kiểu có phép so sánh `LEAKPROOF`. `citext` không đạt nên dưới RLS chỉ mục trên cột đó không được dùng; vì vậy email lưu chữ thường trong cột `text`.
+
+> **Giới hạn cần biết.** RLS chống lỗi của lập trình viên, không chống được người đã chạy được SQL tuỳ ý bằng tài khoản ứng dụng: họ có thể tự đổi `app.tenant_id`. Vì vậy mọi truy vấn phải có tham số,
+> CI chặn ghép chuỗi SQL, và kiểm thử xâm nhập phải có bài gọi chéo trường.
+
+**Ngoài CSDL:**
+
 | Thành phần | Cách tách |
 |---|---|
-| PostgreSQL | CSDL `unilib_{slug}`, vai trò `app_{slug}`; thu hồi `CONNECT` của `PUBLIC` |
 | SeaweedFS | Bộ bucket `{slug}-quarantine`, `{slug}-originals`, `{slug}-serving`; mỗi trường một bộ danh tính S3 |
 | OpenSearch | Chỉ mục riêng `{slug}-instance-v{n}`, kể cả chỉ mục vector của trợ lý AI |
 | Valkey, BullMQ | Tiền tố khoá theo trường, hàng đợi riêng. Đây là tách theo quy ước, không phải theo quyền |
@@ -51,14 +86,15 @@ Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường,
 | CDN | Khoá cache gồm tên miền |
 | Đăng nhập | Mỗi trường một nhà cung cấp OIDC. Trường đầu tiên dùng WSO2 ([mục 4.2](04-tich-hop.md#42-đăng-nhập-một-lần-với-wso2)) |
 | LMS | Mỗi trường một địa chỉ `kho.{tên miền}`; hợp đồng ở [tài liệu 8](08-tuong-thich-dspace.md) giữ nguyên |
-| Bí mật | Vault, đường dẫn theo trường. CSDL điều khiển chỉ giữ đường dẫn |
+| Handle | Mỗi trường một tiền tố và một dãy số riêng (`catalog.next_handle_suffix()`) |
+| Bí mật | Vault, đường dẫn theo trường. `tenancy.integration` chỉ giữ đường dẫn |
 | Nhật ký, số đo | Có nhãn trường; người của trường chỉ xem được nhãn của mình |
 
-**Một trường không làm chậm trường khác:** giới hạn yêu cầu/giây, số việc nền cùng lúc và dung lượng theo từng trường, đặt ở `control.tenant`. Trường lớn chuyển sang cụm PostgreSQL riêng bằng cách đổi `db_cluster`.
+**Một trường không làm chậm trường khác:** giới hạn yêu cầu/giây, số việc nền cùng lúc và dung lượng theo từng trường, đặt ở `tenancy.tenant`. Mỗi câu truy vấn có `statement_timeout`; báo cáo nặng chạy trên bản dự phòng chỉ đọc.
 
 ## 9.4. Nhận diện thương hiệu
 
-Quản trị của trường tự chỉnh ở **Cấu hình > Nhận diện**, không cần lập trình hay phát hành lại. Giá trị nằm ở bảng `platform.brand` trong CSDL của trường.
+Quản trị của trường tự chỉnh ở **Cấu hình > Nhận diện**, không cần lập trình hay phát hành lại. Giá trị nằm ở bảng `platform.brand`, mỗi trường chỉ thấy và sửa được dòng của mình.
 
 | Trường tự đổi | Cột | Giới hạn |
 |---|---|---|
@@ -98,26 +134,29 @@ Quy trình: sửa **bản nháp** → xem thử → **công bố**. Bản cũ đ
 
 ## 9.5. Ai quản lý
 
+Màn hình quản trị nền tảng dùng tài khoản `unilib_platform`, chỉ có quyền trên schema `tenancy`.
+
 | Vai trò | Làm được | Không làm được |
 |---|---|---|
-| Quản trị nền tảng | Tạo, tạm dừng trường; tên miền, hạn mức, phiên bản | Xem bạn đọc, tài liệu, lịch sử mượn của trường |
+| Quản trị nền tảng | Tạo, tạm dừng trường; tên miền, hạn mức | Xem bạn đọc, tài liệu, lịch sử mượn của trường |
 | Quản trị trường | Nhận diện, đăng nhập, LMS, quy chế, phân quyền trong trường | Thấy trường khác |
 
-Khi cần hỗ trợ, người của trường duyệt một quyền truy cập **có lý do, tối đa 4 giờ**, ghi vào `control.support_access`. Bảng này chỉ thêm, không sửa, không xoá.
+Khi cần hỗ trợ, người của trường duyệt một quyền truy cập **có lý do, tối đa 4 giờ**, ghi vào `tenancy.support_access`. Bảng này chỉ thêm, không sửa, không xoá.
 
-## 9.6. Thêm một trường
+## 9.6. Thêm, khôi phục và gỡ một trường
 
-1. Tạo dòng `control.tenant`, CSDL, vai trò, bucket, chỉ mục bằng một lệnh, chạy lại được khi đứt giữa chừng.
+1. Tạo dòng `tenancy.tenant`, bucket và chỉ mục bằng một lệnh, chạy lại được khi đứt giữa chừng.
 2. Trường trỏ DNS và chứng minh sở hữu tên miền; chứng chỉ TLS cấp tự động.
 3. Cấu hình đăng nhập, LMS, Quản lý đào tạo; bấm "Kiểm tra kết nối" từng mục.
 4. Đặt nhận diện, nhập quy chế mượn, nạp dữ liệu ban đầu.
 5. Chuyển trạng thái sang `active`.
 
-**Nâng cấp:** migration chạy lần lượt từng trường, bắt đầu từ một trường thử; hỏng thì dừng, các trường sau giữ bản cũ. Vì trong lúc đó hai phiên bản lược đồ cùng tồn tại, mọi thay đổi phải theo kiểu mở rộng trước, dọn sau.
+**Nâng cấp:** migration chạy một lần cho mọi trường, nên hỏng là hỏng cho tất cả. Phải thử trên bản sao dữ liệu trước, theo kiểu mở rộng rồi thu gọn, và đặt `lock_timeout` để không khoá bảng đang dùng. Tính năng mới vẫn bật dần theo từng trường bằng cờ.
 
-**Khôi phục một trường:** khôi phục theo thời điểm của PostgreSQL áp dụng cho cả cụm, nên phải dựng lại ở cụm tạm, xuất đúng CSDL của trường đó rồi nạp vào. Vì vậy cần thêm bản `pg_dump` hằng đêm theo từng trường.
+**Khôi phục một trường:** khôi phục theo thời điểm áp dụng cho cả cụm. Muốn lấy lại riêng một trường thì dựng bản khôi phục ở cụm tạm, xuất các dòng của trường đó rồi nạp lại. Việc này lâu và dễ sai hơn CSDL riêng, nên phải có sẵn công cụ và diễn tập mỗi học kỳ.
+Xoá nhầm trong ứng dụng thường xử lý được bằng trạng thái `withdrawn` và nhật ký, không cần tới bước này.
 
-**Rời đi:** xuất CSDL, tệp gốc và biểu ghi MARC cho trường, chờ xác nhận, rồi xoá và lập biên bản.
+**Rời đi:** xuất dữ liệu của trường, tệp gốc và biểu ghi MARC, chờ trường xác nhận, chuyển trạng thái sang `closing`. Sau 30 ngày mới gọi được `tenancy.purge_tenant()`, hàm này xoá dòng của trường ở mọi bảng. Dữ liệu còn trong bản sao lưu tới khi bản đó hết hạn; phải ghi rõ trong hợp đồng.
 
 ## 9.7. Pháp lý
 
@@ -126,12 +165,19 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-Lược đồ: [`control.sql`](database/control.sql) cho danh bạ các trường, [`schema.sql`](database/schema.sql) cho từng trường. [`verify-tenants.sh`](database/verify-tenants.sh) dựng hai trường thử trên PostgreSQL 18.7: **22/22 kiểm tra đạt**, trong đó có:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **53/53 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
-- tài khoản trường 1 bị từ chối khi nối CSDL trường 2 và CSDL điều khiển;
-- tên miền chưa xác minh, trường tạm dừng không được phục vụ;
-- màu quá nhạt không công bố được và bản đang dùng không bị ảnh hưởng; quay lại được bản cũ.
+- trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
+- trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
+- không ghi được dòng mang mã trường khác, không chuyển được dòng sang trường khác, không tắt được RLS;
+- mọi khoá ngoại và chỉ mục duy nhất đều có `tenant_id`; bảng mới quên bảo vệ bị phát hiện;
+- xoá trường 1 không để sót dòng nào và trường 2 còn nguyên.
 
-**Chưa kiểm:** ngữ cảnh trường trong NestJS, cache của Next.js, SeaweedFS và OpenSearch theo trường, số kết nối khi có nhiều trường. Các phần này chưa có mã; giai đoạn 0 phải có bài thử "gọi chéo trường" chạy trong CI.
+Bộ kiểm tra này đã bắt được một lỗi thật khi chuyển lược đồ: chỉ mục `one_open_loan_per_item` thiếu `tenant_id`, đủ để trường này dò ra sách của trường kia đang được mượn.
+
+**Tốc độ**, 20 trường, mỗi trường 50.000 cuốn và 30.000 bạn đọc, máy 4 vCPU, 16 kết nối, 25 giây: khoảng **1.500 giao dịch mượn trả/giây**, không lỗi, không cuốn nào có hai lượt mượn mở, không lượt nào lẫn trường.
+Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn đều dùng chỉ mục, dưới 0,1 ms. Đây là phép đo ngắn, chưa thay cho kiểm thử tải.
+
+**Chưa kiểm:** ngữ cảnh trường trong NestJS khi dùng chung bộ kết nối, cache của Next.js, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã; giai đoạn 0 phải có bài thử gọi chéo trường chạy trong CI.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

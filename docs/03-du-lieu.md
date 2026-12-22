@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (17/17 kiểm tra đạt). Mỗi trường có một CSDL riêng nạp từ lược đồ này; danh bạ các trường ở [`database/control.sql`](database/control.sql) ([tài liệu 9](09-nhieu-truong.md)). Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (53/53 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
@@ -70,6 +70,7 @@ Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến c�
 | Không công bố khi chưa đồng ý bản quyền | `CHECK` trên `submission` |
 | Nhật ký, sổ cái không sửa, không xoá | Trigger; tài khoản ứng dụng không sở hữu bảng |
 | Ghi chú riêng tư chỉ chủ nhân đọc được | Row-Level Security |
+| Dữ liệu trường này không lẫn sang trường khác | RLS bắt buộc trên mọi bảng; khoá ngoại và ràng buộc duy nhất gồm `tenant_id` |
 
 Kiểm tra tranh chấp: 200 yêu cầu từ các bạn đọc ngẫu nhiên, 50 kết nối đồng thời, giành một tài liệu có 5 bản. Kết quả đúng 5 lượt mượn mở, không
 giao dịch nào lỗi. Giới hạn đang tính **theo từng tài liệu**; nếu hợp đồng tính chung cho cả gói, chuyển sang khoá và đếm theo `licence_id`.

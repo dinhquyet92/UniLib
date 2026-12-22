@@ -9,7 +9,7 @@ Chuẩn đích: OWASP ASVS mức 2; các chức năng quản trị và truy cậ
 | Lấy cắp tài khoản sinh viên để tải hàng loạt bài báo. Nhà xuất bản có thể cắt truy cập **cả trường** | Cao | Phát hiện tải bất thường, hạn mức, khoá phiên tự động, xác thực lại |
 | Tệp nộp chứa mã độc | Cao | Quét, xử lý trong container không mạng, phát lại từ bản đã chuẩn hoá |
 | Xem dữ liệu người khác bằng cách đổi id (IDOR) | Cao | Kiểm quyền theo từng đối tượng ở một chỗ, test tự động, RLS cho dữ liệu riêng tư |
-| Lộ dữ liệu từ trường này sang trường khác | Thấp, hậu quả rất lớn | Mỗi trường một CSDL và tài khoản riêng, trường suy ra từ tên miền, test gọi chéo trường trong CI ([mục 9.2](09-nhieu-truong.md#92-nhận-ra-trường-từ-đâu)) |
+| Lộ dữ liệu từ trường này sang trường khác | Trung bình, hậu quả rất lớn | RLS bắt buộc trên mọi bảng, khoá ngoại gồm mã trường, tài khoản ứng dụng không bỏ qua được RLS, trường suy ra từ tên miền, test gọi chéo trường trong CI ([mục 9.3](09-nhieu-truong.md#93-tách-những-gì)) |
 | Nội bộ lạm quyền, tra xem ai đọc gì | Trung bình | Tối thiểu quyền, nhật ký chỉ thêm, ẩn danh hoá sớm |
 | Chạm được cổng nội bộ SeaweedFS rồi xoá tệp, bỏ qua Object Lock | Cao nếu để mặc định | JWT, mTLS, tường lửa; bản sao ở nơi khác ([mục 7.4](07-luu-tru-seaweedfs.md#74-bảo-mật)) |
 | Mã độc tống tiền | Trung bình | Sao lưu bất biến, tài khoản tách biệt, diễn tập khôi phục |
@@ -67,7 +67,7 @@ này [2]. Phán quyết đó không ràng buộc Việt Nam, nhưng cho thấy r
 
 - TLS 1.3 bên ngoài; mã hoá cả kết nối nội bộ tới CSDL và SeaweedFS. Mã hoá ổ đĩa và bản sao lưu.
 - Ba vùng mạng: công khai, ứng dụng, dữ liệu. CSDL và SeaweedFS không có đường ra Internet; các cổng nội bộ của SeaweedFS cần khoá riêng ([mục 7.4](07-luu-tru-seaweedfs.md#74-bảo-mật)). Quản trị qua VPN hoặc zero-trust, MFA.
-- Mỗi module có tài khoản CSDL riêng, chỉ ghi được schema của mình; migration dùng tài khoản khác.
+- Mỗi module có tài khoản CSDL riêng, chỉ ghi được schema của mình và luôn qua RLS; migration dùng tài khoản khác.
 - Bí mật trong Vault hoặc tương đương, xoay tự động; không nằm trong mã nguồn hay ảnh container.
 - CI: kiểm kiểu, test, SAST, quét phụ thuộc, quét bí mật, quét ảnh, SBOM. Lỗ hổng nghiêm trọng chặn phát hành.
 - CSP dùng nonce, HSTS, `frame-ancestors` chỉ cho phép miền LMS đã đăng ký.

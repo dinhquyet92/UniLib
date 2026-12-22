@@ -5,9 +5,9 @@
 | Câu hỏi | Quyết định | Lý do ngắn gọn |
 |---|---|---|
 | Microservices? | **Không, ở lõi.** Modular monolith NestJS, tách riêng 3 thành phần có lý do kỹ thuật rõ ràng | Tải dự kiến không cần; một nhóm nhỏ vận hành được |
-| Nhiều trường? | **Có.** Chung ứng dụng, **mỗi trường một CSDL**, nhận ra trường theo tên miền ([tài liệu 9](09-nhieu-truong.md)) | Dữ liệu các trường tách hẳn; mỗi trường tự đặt nhận diện |
+| Nhiều trường? | **Có.** Chung ứng dụng và **chung một CSDL**, tách bằng `tenant_id` và RLS, nhận ra trường theo tên miền ([tài liệu 9](09-nhieu-truong.md)) | Vận hành và nâng cấp một lần cho mọi trường; mỗi trường tự đặt nhận diện |
 | Front-end | **Next.js 16** cho toàn bộ giao diện: cổng bạn đọc và ứng dụng thủ thư | Một công nghệ, một bộ giao diện chung; SSR/ISR tốt cho SEO |
-| Cơ sở dữ liệu | **PostgreSQL 18**, một cụm, mỗi trường một CSDL, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
+| Cơ sở dữ liệu | **PostgreSQL 18**, một CSDL cho mọi trường, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
 | Tìm kiếm | **OpenSearch**, đứng sau một interface | Facet, toàn văn, tìm kiếm lai từ khoá + ngữ nghĩa |
 | Định danh | OpenID Connect, mỗi trường một nhà cung cấp; trường đầu tiên dùng **WSO2 Identity Server** ([mục 4.2](04-tich-hop.md#42-đăng-nhập-một-lần-với-wso2)) | Dùng chung với LMS, đăng nhập một lần; không vận hành thêm máy chủ định danh |
 | Kết nối LMS | **Giao diện tương thích DSpace** mà LMS đã viết ([tài liệu 8](08-tuong-thich-dspace.md)) | LMS chỉ đổi cấu hình, không viết lại |
@@ -28,8 +28,8 @@ trước khi mua hạ tầng**; kiến trúc không đổi trong khoảng ±5 l�
 | Trang toàn văn | 200.000 × 150 trang | 30 triệu trang, quyết định cách thiết kế chỉ mục (mục 1.7) |
 
 Để kiểm chứng, tôi chạy giao dịch mượn + trả + ghi outbox + ghi nhật ký trên lược đồ ở
-[`database/schema.sql`](database/schema.sql): **khoảng 1.000 giao dịch/giây** trên máy 4 vCPU,
-16 GB RAM (PostgreSQL 18.7, `fsync` bật, 16 kết nối, 20 giây). Đây là phép đo ngắn trên dữ liệu nhỏ,
+[`database/schema.sql`](database/schema.sql): **khoảng 1.500 giao dịch/giây** trên máy 4 vCPU,
+16 GB RAM (PostgreSQL 18.7, `fsync` bật, 16 kết nối, 25 giây), với dữ liệu 20 trường và RLS bật. Đây là phép đo ngắn,
 không thay cho kiểm thử tải thật, nhưng cao hơn đỉnh giả định hơn 100 lần. Cơ sở dữ liệu không phải lý do để
 chọn microservices ở đây.
 

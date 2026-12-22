@@ -73,6 +73,8 @@ Khi tiêu hết ngân sách lỗi trong tháng, dừng tính năng mới để s
 | OpenSearch | Snapshot hằng ngày; dựng lại từ nguồn nếu cần | — | 4 giờ |
 | Cấu hình, bí mật | Git; bản sao lưu Vault | 24 giờ | 1 giờ |
 
+Các mốc trên áp dụng cho cả cụm. Khôi phục riêng một trường lâu hơn, chưa có con số vì chưa thử ([mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)).
+
 Quy tắc 3-2-1 với ít nhất một bản không sửa xoá được. **Bản sao lưu chưa từng khôi phục thử thì coi như không có**: khôi phục tự động vào môi trường riêng hằng tháng và đối chiếu số lượng bản ghi.
 
 ## 6.4. Kiểm thử

@@ -1,8 +1,23 @@
 -- Kiểm tra các bất biến của schema.sql. Chạy trên CSDL trống vừa nạp lược đồ:
 --   psql -v ON_ERROR_STOP=1 -f schema.sql && psql -v ON_ERROR_STOP=1 -f verify.sql
--- Toàn bộ dữ liệu thử được rollback ở cuối.
+-- Toàn bộ dữ liệu thử được rollback ở cuối (riêng hai vai trò nhóm do schema.sql tạo thì ở lại cụm).
 \set ON_ERROR_STOP 1
+\pset tuples_only on
+\pset format unaligned
 BEGIN;
+
+-- Hai trường thử. Từ đây mọi thứ chạy bằng vai trò của ứng dụng, không phải superuser.
+INSERT INTO tenancy.tenant (id, slug, name, status, handle_prefix) VALUES
+  ('0000000a-0000-0000-0000-000000000000', 'mau1', 'Trường mẫu 1', 'active', '20.500.99999'),
+  ('0000000b-0000-0000-0000-000000000000', 'mau2', 'Trường mẫu 2', 'active', '20.500.99998');
+INSERT INTO tenancy.domain (domain, tenant_id, app, is_primary, verified_at) VALUES
+  ('lib.mau1.example', '0000000a-0000-0000-0000-000000000000', 'web', true, now()),
+  ('lib.mau2.example', '0000000b-0000-0000-0000-000000000000', 'web', true, now()),
+  ('moi.mau2.example', '0000000b-0000-0000-0000-000000000000', 'web', false, NULL);
+INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
+  ('0000000a-0000-0000-0000-000000000000', 'oidc', '{"issuer":"https://idp.mau1.example"}');
+SET LOCAL ROLE unilib_app;
+SET LOCAL app.tenant_id = '0000000a-0000-0000-0000-000000000000';
 
 CREATE FUNCTION pg_temp.must_fail(label text, stmt text, expected text) RETURNS void
 LANGUAGE plpgsql AS $$
@@ -126,27 +141,167 @@ SELECT pg_temp.must_fail('Khoản thanh toán không được ghi dương', $q$
   INSERT INTO circulation.ledger (person_id, kind, amount) VALUES
   ('00000000-0000-0000-0000-000000000001', 'payment', 5000) $q$, '23514');
 
--- RLS: chạy bằng vai trò thường, superuser luôn bỏ qua RLS --------------------
+-- Ghi chú riêng tư --------------------------------------------------------
+SELECT set_config('app.person_id', '00000000-0000-0000-0000-000000000001', true) \g /dev/null
 INSERT INTO engagement.annotation (person_id, digital_object_id, target, body, shared_section_id) VALUES
   ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000d1', '{}', 'riêng tư', NULL),
   ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000d1', '{}', 'chia sẻ lớp',
    '00000000-0000-0000-0000-000000000099');
-CREATE ROLE verify_app NOLOGIN;
-GRANT USAGE ON SCHEMA engagement TO verify_app;
-GRANT SELECT, UPDATE ON engagement.annotation TO verify_app;
 CREATE TEMP TABLE seen (who text, n bigint);
-GRANT INSERT ON seen TO verify_app;
-SET LOCAL ROLE verify_app;
-INSERT INTO seen SELECT 'chưa đặt ngữ cảnh', count(*) FROM engagement.annotation;
+SELECT set_config('app.person_id', '', true) \g /dev/null
+INSERT INTO seen SELECT 'chưa đặt người dùng', count(*) FROM engagement.annotation;
 SELECT set_config('app.person_id', '00000000-0000-0000-0000-000000000001', true) \g /dev/null
 INSERT INTO seen SELECT 'chủ sở hữu', count(*) FROM engagement.annotation;
 SELECT set_config('app.person_id', '00000000-0000-0000-0000-000000000002', true) \g /dev/null
 INSERT INTO seen SELECT 'người khác', count(*) FROM engagement.annotation;
 SELECT set_config('app.section_ids', '00000000-0000-0000-0000-000000000099', true) \g /dev/null
 INSERT INTO seen SELECT 'cùng lớp', count(*) FROM engagement.annotation;
-RESET ROLE;
 SELECT pg_temp.must_be('Ghi chú: chủ thấy 2, người lạ thấy 0, bạn cùng lớp chỉ thấy bản chia sẻ',
   (SELECT jsonb_object_agg(who, n) FROM seen) =
-  '{"chưa đặt ngữ cảnh": 0, "chủ sở hữu": 2, "người khác": 0, "cùng lớp": 1}');
+  '{"chưa đặt người dùng": 0, "chủ sở hữu": 2, "người khác": 0, "cùng lớp": 1}');
+
+-- Thương hiệu ------------------------------------------------------------
+CREATE FUNCTION pg_temp.new_brand(v int, p text, a text) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO platform.brand (version, school_name, library_name, primary_color, accent_color)
+  VALUES (v, '{"vi":"Trường"}', '{"vi":"Thư viện"}', p, a) $$;
+CREATE FUNCTION pg_temp.publish(v int) RETURNS void LANGUAGE sql AS $$
+  UPDATE platform.brand SET status = 'archived' WHERE status = 'published';
+  UPDATE platform.brand SET status = 'published', published_at = now() WHERE version = v $$;
+SELECT pg_temp.must_be('Hàm tương phản đúng với hai mốc chuẩn (21 và 4,54)',
+  round(platform.contrast('#000000', '#ffffff')::numeric, 2) = 21.00 AND
+  round(platform.contrast('#767676', '#ffffff')::numeric, 2) = 4.54);
+DO $$ BEGIN
+  PERFORM pg_temp.new_brand(1, '#6b1426', '#e8c987'); PERFORM pg_temp.publish(1);
+  PERFORM pg_temp.new_brand(2, '#f5d76e', '#e8c987');
+END $$;
+SELECT pg_temp.must_fail('Màu chính quá nhạt không công bố được', 'SELECT pg_temp.publish(2)', '23514');
+SELECT pg_temp.must_be('Công bố hỏng thì bản cũ vẫn dùng',
+  (SELECT version FROM platform.brand WHERE status = 'published') = 1);
+SELECT pg_temp.must_fail('Mỗi trường một bản nháp',
+  $q$ SELECT pg_temp.new_brand(3, '#123a63', '#e8c987') $q$, '23505');
+DO $$ BEGIN
+  UPDATE platform.brand SET primary_color = '#123a63' WHERE version = 2; PERFORM pg_temp.publish(2);
+END $$;
+SELECT pg_temp.must_fail('Mỗi trường một bản đang dùng',
+  $q$ UPDATE platform.brand SET status = 'published' WHERE version = 1 $q$, '23505');
+SELECT pg_temp.must_fail('Bản đã công bố không sửa được',
+  $q$ UPDATE platform.brand SET accent_color = '#ffffff' WHERE version = 2 $q$, 'P0001');
+DO $$ BEGIN PERFORM pg_temp.publish(1); END $$;
+SELECT pg_temp.must_be('Quay lại được bản cũ',
+  (SELECT primary_color FROM platform.brand WHERE status = 'published') = '#6b1426');
+SELECT pg_temp.must_fail('Mã màu lạ bị từ chối (chống chèn CSS)',
+  $q$ SELECT pg_temp.new_brand(9, 'red;}body{', '#e8c987') $q$, '23514');
+
+-- Ranh giới giữa các trường ---------------------------------------------------
+-- Đếm dòng ở MỌI bảng nghiệp vụ theo quyền và ngữ cảnh của người gọi.
+CREATE FUNCTION pg_temp.visible() RETURNS TABLE (tbl text, n bigint) LANGUAGE plpgsql AS $$
+BEGIN
+  FOR tbl IN SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
+              WHERE c.relkind IN ('r','p') AND s.nspname IN ('iam','catalog','repository','access',
+                    'circulation','course','space','engagement','platform') LOOP
+    EXECUTE format('SELECT count(*) FROM %s', tbl) INTO n; RETURN NEXT;
+  END LOOP;
+END $$;
+SELECT pg_temp.must_be('Hai số handle liên tiếp của trường 1 là 1 và 2',
+  catalog.next_handle_suffix() = 1 AND catalog.next_handle_suffix() = 2);
+CREATE TEMP TABLE count_a AS SELECT * FROM pg_temp.visible();
+SELECT pg_temp.must_be('Trường 1 có dữ liệu thử ở ít nhất 15 bảng',
+  (SELECT count(*) FROM count_a WHERE n > 0) >= 15);
+
+SET LOCAL app.tenant_id = '';
+SELECT pg_temp.must_be('Quên đặt trường: mọi bảng trả 0 dòng',
+  (SELECT sum(n) FROM pg_temp.visible()) = 0);
+SELECT pg_temp.must_fail('Quên đặt trường: không ghi được',
+  $q$ INSERT INTO iam.person (full_name) VALUES ('x') $q$, '42501');
+
+SET LOCAL app.tenant_id = '0000000b-0000-0000-0000-000000000000';
+SELECT pg_temp.must_be('Trường 2 không thấy dòng nào của trường 1, ở mọi bảng',
+  (SELECT sum(n) FROM pg_temp.visible()) = 0);
+SELECT pg_temp.must_fail('Trường 2 không ghi được dòng mang mã trường 1', $q$
+  INSERT INTO iam.person (tenant_id, full_name)
+  VALUES ('0000000a-0000-0000-0000-000000000000', 'x') $q$, '42501');
+INSERT INTO iam.library (id, code, name) VALUES
+  ('00000000-0000-0000-0000-0000000000a2', 'MAIN', '{"vi":"Cơ sở chính"}');
+INSERT INTO iam.person (id, full_name) VALUES ('00000000-0000-0000-0000-000000000004', 'Bạn đọc trường 2');
+INSERT INTO catalog.instance (id, kind, title) VALUES ('00000000-0000-0000-0000-0000000000b3', 'book', 'Sách trường 2');
+SELECT pg_temp.must_fail('Trường 2 không mượn được cuốn của trường 1 dù biết đúng id', $q$
+  INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000004',
+   '00000000-0000-0000-0000-0000000000a2', now() + interval '1 day', '{}') $q$, '23503');
+SELECT pg_temp.must_fail('Trường 2 không mượn được tài liệu số của trường 1', $q$
+  SELECT access.borrow_digital('00000000-0000-0000-0000-0000000000d1',
+    '00000000-0000-0000-0000-000000000004', interval '7 days') $q$, 'P0001');
+SELECT pg_temp.must_fail('Không chuyển được dòng sang trường khác', $q$
+  UPDATE iam.person SET tenant_id = '0000000a-0000-0000-0000-000000000000' $q$, '42501');
+INSERT INTO catalog.item (instance_id, library_id, barcode) VALUES
+  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000a2', 'BC0001');
+SELECT pg_temp.must_be('Hai trường dùng trùng mã vạch được, handle đếm riêng',
+  (SELECT count(*) FROM catalog.item WHERE barcode = 'BC0001') = 1 AND catalog.next_handle_suffix() = 1);
+SELECT pg_temp.must_be('Trường 2 không đọc được cấu hình đăng nhập của trường 1',
+  (SELECT count(*) FROM tenancy.my_integration) = 0 AND (SELECT slug FROM tenancy.my_tenant) = 'mau2');
+SELECT pg_temp.must_fail('Ứng dụng không đọc thẳng được danh bạ trường',
+  'SELECT * FROM tenancy.tenant', '42501');
+SELECT pg_temp.must_fail('Ứng dụng không tắt được RLS trên bảng',
+  'ALTER TABLE iam.person DISABLE ROW LEVEL SECURITY', '42501');
+SET LOCAL row_security = off;
+SELECT pg_temp.must_fail('Tắt row_security thì truy vấn báo lỗi, không trả dữ liệu',
+  'SELECT count(*) FROM iam.person', '42501');
+SET LOCAL row_security = on;
+SELECT pg_temp.must_be('Tên miền dẫn đúng trường, tên miền chưa xác minh thì không',
+  (SELECT slug FROM tenancy.resolve('LIB.mau2.example')) = 'mau2'
+  AND NOT EXISTS (SELECT FROM tenancy.resolve('moi.mau2.example')));
+
+RESET ROLE;
+SET LOCAL ROLE unilib_platform;
+SELECT pg_temp.must_fail('Người vận hành không đọc được bạn đọc', 'SELECT * FROM iam.person', '42501');
+UPDATE tenancy.tenant SET status = 'suspended' WHERE slug = 'mau2';
+SELECT pg_temp.must_fail('Không đổi được slug',
+  $q$ UPDATE tenancy.tenant SET slug = 'khac' WHERE slug = 'mau1' $q$, 'P0001');
+SELECT pg_temp.must_fail('Không lưu được mật khẩu trong cấu hình', $q$
+  INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
+  ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"client_secret":"x"}') $q$, '23514');
+SELECT pg_temp.must_fail('Quyền hỗ trợ không quá 4 giờ', $q$
+  INSERT INTO tenancy.support_access (tenant_id, operator, approved_by, reason, expires_at) VALUES
+  ('0000000a-0000-0000-0000-000000000000', 'a', 'b', 'xem lỗi đồng bộ', now() + interval '1 day') $q$, '23514');
+RESET ROLE;
+SELECT pg_temp.must_be('Trường tạm dừng không được phục vụ',
+  NOT EXISTS (SELECT FROM tenancy.resolve('lib.mau2.example')));
+
+SELECT pg_temp.must_be('Không bảng nào thiếu bảo vệ',
+  NOT EXISTS (SELECT FROM tenancy.unprotected_table));
+SELECT pg_temp.must_be('Vai trò ứng dụng không bỏ qua được RLS và không sở hữu bảng nào',
+  (SELECT NOT rolsuper AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'unilib_app')
+  AND NOT EXISTS (SELECT FROM pg_class WHERE relowner = 'unilib_app'::regrole AND relpersistence = 'p'));
+SELECT pg_temp.must_be('Mọi khoá ngoại giữa các bảng nghiệp vụ đều kèm mã trường',
+  NOT EXISTS (SELECT FROM pg_constraint f WHERE f.contype = 'f'
+    AND f.confrelid <> 'tenancy.tenant'::regclass AND f.conparentid = 0
+    AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = f.conrelid
+                     AND a.attname = 'tenant_id' AND a.attnum = ANY (f.conkey))));
+SELECT pg_temp.must_be('Mọi chỉ mục duy nhất đều kèm mã trường, nên không dò được dữ liệu trường khác',
+  NOT EXISTS (SELECT FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
+    JOIN pg_namespace s ON s.oid = c.relnamespace
+    WHERE i.indisunique AND s.nspname !~ '^pg_' AND s.nspname NOT IN ('tenancy','information_schema')
+    AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid
+                     AND a.attname = 'tenant_id' AND a.attnum = i.indkey[0])));
+CREATE TABLE platform.quen_bao_ve (tenant_id uuid, x int);
+SELECT pg_temp.must_be('Bảng mới quên bảo vệ bị phát hiện',
+  (SELECT count(*) FROM tenancy.unprotected_table) = 1);
+SELECT tenancy.protect_all() \g /dev/null
+CREATE POLICY noi_long ON iam.person USING (true);
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vượt được ranh giới',
+  (SELECT count(*) FROM iam.person) = 1);
+RESET ROLE;
+
+-- Rời đi -------------------------------------------------------------------
+SELECT pg_temp.must_fail('Không xoá được trường đang hoạt động',
+  $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
+UPDATE tenancy.tenant SET status = 'closing', closing_at = now() - interval '31 days' WHERE slug = 'mau1';
+SELECT tenancy.purge_tenant('mau1') \g /dev/null
+SELECT pg_temp.must_be('Xoá trường 1: trường 2 còn nguyên, không sót dòng nào của trường 1',
+  (SELECT count(*) FROM iam.person) = 1 AND (SELECT count(*) FROM catalog.item) = 1
+  AND (SELECT count(*) FROM circulation.ledger) = 0 AND (SELECT count(*) FROM platform.audit_log) = 0
+  AND (SELECT count(*) FROM tenancy.tenant) = 1);
 
 ROLLBACK;
