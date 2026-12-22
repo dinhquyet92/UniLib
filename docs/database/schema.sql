@@ -23,7 +23,7 @@ CREATE TABLE iam.library (                   -- cơ sở / chi nhánh / kho
 CREATE TABLE iam.person (
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   external_id   text UNIQUE,                 -- mã SV/CB từ hệ thống đào tạo / nhân sự
-  idp_subject   text UNIQUE,                 -- claim "sub" từ máy chủ SSO
+  idp_subject   text UNIQUE,                 -- claim "sub" từ WSO2
   email         citext UNIQUE,
   full_name     text NOT NULL,
   status        text NOT NULL DEFAULT 'active'

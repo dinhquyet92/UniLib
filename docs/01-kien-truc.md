@@ -8,7 +8,7 @@
 | Front-end | **Next.js 16** cho toàn bộ giao diện: cổng bạn đọc và ứng dụng thủ thư | Một công nghệ, một bộ giao diện chung; SSR/ISR tốt cho SEO |
 | Cơ sở dữ liệu | **PostgreSQL 18**, một cụm, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
 | Tìm kiếm | **OpenSearch**, đứng sau một interface | Facet, toàn văn, tìm kiếm lai từ khoá + ngữ nghĩa |
-| Định danh | **SSO sẵn có của trường** (ví dụ WSO2) qua OpenID Connect; chưa có thì dựng Keycloak | Dùng chung với LMS và Quản lý đào tạo thì mới đăng nhập một lần |
+| Định danh | **WSO2 Identity Server** của trường, qua OpenID Connect ([mục 4.2](04-tich-hop.md#42-đăng-nhập-một-lần-với-wso2)) | Dùng chung với LMS, đăng nhập một lần; không vận hành thêm máy chủ định danh |
 | Kết nối LMS | **Giao diện tương thích DSpace** mà LMS đã viết ([tài liệu 8](08-tuong-thich-dspace.md)) | LMS chỉ đổi cấu hình, không viết lại |
 | Hàng đợi | **Outbox trong PostgreSQL + BullMQ trên Valkey** | Không mất sự kiện, chưa cần Kafka |
 | Lưu tệp | **SeaweedFS**, truy cập qua S3 API ([tài liệu 7](07-luu-tru-seaweedfs.md)) | Apache 2.0, nhẹ, tự vận hành được; ứng dụng chỉ biết S3 nên vẫn đổi được. MinIO bản cộng đồng đã ngừng phát triển |
@@ -73,7 +73,7 @@ flowchart TB
   sip --> api
   media -- hỏi quyền --> api
 
-  api <--> school[SSO, LMS,<br/>đào tạo, tài chính]
+  api <--> school[WSO2, LMS,<br/>đào tạo, tài chính]
   api --> state[(PostgreSQL, Valkey,<br/>OpenSearch)]
   state -- hàng đợi --> worker[Worker<br/>cùng mã nguồn với lõi]
   worker -- từng tệp --> ingest[Xử lý tệp cách ly<br/>quét virus, OCR]

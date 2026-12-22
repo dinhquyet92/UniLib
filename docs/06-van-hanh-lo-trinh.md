@@ -40,7 +40,7 @@ Cấu hình khởi điểm cho quy mô giả định. Đây là ước lượng 
 | Xử lý tệp | 1, thêm khi số hoá hàng loạt | 16 vCPU, 32 GB |
 | PostgreSQL | 2 | 8 vCPU, 64 GB, 1 TB NVMe |
 | OpenSearch | 3 | 8 vCPU, 32 GB, 1 TB NVMe |
-| Valkey, giám sát (và Keycloak nếu trường chưa có SSO) | 2 | 4 vCPU, 16 GB |
+| Valkey, giám sát | 2 | 4 vCPU, 16 GB |
 | SeaweedFS | 4 | 4 vCPU, 16 GB, 3 × 4 TB HDD, SSD nhỏ cho chỉ mục ([cách tính](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng)) |
 | Bản sao tệp ở địa điểm khác | 1 | Từ 20 TB khả dụng |
 
@@ -93,7 +93,7 @@ Quy tắc 3-2-1 với ít nhất một bản không sửa xoá được. **Bản
 
 | Giai đoạn | Thời gian | Kết quả dùng được | Điều kiện qua giai đoạn |
 |---|---|---|---|
-| **0. Khảo sát** | 1,5 tháng | Nhập thử 500 cuốn, thống nhất API với Quản lý đào tạo, thử nối SSO và LMS, dựng thử cụm SeaweedFS 4 máy, thiết kế giao diện, khung dự án + CI | Đăng nhập SSO, đồng bộ một lớp thật từ Quản lý đào tạo và LMS tìm và mở được một tài liệu mẫu qua giao diện DSpace; SeaweedFS qua bài thử tắt một máy và khôi phục; chốt câu hỏi ở mục 6.7 |
+| **0. Khảo sát** | 1,5 tháng | Nhập thử 500 cuốn, thống nhất API với Quản lý đào tạo, thử nối WSO2 và LMS, dựng thử cụm SeaweedFS 4 máy, thiết kế giao diện, khung dự án + CI | Đăng nhập qua WSO2, đồng bộ một lớp thật từ Quản lý đào tạo, LMS tìm và mở được một tài liệu mẫu mà không đăng nhập lại; SeaweedFS qua bài thử tắt một máy và khôi phục; chốt câu hỏi ở mục 6.7 |
 | **1. Thư viện số** | 5 tháng | Tìm kiếm, biên mục, kho số, nộp luận văn, trình đọc, học liệu trong LMS | Một khoa dùng thật trong 4 tuần; đạt SLO; qua kiểm thử xâm nhập |
 | **2. Thư viện hợp nhất** | 5 tháng | Mượn trả, đặt trước, phí, RFID, đặt phòng, xác nhận không nợ, ghi chú | Thủ thư được đào tạo; thí điểm một quầy 4 tuần, kiểm kê khớp với hệ thống |
 | **3. Thông minh** | 4 tháng | Trợ lý AI, bổ sung, CSDL mua, phân tích, hồ sơ nghiên cứu | Trợ lý đạt ngưỡng trên bộ đánh giá |
@@ -117,7 +117,7 @@ Nếu chỉ có 4 người, làm giai đoạn 0 và 1 rồi dừng lại đánh 
 Xếp theo mức ảnh hưởng tới thiết kế:
 
 1. Quản lý đào tạo do trường tự phát triển hay mua? Nhóm nào cấp được API ở [mục 4.4](04-tich-hop.md#44-quản-lý-đào-tạo)? Đang dùng NestJS và ORM phiên bản nào?
-2. Trường có bật **WSO2** làm SSO chung cho LMS, UniLib và Quản lý đào tạo khi chạy thật không? Nếu không thì dùng gì? *(LMS đã sẵn sàng cho WSO2.)*
+2. Ai quản trị WSO2, và có môi trường thử để đăng ký hai ứng dụng UniLib không? Tài khoản WSO2 đã có mã sinh viên/cán bộ chưa? *(Trường đã chốt dùng WSO2.)*
 3. Quy mô thật: người học, số cuốn sách in, số tệp số hoá, số cơ sở?
 4. Danh mục sách hiện ghi ở đâu: Excel, sổ giấy hay chưa có? Sách đã có mã vạch chưa? *(Quyết định khối lượng nhập liệu.)*
 5. IP máy chủ LMS khi chạy thật? Gửi riêng cho nhóm hạ tầng, không ghi vào kho mã nguồn. Các điểm khác với LMS [đã chốt](08-tuong-thich-dspace.md#89-kết-quả-xác-nhận-với-nhóm-lms).

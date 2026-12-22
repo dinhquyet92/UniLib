@@ -87,7 +87,7 @@ Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Ta
 1. Đề cương học phần được đồng bộ hoặc nhập vào. Hệ thống so với kho và báo tài liệu nào đã có, chưa có.
 2. Giảng viên sắp danh mục theo tuần, thêm từ ô tìm kiếm của UniLib. Trong LMS, giảng viên tìm và gắn từng tài liệu vào bài học qua [giao diện tương thích DSpace](08-tuong-thich-dspace.md).
 3. Hệ thống cảnh báo thủ thư khi số bản in hoặc số lượt đọc đồng thời không đủ so với sĩ số thật.
-4. Sinh viên mở từ LMS và đọc ngay; không phải đăng nhập lại nếu LMS và UniLib dùng chung SSO.
+4. Sinh viên mở từ LMS và đọc ngay; không phải đăng nhập lại vì LMS và UniLib dùng chung WSO2.
 5. Giảng viên xem mức sử dụng **ở dạng tổng hợp**. Nhóm dưới 5 người thì ẩn số liệu, để không suy ra được cá nhân.
 
 **Báo cáo kiểm định:** độ phủ giáo trình và tài liệu tham khảo theo từng chương trình đào tạo, số bản trên đầu người học, diện tích và

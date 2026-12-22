@@ -7,7 +7,7 @@ phần mềm đào tạo chỉ thay một adapter.
 
 | Hệ thống | Chuẩn / cách nối | Chiều | GĐ |
 |---|---|---|---|
-| SSO của trường | OpenID Connect; SAML 2.0 qua môi giới | Vào | 1 |
+| **WSO2 Identity Server** (SSO của trường) | OpenID Connect | Vào | 1 |
 | **LMS của trường** | **REST tương thích DSpace 7+**, dự phòng OAI-PMH ([tài liệu 8](08-tuong-thich-dspace.md)) | Ra | 1 |
 | LMS khác, nếu có sau này | LTI 1.3 Advantage | Hai chiều | 4 |
 | **Quản lý đào tạo** | **REST API + webhook trực tiếp**; dự phòng bằng OneRoster 1.2 hoặc tệp | Vào, và trả "không nợ" | 1–2 |
@@ -21,22 +21,47 @@ phần mềm đào tạo chỉ thay một adapter.
 | ORCID, DataCite, Crossref, OpenAlex | REST API | Hai chiều | 1–3 |
 | Kiểm tra trùng lặp, OJS | API nhà cung cấp, OAI-PMH | Hai chiều | 2–3 |
 
-## 4.2. Đăng nhập một lần
+## 4.2. Đăng nhập một lần với WSO2
+
+Trường dùng **WSO2 Identity Server** làm đăng nhập chung. UniLib nối thẳng vào đó bằng OpenID Connect, không dựng thêm máy chủ định danh nào.
 
 ```mermaid
 flowchart LR
-  entra[Entra ID / Google Workspace] --> kc
-  ldap[LDAP / AD] --> kc
-  fed[Liên đoàn SAML<br/>eduGAIN] --> kc
-  kc[Máy chủ SSO của trường<br/>WSO2 hoặc Keycloak] -- OIDC --> unilib[UniLib]
-  kc -- OIDC / SAML --> other[LMS, Quản lý đào tạo]
+  src[Nguồn tài khoản<br/>của trường] --> wso2[WSO2 Identity Server]
+  wso2 -- OIDC --> lms[LMS]
+  wso2 -- OIDC --> web[UniLib web]
+  wso2 -- OIDC --> admin[UniLib admin]
+  sis[Quản lý đào tạo] -- vai trò, lớp học --> core[UniLib lõi]
+  web --> core
+  admin --> core
 ```
 
-- UniLib chỉ biết một nhà cung cấp OIDC. LMS đã hỗ trợ WSO2 qua OpenID Connect (thử với WSO2 Identity Server 7.1). Nếu trường bật WSO2 khi chạy thật thì UniLib **dùng luôn, không dựng Keycloak**. Nhà trường cần chốt điểm này trước khi làm phần đăng nhập.
-- LMS và UniLib phải chung một máy chủ SSO thì sinh viên mới không phải đăng nhập hai lần.
-- MFA bắt buộc cho thủ thư và quản trị, ưu tiên passkey.
-- SSO nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không nhét quyền nghiệp vụ vào token.
-- Khoá người dùng ở nguồn có hiệu lực trong 5 phút nhờ back-channel logout và token ngắn hạn.
+| Cần cấu hình trên WSO2 | Giá trị |
+|---|---|
+| Ứng dụng | Hai ứng dụng OIDC riêng: `unilib-web` và `unilib-admin`, loại có máy chủ (confidential client) |
+| Luồng | Authorization Code + PKCE; địa chỉ quay về khai báo chính xác, không dùng ký tự đại diện |
+| `sub` | Giữ mặc định là mã người dùng (user ID). Không đổi sang email hay tên đăng nhập, vì các giá trị này có thể thay đổi [1] |
+| Thuộc tính chia sẻ | Họ tên, email và **mã sinh viên / mã cán bộ**. Mặc định WSO2 chỉ trả `sub`, phải bật từng thuộc tính [1] |
+| Back-channel logout | `https://lib.truong.edu.vn/api/auth/backchannel-logout` và địa chỉ tương ứng của `admin`. WSO2 phải gọi tới được [2] |
+| Xác thực `unilib-admin` | Bắt buộc bước hai bằng passkey hoặc TOTP, qua conditional authentication [3] |
+
+**Nối tài khoản.** Lần đăng nhập đầu, UniLib tìm người theo **mã sinh viên/cán bộ** trong dữ liệu đã đồng bộ từ Quản lý đào tạo, rồi ghi `sub` vào `iam.person.idp_subject`. Từ đó chỉ dùng `sub`.
+
+- Người dùng không được tự sửa thuộc tính mã sinh viên trên WSO2, nếu không họ có thể chiếm tài khoản người khác.
+- Không tự nối theo email.
+- Không tìm thấy mã: vẫn cho vào với quyền khách và báo thủ thư, không tự tạo hồ sơ sinh viên.
+
+**Ai quyết định gì.** WSO2 nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không đưa quyền nghiệp vụ vào token.
+
+**Phần quản trị.** Vì phiên WSO2 dùng chung, thủ thư đã đăng nhập LMS sẽ vào thẳng cổng bạn đọc, nhưng `unilib-admin` phải đòi bước hai. UniLib kiểm `acr`/`amr` trong token và từ chối nếu thiếu,
+không chỉ dựa vào cấu hình phía WSO2.
+
+**Thu hồi quyền.** Đăng xuất ở một nơi thì UniLib kết thúc phiên qua back-channel logout, quan trọng với máy dùng chung trong phòng đọc. Token có hạn 5 phút nên tài khoản bị khoá mất quyền chậm nhất sau chừng đó.
+
+**Phải thử ở giai đoạn 0:** khoá tài khoản trên WSO2 thì làm mới token có bị từ chối không; yêu cầu đăng nhập lại (`prompt=login`, `max_age`) cho hành động nhạy cảm có được tôn trọng không. Tôi chưa tìm thấy tài liệu WSO2 xác nhận hai điểm này.
+
+Nguồn: [1] [thuộc tính cho ứng dụng OIDC](https://is.docs.wso2.com/en/7.0.0/guides/authentication/user-attributes/enable-attributes-for-oidc-app/), [2] [back-channel logout](https://is.docs.wso2.com/en/7.1.0/guides/authentication/oidc/add-back-channel-logout/),
+[3] [MFA theo vai trò](https://is.docs.wso2.com/en/7.0.0/guides/authentication/conditional-auth/role-based-template/), [ACR](https://is.docs.wso2.com/en/7.0.0/guides/authentication/conditional-auth/acr-based-adaptive-auth/).
 
 ## 4.3. LMS
 
@@ -73,7 +98,7 @@ Adapter chính là `TrainingSystemRestAdapter`, gọi API của phần mềm Qu�
 
 | Dùng chung | Không dùng chung |
 |---|---|
-| Máy chủ SSO | **CSDL**. Dù cùng PostgreSQL, UniLib không đọc thẳng bảng của Quản lý đào tạo: mỗi lần bên kia đổi cấu trúc là bên này hỏng |
+| Cách định danh người dùng theo mã sinh viên/cán bộ | **CSDL**. Dù cùng PostgreSQL, UniLib không đọc thẳng bảng của Quản lý đào tạo: mỗi lần bên kia đổi cấu trúc là bên này hỏng |
 | Hợp đồng OpenAPI, kiểu TypeScript sinh tự động từ đó | Module nghiệp vụ, entity ORM |
 | Quy ước lỗi, chữ ký webhook, `traceId` | Lịch phát hành |
 
@@ -150,7 +175,7 @@ Nhóm tài nguyên chính: `/instances`, `/search`, `/digital-objects`, `/readin
 |---|---|
 | Quản lý đào tạo | Mọi thứ, dùng dữ liệu đồng bộ gần nhất |
 | LMS | Vào thẳng cổng thư viện |
-| Máy chủ SSO | Phiên đang mở tiếp tục; tìm kiếm và tài liệu mở vẫn chạy; quầy dùng chế độ ngoại tuyến |
+| WSO2 | Phiên đang mở tiếp tục tới khi token cần làm mới; tìm kiếm và tài liệu mở vẫn chạy; quầy dùng chế độ ngoại tuyến |
 | OpenSearch | Tìm theo nhan đề, tác giả, ISBN trên PostgreSQL |
 | Nhà cung cấp AI | Tắt trợ lý; tìm kiếm quay về từ khoá |
 | Tài chính | Ghi nợ bình thường, đẩy lại sau |

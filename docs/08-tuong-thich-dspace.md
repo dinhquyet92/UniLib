@@ -113,7 +113,7 @@ LMS gọi ẩn danh nên chỉ biết tệp "mở" hay "hạn chế". Việc xé
 | Mức trong UniLib | `canDownload` | Sinh viên bấm trong LMS |
 |---|---|---|
 | `open`, giấy phép cho tải, hết embargo | 1 | Nhận tệp ngay |
-| `authenticated`, `read_online`, `controlled_loan`, hoặc `open` còn vướng điều kiện | 0 | Tới `/bitstreams/{uuid}/download`, đăng nhập SSO, vào **trình đọc** của UniLib |
+| `authenticated`, `read_online`, `controlled_loan`, hoặc `open` còn vướng điều kiện | 0 | Tới `/bitstreams/{uuid}/download`, đăng nhập qua WSO2, vào **trình đọc** của UniLib |
 | `closed` | Không liệt kê tệp | Chỉ thấy trang thông tin |
 
 ```mermaid
@@ -121,7 +121,7 @@ sequenceDiagram
   actor S as Sinh viên
   participant L as LMS
   participant U as Cổng UniLib
-  participant I as SSO của trường
+  participant I as WSO2
   S->>L: Bấm tài liệu trong bài học
   L->>L: Kiểm quyền học bài, ghi xAPI
   L-->>S: Chuyển tới /bitstreams/{uuid}/download
@@ -132,8 +132,8 @@ sequenceDiagram
   U-->>S: Trình đọc, hoặc lý do và cách tiếp cận
 ```
 
-- **Quyền theo học phần** hoạt động mà không cần LMS gửi gì thêm: UniLib biết sinh viên là ai từ SSO và học lớp nào từ Quản lý đào tạo.
-- **Đăng nhập một lần chỉ có khi LMS và UniLib dùng chung máy chủ SSO.** LMS không chuyển thông tin đăng nhập sang thư viện. Nếu không dùng chung, sinh viên phải đăng nhập thêm lần nữa.
+- **Quyền theo học phần** hoạt động mà không cần LMS gửi gì thêm: UniLib biết sinh viên là ai từ WSO2 và học lớp nào từ Quản lý đào tạo.
+- **Đăng nhập một lần** nhờ LMS và UniLib dùng chung WSO2. LMS không chuyển thông tin đăng nhập sang thư viện, nên sinh viên vào LMS bằng tài khoản riêng của LMS thì vẫn phải đăng nhập WSO2 khi mở tài liệu hạn chế.
 - Tên đường dẫn là `download` nhưng kết quả có thể là trình đọc. LMS nên ghi nút là "Mở tài liệu", không phải "Tải về".
 
 Cổng Next.js phục vụ ba đường dẫn tương thích và chuyển tới trang chính tắc: `/handle/{tiền tố}/{hậu tố}`, `/items/{uuid}`, `/bitstreams/{uuid}/download`. Hai đường dẫn đầu trả 301; đường dẫn cuối xét quyền mỗi lần nên không được cache.
@@ -176,7 +176,7 @@ quá 50 trang trong một ngày, lần nào LMS cũng đọc lại đúng 50 tra
 | 5 | `resumptionToken`, bản ghi đã xoá | Có cả hai |
 | 6 | Đăng nhập, IP | Không cần đăng nhập. Cần IP của LMS để cấp hạn mức |
 | 7 | Mở từ Internet | Có, cả trang tài liệu và trình đọc |
-| 8 | Cách đăng nhập | SSO của trường qua OpenID Connect |
+| 8 | Cách đăng nhập | WSO2 của trường, qua OpenID Connect |
 | 9 | API khác | Có REST kiểu DSpace (cách 1) và API riêng `/v1` |
 
 ## 8.9. Kết quả xác nhận với nhóm LMS
@@ -189,7 +189,7 @@ Nhóm LMS trả lời ngày 22/12/2026, trong bình luận của [tài liệu li
 | `dspaceVersion` | Chỉ hiển thị ở trang quản trị, chuỗi bất kỳ | Đã chốt: `UniLib 1.0` |
 | Tìm với ô trống | Vẫn gọi, **không gửi** tham số `query` | Đã chốt: trả mọi tài liệu theo trang |
 | `resumptionToken` | Chưa lưu giữa các lần chạy | Đã chốt: LMS dùng cách 1 |
-| WSO2 | LMS đã hỗ trợ OpenID Connect, thử với WSO2 Identity Server 7.1. Chưa rõ trường có bật khi chạy thật không | **Chờ nhà trường** |
+| WSO2 | LMS đã hỗ trợ OpenID Connect, thử với WSO2 Identity Server 7.1 | Đã chốt: nhà trường dùng WSO2 khi chạy thật |
 | IP máy chủ LMS | LMS chưa chạy thật nên chưa có IP | **Chờ nhà trường**, gửi riêng, không ghi vào tài liệu |
 
-Hai điểm còn chờ không chặn việc phát triển. WSO2 cần chốt trước khi làm đăng nhập; IP cần có trước khi mở kết nối ở môi trường chạy thật.
+Chỉ còn IP máy chủ LMS, cần có trước khi mở kết nối ở môi trường chạy thật; không chặn việc phát triển.
