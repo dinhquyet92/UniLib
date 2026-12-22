@@ -1,0 +1,99 @@
+# 3. Dữ liệu
+
+Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
+[`database/verify.sql`](database/verify.sql) (13/13 kiểm tra đạt). Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+được thiết kế chi tiết khi tới giai đoạn của chúng.
+
+Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
+
+```bash
+psql -v ON_ERROR_STOP=1 -f docs/database/schema.sql
+```
+
+```bash
+psql -v ON_ERROR_STOP=1 -f docs/database/verify.sql
+```
+
+## 3.1. Mô hình khái niệm
+
+```mermaid
+erDiagram
+  WORK ||--o{ INSTANCE : "có các ấn bản"
+  INSTANCE ||--o{ ITEM : "bản in"
+  INSTANCE ||--o{ DIGITAL_OBJECT : "bản số"
+  INSTANCE ||--o{ CONTRIBUTION : "tác giả"
+  DIGITAL_OBJECT ||--o{ FILE : "phiên bản tệp"
+  DIGITAL_OBJECT ||--o| POLICY : "ai được đọc"
+  LICENCE ||--o{ POLICY : "căn cứ pháp lý"
+  DIGITAL_OBJECT ||--o{ DIGITAL_LOAN : ""
+  ITEM ||--o{ LOAN : ""
+  INSTANCE ||--o{ HOLD : "đặt trước theo ấn bản"
+  PERSON ||--o{ AFFILIATION : ""
+  PERSON ||--o{ LOAN : ""
+  PERSON ||--o{ DIGITAL_LOAN : ""
+  COURSE ||--o{ SECTION : ""
+  SECTION ||--o{ ENROLMENT : ""
+  PERSON ||--o{ ENROLMENT : ""
+  COURSE ||--o{ READING_ITEM : ""
+  INSTANCE ||--o{ READING_ITEM : ""
+```
+
+**Work → Instance → Item** là bản rút gọn của mô hình IFLA LRM/BIBFRAME: "Giải tích 1" là work, bản in lần 5 năm 2023 là instance, cuốn mang mã vạch
+BC0001 là item. Nhờ vậy một trang tài liệu gom được mọi ấn bản và hình thức, còn việc đặt trước áp dụng cho bất kỳ bản nào còn trống.
+
+## 3.2. Quyết định đáng chú ý
+
+| Quyết định | Lý do |
+|---|---|
+| Biểu ghi MARC 21 gốc giữ nguyên trong cột `marc` (JSONB), trường hay dùng tách ra cột riêng | Nhập rồi xuất không mất dữ liệu; vẫn truy vấn nhanh |
+| Không có dòng `policy` thì **không ai đọc được** | Quên cấu hình dẫn đến thừa bảo vệ, không phải rò rỉ |
+| Mọi `policy` phải trỏ tới một `licence` có căn cứ pháp lý và thời hạn | Trả lời ngay "dựa vào đâu mà đăng tài liệu này" |
+| Tệp bất biến, có SHA-256; nội dung nằm ở SeaweedFS, CSDL chỉ giữ `storage_key` | Phát hiện hỏng, phát hiện trùng, khôi phục phiên bản |
+| Luật mượn được chụp lại vào `rule_snapshot` | Đổi chính sách không làm thay đổi lượt mượn đang mở |
+| Phí phạt là sổ cái chỉ thêm, số dư = tổng | Đối soát được với tài chính; sai thì ghi bút toán đảo |
+| `person_id` của lượt mượn được phép rỗng sau khi trả | Ẩn danh hoá lịch sử đọc mà vẫn giữ thống kê |
+| Khoá chính UUIDv7 | Không lộ số lượng, tạo được ở nhiều nơi, vẫn tăng dần theo thời gian nên chỉ mục gọn |
+
+## 3.3. Bất biến do CSDL bảo đảm
+
+Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến cùng lúc. Các luật sau nằm trong CSDL và đều có kiểm tra tương ứng trong `verify.sql`:
+
+| Luật | Cơ chế |
+|---|---|
+| Một cuốn chỉ có một lượt mượn mở | Chỉ mục duy nhất một phần `one_open_loan_per_item` |
+| Không vượt số bản số đồng thời | `access.borrow_digital()`, khoá dòng `policy` |
+| Gọi mượn hai lần không tạo hai lượt | Trả về lượt đang mở |
+| Không đặt chồng phòng | Ràng buộc loại trừ trên khoảng thời gian |
+| Không công bố khi chưa đồng ý bản quyền | `CHECK` trên `submission` |
+| Nhật ký, sổ cái không sửa, không xoá | Trigger; tài khoản ứng dụng không sở hữu bảng |
+| Ghi chú riêng tư chỉ chủ nhân đọc được | Row-Level Security |
+
+Kiểm tra tranh chấp: 200 yêu cầu từ các bạn đọc ngẫu nhiên, 50 kết nối đồng thời, giành một tài liệu có 5 bản. Kết quả đúng 5 lượt mượn mở, không
+giao dịch nào lỗi. Giới hạn đang tính **theo từng tài liệu**; nếu hợp đồng tính chung cho cả gói, chuyển sang khoá và đếm theo `licence_id`.
+
+`borrow_digital()` chỉ lo phần đếm bản. Kiểm tra nhóm người dùng, học phần và địa điểm thực hiện ở module `access` trước khi gọi.
+
+## 3.4. Vòng đời dữ liệu cá nhân
+
+Lịch sử đọc cho biết quan điểm, sức khoẻ, tôn giáo của một người. Mặc định là giữ ít nhất có thể.
+
+| Dữ liệu | Thời hạn đề xuất | Sau đó |
+|---|---|---|
+| Lượt mượn in | 90 ngày sau khi trả và hết nợ | Xoá liên kết tới người, giữ nhóm và khoa |
+| Lượt mượn số | 30 ngày sau khi hết hạn | Như trên |
+| Nhật ký tìm kiếm | Không gắn danh tính ngay từ lúc ghi | Gộp thống kê sau 90 ngày |
+| Nhật ký phiên đọc (phát hiện lạm dụng) | 30 ngày | Xoá |
+| Nhật ký kiểm toán hành động quản trị | 24 tháng | Gỡ phân vùng |
+| Sổ phí phạt | Theo quy định kế toán của trường | Lưu trữ |
+| Tài khoản người rời trường | 12 tháng, sau đó chuyển `erased` | Thay thông tin nhận dạng bằng giá trị ngẫu nhiên |
+| Ghi chú, tủ sách | Đến khi chủ nhân xoá; cho xuất trước khi rời trường | Xoá |
+
+Bạn đọc có thể tự bật "giữ lịch sử mượn của tôi" và tắt bất cứ lúc nào. Các thời hạn là đề xuất ban đầu, cần bộ phận pháp chế duyệt.
+
+## 3.5. Chuyển đổi dữ liệu cũ
+
+1. **Khảo sát**: xuất mẫu 1.000 biểu ghi, đo tỷ lệ thiếu ISBN, trùng lặp, sai bảng mã (TCVN3, VNI cần chuyển sang Unicode NFC).
+2. **Đường ống lặp lại được**: nguồn → bảng tạm → chuẩn hoá → đối sánh trùng → ghi. Chạy lại bao nhiêu lần cũng ra cùng kết quả.
+3. **Đối sánh**: ISBN khớp thì gộp tự động; nhan đề + tác giả + năm gần giống thì đưa thủ thư quyết định. Không tự gộp khi nghi ngờ.
+4. **Chạy song song** ít nhất 4 tuần, đối soát hằng ngày số lượt mượn mở và số nợ.
+5. **Chuyển hẳn** vào kỳ nghỉ, có kế hoạch quay lại trong 24 giờ.

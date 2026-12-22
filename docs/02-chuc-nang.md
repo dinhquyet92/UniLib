@@ -1,0 +1,131 @@
+# 2. Chức năng
+
+Cột **GĐ** là giai đoạn triển khai trong [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình).
+
+## 2.1. Vai trò
+
+| Vai trò | Nhu cầu chính |
+|---|---|
+| Khách | Tìm kiếm, đọc tài liệu mở |
+| Sinh viên, học viên | Đọc học liệu theo môn, mượn sách, đặt phòng, nộp khoá luận |
+| Giảng viên | Lập danh mục học liệu, đề nghị mua, duyệt luận văn, chia sẻ ghi chú |
+| Cựu sinh viên | Quyền đọc hạn chế, tra cứu tại chỗ |
+| Thủ thư quầy | Mượn, trả, thu phí, xử lý đặt trước |
+| Biên mục viên | Tạo và làm giàu biểu ghi, kiểm soát tên tác giả, đề mục |
+| Quản lý kho số | Số hoá, duyệt tài liệu nộp, chính sách truy cập |
+| Bổ sung | Đơn hàng, hợp đồng, CSDL mua, ngân sách |
+| Lãnh đạo thư viện, nhà trường | Báo cáo sử dụng, số liệu kiểm định |
+| Quản trị hệ thống | Cấu hình, tích hợp, nhật ký |
+
+## 2.2. Cổng bạn đọc
+
+| Chức năng | Mô tả | GĐ |
+|---|---|---|
+| Tìm kiếm hợp nhất | Có và không dấu, sửa lỗi gõ, gợi ý, lọc theo loại, năm, khoa, ngôn ngữ, "đọc được ngay" | 1 |
+| Trang tài liệu | Mọi hình thức của cùng tác phẩm trên một trang: còn mấy bản in, ở kệ nào, đọc online được không | 1 |
+| Trình đọc | PDF, EPUB, audio, video có phụ đề; đồng bộ vị trí đọc giữa các thiết bị; tìm trong tài liệu | 1 |
+| Ghi chú và tô sáng | Riêng tư mặc định, chia sẻ theo lớp; xuất Markdown. Lưu theo W3C Web Annotation | 2 |
+| Trích dẫn | APA, MLA, Chicago, IEEE; xuất BibTeX, RIS; kéo thẳng vào Zotero, EndNote | 1 |
+| Học liệu của tôi | Tự hiện theo học phần đang đăng ký, xếp theo tuần | 1 |
+| Trang cá nhân | Đang mượn, gia hạn, đặt trước, phí, tủ sách, lưu tìm kiếm và nhận báo tài liệu mới | 2 |
+| Đặt phòng, chỗ ngồi | Xem sơ đồ, đặt, nhận chỗ bằng QR; tự huỷ sau 15 phút không đến | 2 |
+| Mượn liên cơ sở | Yêu cầu sách từ cơ sở khác, nhận tại quầy gần nhất | 2 |
+| Hỏi thủ thư | Trợ lý AI trả lời trước, chuyển người thật kèm ngữ cảnh | 3 |
+| Đề nghị mua | Bạn đọc đề nghị, theo dõi trạng thái đến khi có sách | 3 |
+| Ứng dụng di động | PWA trước. Ứng dụng gốc chỉ khi cần đọc ngoại tuyến tài liệu có DRM | 1 / 4 |
+
+**Tiếp cận:** WCAG 2.2 mức AA là tiêu chí nghiệm thu, gồm điều hướng bằng bàn phím, trình đọc màn hình, phóng 200%, chế độ
+tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị được yêu cầu bản chuyển đổi.
+
+## 2.3. Kho tài liệu số
+
+| Chức năng | Mô tả | GĐ |
+|---|---|---|
+| Nộp khoá luận, luận văn, công trình | Quy trình duyệt nhiều cấp, cấu hình theo khoa; tự điền thông tin từ hệ thống đào tạo | 1 |
+| Xử lý tệp tự động | Quét virus → chuẩn hoá PDF → OCR tiếng Việt → tách trang → ảnh bìa → chỉ mục | 1 |
+| Nhập hàng loạt | CSV + ZIP, hoặc từ DSpace qua OAI-PMH; chạy thử, báo lỗi từng dòng trước khi ghi | 1 |
+| Phiên bản, định danh | Không ghi đè tệp; DOI (DataCite) hoặc Handle cho tài liệu nội sinh | 1 |
+| Embargo | Hẹn ngày công bố; hiện tóm tắt trong lúc chờ | 1 |
+| Kiểm tra trùng lặp | Kết nối Turnitin, DoiT hoặc dịch vụ trường đang dùng; UniLib lưu báo cáo, người duyệt quyết định | 2 |
+| Bảo quản lâu dài | Kiểm toàn vẹn SHA-256 định kỳ, đóng gói BagIt, theo mô hình OAIS | 2 |
+| Hồ sơ nghiên cứu | Trang tác giả nối ORCID, danh mục công bố của khoa | 3 |
+| Tạp chí của trường | Kết nối OJS qua OAI-PMH, không xây lại hệ thống phản biện | 3 |
+| Dữ liệu nghiên cứu | Loại tài liệu `dataset`, siêu dữ liệu DataCite | 3 |
+| Bộ sưu tập ảnh, sách cổ | IIIF, phóng to cực lớn, so sánh hai bản | 3 |
+
+**Các mức truy cập** (chi tiết bảo vệ nội dung ở [tài liệu 5](05-bao-mat.md#53-bảo-vệ-nội-dung-số)):
+
+| Mức | Ai đọc | Tải về | Ví dụ |
+|---|---|---|---|
+| `open` | Mọi người | Có | Bài báo truy cập mở, giáo trình CC BY |
+| `authenticated` | Thành viên, có thể giới hạn khoa hoặc học phần | Theo giấy phép | Luận văn nội bộ |
+| `read_online` | Như trên | Không | Giáo trình NXB cho phép đọc online |
+| `controlled_loan` | N người cùng lúc | Bản có thời hạn nếu có DRM | Ebook mua theo số bản |
+| `closed` | Chỉ thủ thư phụ trách | Không | Đang tranh chấp, chưa rõ bản quyền |
+
+## 2.4. Nghiệp vụ thư viện
+
+| Chức năng | Mô tả | GĐ |
+|---|---|---|
+| Biên mục | MARC 21, giữ nguyên biểu ghi gốc; biểu mẫu đơn giản cho người mới; nhập từ thư viện khác qua Z39.50/SRU | 1 |
+| Kiểm soát nhất quán | Gộp tác giả, đề mục trùng; xem trước ảnh hưởng, hoàn tác được | 2 |
+| Mượn trả | Quét liên tục, dùng phím, dưới 2 giây mỗi cuốn | 2 |
+| Chính sách mượn | Bảng luật theo cơ sở × nhóm × loại sách; có công cụ "thử": người này mượn cuốn này sẽ ra sao | 2 |
+| Đặt trước | Hàng đợi công bằng theo ấn bản; tự báo người kế tiếp | 2 |
+| Phí, phạt | Sổ cái chỉ thêm; thanh toán qua cổng của trường hoặc VietQR | 2 |
+| Xác nhận không nợ | Tự trả lời hệ thống đào tạo khi xét tốt nghiệp, thôi học | 2 |
+| RFID, tự phục vụ | Trạm tự mượn, cổng an ninh, tủ trả sách qua SIP2 | 2 |
+| Kiểm kê | Quét bằng điện thoại hoặc đầu đọc RFID; báo sách sai kệ, thất lạc | 2 |
+| Mất mạng | Ứng dụng thủ thư ghi nhận mượn trả vào hàng đợi cục bộ, đồng bộ khi có mạng, liệt kê xung đột để xử lý | 2 |
+| Bổ sung | Đề nghị → duyệt → đơn hàng → nhận → biên mục; theo dõi ngân sách theo khoa | 3 |
+| CSDL mua | Hợp đồng, ngày hết hạn, thử nghiệm, số liệu COUNTER 5.1 tự lấy, **chi phí mỗi lượt dùng** | 3 |
+
+## 2.5. Học liệu theo học phần
+
+Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire.
+
+1. Đề cương học phần được đồng bộ hoặc nhập vào. Hệ thống so với kho và báo tài liệu nào đã có, chưa có.
+2. Giảng viên sắp danh mục theo tuần, thêm từ ô tìm kiếm hoặc trực tiếp trong LMS (LTI Deep Linking).
+3. Hệ thống cảnh báo thủ thư khi số bản in hoặc số lượt đọc đồng thời không đủ so với sĩ số thật.
+4. Sinh viên mở từ LMS và đọc ngay, không đăng nhập lại.
+5. Giảng viên xem mức sử dụng **ở dạng tổng hợp**. Nhóm dưới 5 người thì ẩn số liệu, để không suy ra được cá nhân.
+
+**Báo cáo kiểm định:** độ phủ giáo trình và tài liệu tham khảo theo từng chương trình đào tạo, số bản trên đầu người học, diện tích và
+chỗ ngồi, đối chiếu Thông tư 14/2023/TT-BGDĐT và chuẩn cơ sở giáo dục đại học theo Thông tư 01/2024/TT-BGDĐT. Một nguồn thứ cấp nêu ngưỡng
+50 bản/1.000 người học cho mỗi tên giáo trình. Các ngưỡng là **tham số cấu hình** và phải được đối chiếu với văn bản gốc trước khi dùng,
+vì thông tư về thư viện đang có đề xuất cập nhật.
+
+## 2.6. Trợ lý AI
+
+| Chức năng | GĐ |
+|---|---|
+| Tìm bằng câu hỏi tự nhiên, giải thích vì sao tài liệu phù hợp | 3 |
+| Hỏi đáp trên học liệu của môn, **dẫn nguồn đến từng trang** | 3 |
+| Gợi ý đề mục, tóm tắt, từ khoá cho biên mục viên; người duyệt mới ghi | 3 |
+| Tìm tài liệu tiếng Anh bằng câu hỏi tiếng Việt | 3 |
+
+Nguyên tắc bắt buộc:
+
+- **Lọc quyền trước khi truy xuất.** Đoạn văn người dùng không được đọc thì không bao giờ vào ngữ cảnh của mô hình.
+- **Tôn trọng giấy phép.** Chỉ tài liệu có `allow_ai = true` mới được chỉ mục. Nhiều hợp đồng với nhà xuất bản cấm đưa nội dung vào AI; mặc định là `false`.
+- **Không có nguồn thì nói không biết**, rồi gợi ý hỏi thủ thư. Mỗi trích dẫn được kiểm tra máy là trang đó có thật trong ngữ cảnh.
+- **Không làm hộ bài.** Trợ lý dẫn tới tài liệu, giảng viên có thể tắt cho từng học phần.
+- **Đổi được nhà cung cấp** qua một interface; có hạn mức chi phí theo người và theo ngày; ghi nhãn rõ nội dung do AI tạo.
+- **Có bộ đánh giá** khoảng 150 câu hỏi, chạy lại mỗi lần đổi mô hình hoặc prompt: tỷ lệ trích dẫn đúng, tỷ lệ từ chối đúng.
+
+## 2.7. Quản trị và phân tích
+
+- Bảng điều khiển: lượt dùng, vòng quay sách, tài liệu không ai đọc, tìm kiếm không ra kết quả (đầu vào tốt nhất cho việc bổ sung).
+- Xuất báo cáo COUNTER cho tài liệu do trường phát hành.
+- Cấu hình chính sách, mẫu thông báo, quy trình duyệt qua giao diện, có lịch sử thay đổi và hoàn tác.
+- Song ngữ Việt/Anh cho cả giao diện và siêu dữ liệu; cấu trúc sẵn cho ngôn ngữ khác.
+- Thông báo qua email, web push, và Zalo OA nếu trường dùng; người dùng chọn kênh và giờ yên lặng.
+
+## 2.8. Không làm
+
+Phạm vi rõ ràng quan trọng ngang danh sách tính năng:
+
+- Không xây LMS, hệ thống phản biện tạp chí hay công cụ kiểm tra đạo văn: tích hợp.
+- Không chấm điểm sinh viên dựa trên lịch sử đọc.
+- Không cho thuê hệ thống cho nhiều trường trên cùng một bản cài. Một bản cài phục vụ một trường, nhiều cơ sở. Liên kết giữa các trường
+  làm bằng chuẩn mở (OAI-PMH, SRU), giữ dữ liệu của mỗi trường ở trường đó.
