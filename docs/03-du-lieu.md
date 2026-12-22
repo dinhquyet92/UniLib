@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (13/13 kiểm tra đạt). Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (17/17 kiểm tra đạt). Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
@@ -46,6 +46,7 @@ BC0001 là item. Nhờ vậy một trang tài liệu gom được mọi ấn b�
 | Quyết định | Lý do |
 |---|---|
 | Biểu ghi MARC 21 gốc giữ nguyên trong cột `marc` (JSONB), trường hay dùng tách ra cột riêng | Nhập rồi xuất không mất dữ liệu; vẫn truy vấn nhanh |
+| Biểu ghi mới mặc định chỉ thủ thư thấy; công bố là hành động chủ động | Bản nháp không lọt ra LMS, Google hay OAI-PMH |
 | Không có dòng `policy` thì **không ai đọc được** | Quên cấu hình dẫn đến thừa bảo vệ, không phải rò rỉ |
 | Mọi `policy` phải trỏ tới một `licence` có căn cứ pháp lý và thời hạn | Trả lời ngay "dựa vào đâu mà đăng tài liệu này" |
 | Tệp bất biến, có SHA-256; nội dung nằm ở SeaweedFS, CSDL chỉ giữ `storage_key` | Phát hiện hỏng, phát hiện trùng, khôi phục phiên bản |
@@ -63,6 +64,8 @@ Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến c�
 | Một cuốn chỉ có một lượt mượn mở | Chỉ mục duy nhất một phần `one_open_loan_per_item` |
 | Không vượt số bản số đồng thời | `access.borrow_digital()`, khoá dòng `policy` |
 | Gọi mượn hai lần không tạo hai lượt | Trả về lượt đang mở |
+| Một handle chỉ trỏ tới một tài liệu | Chỉ mục duy nhất một phần |
+| Đã công bố thì luôn còn dấu vết để báo "đã gỡ" | `CHECK` trên `first_public_at` |
 | Không đặt chồng phòng | Ràng buộc loại trừ trên khoảng thời gian |
 | Không công bố khi chưa đồng ý bản quyền | `CHECK` trên `submission` |
 | Nhật ký, sổ cái không sửa, không xoá | Trigger; tài khoản ứng dụng không sở hữu bảng |

@@ -7,8 +7,9 @@ phần mềm đào tạo chỉ thay một adapter.
 
 | Hệ thống | Chuẩn / cách nối | Chiều | GĐ |
 |---|---|---|---|
-| SSO của trường | OIDC hoặc SAML 2.0 qua Keycloak | Vào | 1 |
-| LMS (Moodle, Canvas, Blackboard, tự xây) | **LTI 1.3 Advantage** | Hai chiều | 1 |
+| SSO của trường | OpenID Connect; SAML 2.0 qua môi giới | Vào | 1 |
+| **LMS của trường** | **REST tương thích DSpace 7+**, dự phòng OAI-PMH ([tài liệu 8](08-tuong-thich-dspace.md)) | Ra | 1 |
+| LMS khác, nếu có sau này | LTI 1.3 Advantage | Hai chiều | 4 |
 | **Quản lý đào tạo** | **REST API + webhook trực tiếp**; dự phòng bằng OneRoster 1.2 hoặc tệp | Vào, và trả "không nợ" | 1–2 |
 | Nhân sự | SCIM hoặc adapter như trên | Vào | 1 |
 | Tài chính, thanh toán | API + webhook có đối soát | Hai chiều | 2 |
@@ -27,46 +28,31 @@ flowchart LR
   entra[Entra ID / Google Workspace] --> kc
   ldap[LDAP / AD] --> kc
   fed[Liên đoàn SAML<br/>eduGAIN] --> kc
-  kc[Keycloak<br/>môi giới định danh] -- OIDC --> unilib[UniLib]
-  kc -- OIDC / SAML --> other[Ứng dụng khác của trường]
+  kc[Máy chủ SSO của trường<br/>WSO2 hoặc Keycloak] -- OIDC --> unilib[UniLib]
+  kc -- OIDC / SAML --> other[LMS, Quản lý đào tạo]
 ```
 
-- UniLib chỉ biết một nhà cung cấp OIDC. Nếu trường **đã có** máy chủ định danh chuẩn OIDC thì dùng luôn, bỏ Keycloak.
+- UniLib chỉ biết một nhà cung cấp OIDC. Tài liệu của nhóm LMS nhắc tới WSO2: nếu đó là SSO trường đang chạy thì **dùng luôn, không dựng Keycloak**. Cần xác nhận ở giai đoạn 0.
+- LMS và UniLib phải chung một máy chủ SSO thì sinh viên mới không phải đăng nhập hai lần.
 - MFA bắt buộc cho thủ thư và quản trị, ưu tiên passkey.
-- Keycloak nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không nhét quyền nghiệp vụ vào token.
+- SSO nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không nhét quyền nghiệp vụ vào token.
 - Khoá người dùng ở nguồn có hiệu lực trong 5 phút nhờ back-channel logout và token ngắn hạn.
 
-## 4.3. LMS qua LTI 1.3
+## 4.3. LMS
 
-| Dịch vụ LTI | Dùng để |
+**Đường chính: giao diện tương thích DSpace.** LMS của trường đã viết sẵn phần này. Giảng viên tìm tài liệu UniLib ngay trong LMS và gắn vào bài; sinh viên bấm vào thì mở trên UniLib, nơi quyền đọc
+được xét. Chi tiết, ánh xạ dữ liệu và các câu hỏi còn mở nằm ở [tài liệu 8](08-tuong-thich-dspace.md).
+
+**LTI 1.3: để sau.** Giao diện DSpace chỉ đọc và không biết sinh viên đang ở lớp nào. Chỉ cần thêm LTI khi có một trong các nhu cầu sau:
+
+| Nhu cầu | Dịch vụ LTI |
 |---|---|
-| Resource Link Launch | Mở danh mục học liệu hoặc tài liệu ngay trong khoá học |
-| Deep Linking 2.0 | Giảng viên tìm trong thư viện và chèn vào bài học |
-| Names and Role Provisioning 2.0 | Lấy danh sách lớp khi chưa có dữ liệu từ hệ thống đào tạo |
-| Assignment and Grade Services 2.0 | Tuỳ chọn, chỉ khi giảng viên tạo bài đọc có ghi nhận hoàn thành |
+| Nhúng cả danh mục học liệu theo tuần vào khoá học | Resource Link, Deep Linking 2.0 |
+| Ghi nhận hoàn thành bài đọc vào bảng điểm | Assignment and Grade Services 2.0 |
+| Trường dùng thêm LMS thương mại hoặc Moodle, Canvas | Cả bộ LTI Advantage |
 
-```mermaid
-sequenceDiagram
-  actor S as Sinh viên
-  participant L as LMS
-  participant U as UniLib
-  S->>L: Bấm "Tài liệu tuần 3"
-  L->>U: Khởi tạo đăng nhập OIDC (iss, login_hint)
-  U->>L: Chuyển hướng kèm state, nonce
-  L->>U: id_token có chữ ký
-  U->>U: Kiểm chữ ký JWKS, aud, nonce, deployment_id
-  U->>U: Ánh xạ người và lớp học phần
-  U-->>S: Danh mục học liệu, đã đăng nhập
-```
-
-Ba điểm hay sai:
-
-1. **Ánh xạ người dùng.** `sub` của LTI là mã nội bộ LMS. Yêu cầu LMS gửi mã sinh viên qua claim `lis.person_sourcedid` hoặc tham số tuỳ biến. Không tự nối
-   tài khoản theo email nếu LMS cho người dùng tự sửa email: đó là lỗ hổng chiếm tài khoản.
-2. **Cookie trong iframe** bị nhiều trình duyệt chặn. Mặc định mở cửa sổ mới; nếu nhúng thì dùng LTI Client Side postMessage và cookie `Partitioned`.
-3. **Khoá lớp** phải gồm cả `iss`, `deployment_id` và `context.id`; chỉ `context.id` thì hai LMS có thể trùng nhau.
-
-LMS tự xây chưa hỗ trợ LTI: viết LTI Platform tối thiểu cho LMS đó (launch và deep linking). Công sức bỏ ra một lần sẽ dùng lại được cho mọi công cụ LTI khác.
+Quyền theo lớp hiện không cần LTI: UniLib biết danh tính từ SSO và lớp học từ Quản lý đào tạo. Cột `course.section.lti_context` đã để sẵn cho lúc đó. Khi làm, không tự nối tài khoản theo email nếu LMS cho
+người dùng tự sửa email, vì đó là lỗ hổng chiếm tài khoản.
 
 ## 4.4. Quản lý đào tạo
 
@@ -164,7 +150,7 @@ Nhóm tài nguyên chính: `/instances`, `/search`, `/digital-objects`, `/readin
 |---|---|
 | Quản lý đào tạo | Mọi thứ, dùng dữ liệu đồng bộ gần nhất |
 | LMS | Vào thẳng cổng thư viện |
-| Keycloak | Phiên đang mở tiếp tục; tìm kiếm và tài liệu mở vẫn chạy; quầy dùng chế độ ngoại tuyến |
+| Máy chủ SSO | Phiên đang mở tiếp tục; tìm kiếm và tài liệu mở vẫn chạy; quầy dùng chế độ ngoại tuyến |
 | OpenSearch | Tìm theo nhan đề, tác giả, ISBN trên PostgreSQL |
 | Nhà cung cấp AI | Tắt trợ lý; tìm kiếm quay về từ khoá |
 | Tài chính | Ghi nợ bình thường, đẩy lại sau |

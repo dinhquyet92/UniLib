@@ -17,5 +17,6 @@ Hệ thống thư viện số cho trường đại học: tìm kiếm hợp nh�
 | [5. Bảo mật](docs/05-bao-mat.md) | Mối đe doạ, phân quyền, bảo vệ nội dung, pháp lý | Bảo mật, pháp chế |
 | [6. Vận hành và lộ trình](docs/06-van-hanh-lo-trinh.md) | Hạ tầng, SLO, sao lưu, giai đoạn, rủi ro, câu hỏi mở | Lãnh đạo, DevOps |
 | [7. Lưu trữ SeaweedFS](docs/07-luu-tru-seaweedfs.md) | Bucket, dung lượng, bảo mật, sao lưu tệp | DevOps, backend |
+| [8. Tương thích DSpace](docs/08-tuong-thich-dspace.md) | Hợp đồng kết nối với LMS, quyền đọc, câu hỏi cần xác nhận | Đội LMS, backend |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).

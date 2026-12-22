@@ -14,7 +14,7 @@ Chuẩn đích: OWASP ASVS mức 2; các chức năng quản trị và truy cậ
 | Mã độc tống tiền | Trung bình | Sao lưu bất biến, tài khoản tách biệt, diễn tập khôi phục |
 | Chèn lệnh qua tài liệu vào trợ lý AI | Trung bình | Coi tài liệu là dữ liệu, trợ lý không có công cụ ghi, lọc quyền trước truy xuất |
 | Gói phụ thuộc bị cài mã độc | Trung bình | Khoá phiên bản, chờ 7 ngày trước khi nâng, SBOM, quét CI, ký ảnh container |
-| Bot cào dữ liệu làm nghẽn hệ thống | Cao | Giới hạn tốc độ, cache tại biên, OAI-PMH cho bên cần dữ liệu hợp pháp |
+| Bot cào dữ liệu làm nghẽn hệ thống | Cao | Giới hạn tốc độ, cache tại biên, OAI-PMH cho bên cần dữ liệu hợp pháp; hạn mức riêng cho IP của LMS |
 
 ## 5.2. Xác thực và phân quyền
 

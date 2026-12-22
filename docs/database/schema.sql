@@ -1,7 +1,8 @@
 -- UniLib - lược đồ lõi (PostgreSQL 18+)
 -- Mỗi module NestJS sở hữu đúng một schema và chỉ ghi vào schema của mình.
--- Khoá ngoại xuyên schema chỉ được trỏ tới năm bảng dữ liệu gốc: iam.person,
--- iam.library, catalog.instance, catalog.item, repository.digital_object.
+-- Khoá ngoại xuyên schema chỉ được trỏ tới sáu bảng dữ liệu gốc: iam.person,
+-- iam.library, catalog.instance, catalog.item, catalog.collection,
+-- repository.digital_object.
 -- Đây là lược đồ thiết kế: khi hiện thực, tách thành migration theo module.
 
 BEGIN;
@@ -22,7 +23,7 @@ CREATE TABLE iam.library (                   -- cơ sở / chi nhánh / kho
 CREATE TABLE iam.person (
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   external_id   text UNIQUE,                 -- mã SV/CB từ hệ thống đào tạo / nhân sự
-  idp_subject   text UNIQUE,                 -- claim "sub" từ Keycloak
+  idp_subject   text UNIQUE,                 -- claim "sub" từ máy chủ SSO
   email         citext UNIQUE,
   full_name     text NOT NULL,
   status        text NOT NULL DEFAULT 'active'
@@ -77,14 +78,30 @@ CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ ng�
   abstract       jsonb,                      -- song ngữ
   marc           jsonb,                      -- MARC21 dạng JSON, giữ nguyên không mất mát
   extra          jsonb NOT NULL DEFAULT '{}',
-  visibility     text NOT NULL DEFAULT 'public'
+  visibility     text NOT NULL DEFAULT 'staff'   -- công bố là hành động chủ động
                  CHECK (visibility IN ('public','staff','withdrawn')),
+  first_public_at timestamptz,               -- từng công bố thì khi gỡ phải báo "đã xoá"
   version        integer NOT NULL DEFAULT 1, -- khoá lạc quan khi nhiều người biên mục
   created_at     timestamptz NOT NULL DEFAULT now(),
-  updated_at     timestamptz NOT NULL DEFAULT now()
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  CHECK (visibility <> 'public' OR first_public_at IS NOT NULL)
 );
 CREATE INDEX ON catalog.instance (work_id);
-CREATE INDEX ON catalog.instance (updated_at, id);     -- OAI-PMH, đồng bộ gia tăng
+CREATE INDEX instance_harvest ON catalog.instance (updated_at, id)  -- OAI-PMH
+  WHERE first_public_at IS NOT NULL;
+
+CREATE TABLE catalog.collection (            -- bộ sưu tập: "scope" của REST, "set" của OAI
+  id        uuid PRIMARY KEY DEFAULT uuidv7(),
+  parent_id uuid REFERENCES catalog.collection,
+  code      text NOT NULL UNIQUE,
+  name      jsonb NOT NULL
+);
+CREATE TABLE catalog.instance_collection (
+  instance_id   uuid NOT NULL REFERENCES catalog.instance ON DELETE CASCADE,
+  collection_id uuid NOT NULL REFERENCES catalog.collection,
+  PRIMARY KEY (instance_id, collection_id)
+);
+CREATE INDEX ON catalog.instance_collection (collection_id);
 
 CREATE TABLE catalog.identifier (
   instance_id uuid NOT NULL REFERENCES catalog.instance ON DELETE CASCADE,
@@ -94,6 +111,9 @@ CREATE TABLE catalog.identifier (
   PRIMARY KEY (scheme, value, instance_id)   -- ISBN thực tế có thể bị in trùng
 );
 CREATE INDEX ON catalog.identifier (instance_id);
+CREATE UNIQUE INDEX one_target_per_handle     -- liên kết cố định chỉ trỏ một nơi
+  ON catalog.identifier (value) WHERE scheme = 'handle';
+CREATE SEQUENCE catalog.handle_suffix;        -- cấp số, không dùng lại
 
 CREATE TABLE catalog.authority (             -- tên tác giả, đề mục đã kiểm soát
   id        uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -138,7 +158,7 @@ CREATE INDEX ON catalog.item (instance_id);
 CREATE SCHEMA repository;
 
 CREATE TABLE repository.digital_object (
-  id            uuid PRIMARY KEY DEFAULT uuidv7(),
+  id            uuid PRIMARY KEY DEFAULT uuidv7(),  -- mã tệp cố định cho bên ngoài
   instance_id   uuid NOT NULL REFERENCES catalog.instance,
   label         text NOT NULL,               -- 'Toàn văn', 'Phụ lục', 'Dữ liệu'
   created_at    timestamptz NOT NULL DEFAULT now()
@@ -167,7 +187,7 @@ CREATE TABLE repository.submission (         -- nộp khoá luận, luận văn,
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   submitter_id  uuid NOT NULL REFERENCES iam.person,
   instance_id   uuid REFERENCES catalog.instance,   -- có khi được duyệt
-  collection    text NOT NULL,
+  collection_id uuid NOT NULL REFERENCES catalog.collection,
   metadata      jsonb NOT NULL,
   state         text NOT NULL DEFAULT 'draft' CHECK (state IN
                 ('draft','submitted','advisor_review','library_review',

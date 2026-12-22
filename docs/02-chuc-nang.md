@@ -44,7 +44,7 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 | Nộp khoá luận, luận văn, công trình | Quy trình duyệt nhiều cấp, cấu hình theo khoa; tự điền thông tin từ hệ thống đào tạo | 1 |
 | Xử lý tệp tự động | Quét virus → chuẩn hoá PDF → OCR tiếng Việt → tách trang → ảnh bìa → chỉ mục | 1 |
 | Nhập hàng loạt | Excel/CSV + ZIP; chạy thử, báo lỗi từng dòng trước khi ghi | 1 |
-| Phiên bản, định danh | Không ghi đè tệp; DOI (DataCite) hoặc Handle cho tài liệu nội sinh | 1 |
+| Phiên bản, định danh | Không ghi đè tệp; handle cho mọi tài liệu công bố; DOI (DataCite) cho tài liệu nội sinh | 1 |
 | Embargo | Hẹn ngày công bố; hiện tóm tắt trong lúc chờ | 1 |
 | Kiểm tra trùng lặp | Kết nối Turnitin, DoiT hoặc dịch vụ trường đang dùng; UniLib lưu báo cáo, người duyệt quyết định | 2 |
 | Bảo quản lâu dài | Kiểm toàn vẹn SHA-256 định kỳ, đóng gói BagIt, theo mô hình OAIS | 2 |
@@ -85,9 +85,9 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire.
 
 1. Đề cương học phần được đồng bộ hoặc nhập vào. Hệ thống so với kho và báo tài liệu nào đã có, chưa có.
-2. Giảng viên sắp danh mục theo tuần, thêm từ ô tìm kiếm hoặc trực tiếp trong LMS (LTI Deep Linking).
+2. Giảng viên sắp danh mục theo tuần, thêm từ ô tìm kiếm của UniLib. Trong LMS, giảng viên tìm và gắn từng tài liệu vào bài học qua [giao diện tương thích DSpace](08-tuong-thich-dspace.md).
 3. Hệ thống cảnh báo thủ thư khi số bản in hoặc số lượt đọc đồng thời không đủ so với sĩ số thật.
-4. Sinh viên mở từ LMS và đọc ngay, không đăng nhập lại.
+4. Sinh viên mở từ LMS và đọc ngay; không phải đăng nhập lại nếu LMS và UniLib dùng chung SSO.
 5. Giảng viên xem mức sử dụng **ở dạng tổng hợp**. Nhóm dưới 5 người thì ẩn số liệu, để không suy ra được cá nhân.
 
 **Báo cáo kiểm định:** độ phủ giáo trình và tài liệu tham khảo theo từng chương trình đào tạo, số bản trên đầu người học, diện tích và

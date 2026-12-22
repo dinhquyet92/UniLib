@@ -8,7 +8,8 @@
 | Front-end | **Next.js 16** cho toàn bộ giao diện: cổng bạn đọc và ứng dụng thủ thư | Một công nghệ, một bộ giao diện chung; SSR/ISR tốt cho SEO |
 | Cơ sở dữ liệu | **PostgreSQL 18**, một cụm, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
 | Tìm kiếm | **OpenSearch**, đứng sau một interface | Facet, toàn văn, tìm kiếm lai từ khoá + ngữ nghĩa |
-| Định danh | **Keycloak** làm môi giới SSO | Nối Entra ID, Google Workspace, LDAP, SAML mà không sửa code |
+| Định danh | **SSO sẵn có của trường** (ví dụ WSO2) qua OpenID Connect; chưa có thì dựng Keycloak | Dùng chung với LMS và Quản lý đào tạo thì mới đăng nhập một lần |
+| Kết nối LMS | **Giao diện tương thích DSpace** mà LMS đã viết ([tài liệu 8](08-tuong-thich-dspace.md)) | LMS chỉ đổi cấu hình, không viết lại |
 | Hàng đợi | **Outbox trong PostgreSQL + BullMQ trên Valkey** | Không mất sự kiện, chưa cần Kafka |
 | Lưu tệp | **SeaweedFS**, truy cập qua S3 API ([tài liệu 7](07-luu-tru-seaweedfs.md)) | Apache 2.0, nhẹ, tự vận hành được; ứng dụng chỉ biết S3 nên vẫn đổi được. MinIO bản cộng đồng đã ngừng phát triển |
 
@@ -198,7 +199,7 @@ Nghiệp vụ luôn nằm ở NestJS. Next.js chỉ lo giao diện, phiên đăn
 
 Mục tiêu là luận văn và tài liệu nội sinh của trường xuất hiện trên Google và Google Scholar.
 
-- **URL ổn định**: `/vi/tai-lieu/{id}/{slug}`. Đổi nhan đề thì slug đổi, id giữ nguyên, slug cũ trả 301. Có DOI/Handle cho tài liệu nội sinh.
+- **URL ổn định**: `/vi/tai-lieu/{id}/{slug}`. Đổi nhan đề thì slug đổi, id giữ nguyên, slug cũ trả 301. Mọi tài liệu công bố có handle; tài liệu nội sinh có thêm DOI.
 - **Trang chi tiết** dựng sẵn bằng ISR và làm mới theo sự kiện `instance.updated`, không theo chu kỳ cố định.
 - **Google Scholar**: thẻ `citation_title`, `citation_author`, `citation_publication_date`, `citation_pdf_url`. Tóm tắt hiển thị công khai
   kể cả khi toàn văn bị giới hạn.

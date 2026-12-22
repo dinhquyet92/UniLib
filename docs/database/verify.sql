@@ -76,9 +76,30 @@ SELECT pg_temp.must_be('Lượt bị từ chối không để lại bản ghi',
     WHERE digital_object_id = '00000000-0000-0000-0000-0000000000d2') = 0);
 
 -- Nộp tài liệu ----------------------------------------------------------
+INSERT INTO catalog.collection (id, code, name) VALUES
+  ('00000000-0000-0000-0000-000000000c01', 'thesis', '{"vi":"Luận văn"}');
 SELECT pg_temp.must_fail('Không nộp được khi chưa đồng ý thoả thuận bản quyền', $q$
-  INSERT INTO repository.submission (submitter_id, collection, metadata, state) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'thesis', '{}', 'submitted') $q$, '23514');
+  INSERT INTO repository.submission (submitter_id, collection_id, metadata, state) VALUES
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000c01', '{}', 'submitted') $q$, '23514');
+
+-- Công bố và liên thông ----------------------------------------------------
+SELECT pg_temp.must_be('Biểu ghi mới không tự công khai',
+  (SELECT visibility FROM catalog.instance WHERE id = '00000000-0000-0000-0000-0000000000b1') = 'staff');
+SELECT pg_temp.must_fail('Công bố phải ghi thời điểm, để khi gỡ báo được cho bên thu thập', $q$
+  UPDATE catalog.instance SET visibility = 'public' $q$, '23514');
+INSERT INTO catalog.instance (id, kind, title) VALUES
+  ('00000000-0000-0000-0000-0000000000b2', 'thesis', 'Luận văn khác');
+INSERT INTO catalog.identifier (instance_id, scheme, value) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', 'handle', '20.500.99999/1');
+SELECT pg_temp.must_fail('Một handle không trỏ tới hai tài liệu', $q$
+  INSERT INTO catalog.identifier (instance_id, scheme, value) VALUES
+  ('00000000-0000-0000-0000-0000000000b2', 'handle', '20.500.99999/1') $q$, '23505');
+-- Từng công bố rồi gỡ: phải còn trong luồng thu thập. Bản nháp: không được lộ ra.
+UPDATE catalog.instance SET visibility = 'withdrawn', first_public_at = now()
+ WHERE id = '00000000-0000-0000-0000-0000000000b1';
+SELECT pg_temp.must_be('Luồng OAI có tài liệu đã gỡ, không có bản nháp',
+  (SELECT array_agg(id) FROM catalog.instance WHERE first_public_at IS NOT NULL)
+  = ARRAY['00000000-0000-0000-0000-0000000000b1']::uuid[]);
 
 -- Phòng -----------------------------------------------------------------
 INSERT INTO space.room (id, library_id, name, capacity) VALUES
