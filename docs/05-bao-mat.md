@@ -18,8 +18,8 @@ Chuẩn đích: OWASP ASVS mức 2; các chức năng quản trị và truy cậ
 
 ## 5.2. Xác thực và phân quyền
 
-**Phiên làm việc.** Next.js đóng vai BFF: token OIDC ở phía máy chủ, trình duyệt chỉ giữ cookie `HttpOnly; Secure; SameSite=Lax`. Lỗi XSS không lấy được token. Ứng dụng thủ thư
-dùng cùng cơ chế qua một BFF nhỏ trong `api`. Yêu cầu ghi kiểm `Origin` và CSRF token.
+**Phiên làm việc.** Next.js đóng vai BFF: token OIDC ở phía máy chủ, trình duyệt chỉ giữ cookie `HttpOnly; Secure; SameSite=Lax`. Lỗi XSS không lấy được token.
+`web` và `admin` là hai ứng dụng Next.js với hai cookie phiên tách biệt, nên đăng nhập ở cổng bạn đọc không mở được phần quản trị. Yêu cầu ghi kiểm `Origin` và CSRF token.
 
 **Quyết định quyền** ở một nơi duy nhất, trả về kết quả kèm lý do:
 

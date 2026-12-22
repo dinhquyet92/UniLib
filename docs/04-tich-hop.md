@@ -1,6 +1,7 @@
 # 4. Tích hợp
 
-Nguyên tắc: **dùng chuẩn quốc tế ở biên, adapter ở giữa, mô hình riêng ở trong**. Đổi LMS hay phần mềm đào tạo chỉ thay một adapter.
+Hệ sinh thái cần nối là các phần mềm quản lý của trường, trước hết là **Quản lý đào tạo**, sau đó là LMS. Nguyên tắc: **dùng chuẩn quốc tế ở biên, adapter ở giữa, mô hình riêng ở trong**. Đổi LMS hay
+phần mềm đào tạo chỉ thay một adapter.
 
 ## 4.1. Bản đồ tích hợp
 
@@ -8,7 +9,7 @@ Nguyên tắc: **dùng chuẩn quốc tế ở biên, adapter ở giữa, mô h�
 |---|---|---|---|
 | SSO của trường | OIDC hoặc SAML 2.0 qua Keycloak | Vào | 1 |
 | LMS (Moodle, Canvas, Blackboard, tự xây) | **LTI 1.3 Advantage** | Hai chiều | 1 |
-| Quản lý đào tạo | API theo mô hình **OneRoster 1.2**, hoặc tệp / view CSDL chỉ đọc | Vào, và trả "không nợ" | 1–2 |
+| **Quản lý đào tạo** | **REST API + webhook trực tiếp**; dự phòng bằng OneRoster 1.2 hoặc tệp | Vào, và trả "không nợ" | 1–2 |
 | Nhân sự | SCIM hoặc adapter như trên | Vào | 1 |
 | Tài chính, thanh toán | API + webhook có đối soát | Hai chiều | 2 |
 | Thiết bị RFID, trạm tự mượn | SIP2, NCIP | Hai chiều | 2 |
@@ -82,7 +83,25 @@ export interface StudentInformationPort {
 }
 ```
 
-Có sẵn ba adapter: `OneRosterAdapter`, `SqlViewAdapter` (view chỉ đọc do trường cấp), `CsvSftpAdapter`.
+Adapter chính là `TrainingSystemRestAdapter`, gọi API của phần mềm Quản lý đào tạo. Hai bên cùng nền tảng NestJS nên dùng chung được nhiều thứ:
+
+| Dùng chung | Không dùng chung |
+|---|---|
+| Máy chủ SSO | **CSDL**. Dù cùng PostgreSQL, UniLib không đọc thẳng bảng của Quản lý đào tạo: mỗi lần bên kia đổi cấu trúc là bên này hỏng |
+| Hợp đồng OpenAPI, kiểu TypeScript sinh tự động từ đó | Module nghiệp vụ, entity ORM |
+| Quy ước lỗi, chữ ký webhook, `traceId` | Lịch phát hành |
+
+API cần từ Quản lý đào tạo (đề xuất để hai nhóm thống nhất ở giai đoạn 0):
+
+| Endpoint | Nội dung |
+|---|---|
+| `GET /people?updatedSince=&cursor=` | Mã, họ tên, email, loại, khoa, trạng thái, ngày hiệu lực |
+| `GET /sections?term=` | Lớp học phần, học phần, giảng viên, học kỳ |
+| `GET /enrolments?term=&cursor=` | Người học – lớp học phần, trạng thái |
+| `GET /programmes/{id}/courses` | Chương trình đào tạo, phục vụ báo cáo độ phủ học liệu |
+| Webhook `person.updated`, `enrolment.updated` | Chỉ gửi mã; UniLib gọi API lấy chi tiết |
+
+Nếu API chưa sẵn sàng, dùng tạm `CsvSftpAdapter` để không chặn tiến độ. `OneRosterAdapter` chỉ viết khi có hệ thống khác cần tới.
 
 - **Lịch**: toàn bộ mỗi đêm, thay đổi mỗi 15 phút trong tuần đăng ký học; nhận webhook nếu nguồn hỗ trợ.
 - **Cầu dao an toàn**: nếu một lần đồng bộ định khoá hơn 5% người dùng, dừng và báo động. Lỗi nguồn trả về danh sách rỗng là sự cố phổ biến nhất của loại

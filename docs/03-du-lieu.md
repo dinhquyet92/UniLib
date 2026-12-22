@@ -90,10 +90,23 @@ Lịch sử đọc cho biết quan điểm, sức khoẻ, tôn giáo của một
 
 Bạn đọc có thể tự bật "giữ lịch sử mượn của tôi" và tắt bất cứ lúc nào. Các thời hạn là đề xuất ban đầu, cần bộ phận pháp chế duyệt.
 
-## 3.5. Chuyển đổi dữ liệu cũ
+## 3.5. Tạo dữ liệu ban đầu
 
-1. **Khảo sát**: xuất mẫu 1.000 biểu ghi, đo tỷ lệ thiếu ISBN, trùng lặp, sai bảng mã (TCVN3, VNI cần chuyển sang Unicode NFC).
-2. **Đường ống lặp lại được**: nguồn → bảng tạm → chuẩn hoá → đối sánh trùng → ghi. Chạy lại bao nhiêu lần cũng ra cùng kết quả.
-3. **Đối sánh**: ISBN khớp thì gộp tự động; nhan đề + tác giả + năm gần giống thì đưa thủ thư quyết định. Không tự gộp khi nghi ngờ.
-4. **Chạy song song** ít nhất 4 tuần, đối soát hằng ngày số lượt mượn mở và số nợ.
-5. **Chuyển hẳn** vào kỳ nghỉ, có kế hoạch quay lại trong 24 giờ.
+Không có phần mềm cũ để chuyển dữ liệu, nên nguồn là sổ sách, tệp Excel, đĩa hoặc ổ chứa luận văn, và chính các cuốn sách trên kệ.
+
+| Nguồn | Cách đưa vào |
+|---|---|
+| Danh sách Excel, sổ đăng ký cá biệt | Mẫu nhập chuẩn; chuyển bảng mã TCVN3, VNI sang Unicode NFC; chạy thử và báo lỗi từng dòng trước khi ghi |
+| Sách có ISBN | Quét mã, tự lấy biểu ghi qua Z39.50/SRU; thủ thư chỉ kiểm tra lại |
+| Sách không có ISBN, giáo trình nội bộ | Nhập bằng biểu mẫu rút gọn; chụp trang bìa và trang tên sách |
+| Tệp luận văn, giáo trình số | Nhập hàng loạt CSV + ZIP. Chưa rõ căn cứ bản quyền thì để `closed` |
+| Người dùng, lớp, học phần | Đồng bộ từ Quản lý đào tạo, không nhập tay |
+
+Thứ tự làm:
+
+1. **Đo thử 500 cuốn** ở giai đoạn 0: thời gian mỗi cuốn (tìm biểu ghi, dán mã vạch/RFID, xếp lại) và tỷ lệ tự tìm được qua ISBN. Nhân với tổng số sách để lập kế hoạch nhân lực; không đoán trước con số này.
+2. **Giáo trình của học kỳ tới trước**, rồi sách mới nhập, rồi phần còn lại.
+3. **Biên mục khi mượn**: cuốn chưa có trong hệ thống được tạo nhanh ngay tại quầy và đánh dấu để bổ sung sau. Nhờ vậy không cần xong toàn bộ kho mới mở cửa.
+4. **Chống trùng từ đầu**: ISBN khớp thì thêm bản vào biểu ghi có sẵn; nhan đề, tác giả, năm gần giống thì hỏi thủ thư. Không tự gộp khi nghi ngờ.
+
+Mọi lần nhập đều chạy lại được mà không sinh bản ghi trùng, và hoàn tác được theo lô.

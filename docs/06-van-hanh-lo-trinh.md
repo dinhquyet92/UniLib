@@ -89,13 +89,13 @@ Quy tắc 3-2-1 với ít nhất một bản không sửa xoá được. **Bản
 
 ## 6.5. Lộ trình
 
-Ước lượng cho nhóm khoảng 8 người toàn thời gian: 1 trưởng nhóm/kiến trúc, 3 backend, 2 frontend, 1 DevOps/bảo mật, 1 BA/kiểm thử, cùng **một thủ thư tham gia nửa thời gian**. Vị trí cuối quyết định thành bại nhiều hơn mọi lựa chọn công nghệ.
+Ước lượng cho nhóm khoảng 8 người toàn thời gian: 1 trưởng nhóm/kiến trúc, 3 backend, 2 frontend Next.js, 1 DevOps/bảo mật, 1 BA/kiểm thử, cùng **một thủ thư tham gia nửa thời gian**. Vị trí cuối quyết định thành bại nhiều hơn mọi lựa chọn công nghệ.
 
 | Giai đoạn | Thời gian | Kết quả dùng được | Điều kiện qua giai đoạn |
 |---|---|---|---|
-| **0. Khảo sát** | 1,5 tháng | Khảo sát dữ liệu, thử nối SSO và LMS, dựng thử cụm SeaweedFS 4 máy, thiết kế giao diện, khung dự án + CI | Đăng nhập SSO và một lượt mở LTI chạy thật; SeaweedFS qua bài thử tắt một máy và khôi phục; chốt câu hỏi ở mục 6.7 |
-| **1. Thư viện số** | 5 tháng | Tìm kiếm, kho số, nộp luận văn, trình đọc, học liệu trong LMS | Một khoa dùng thật trong 4 tuần; đạt SLO; qua kiểm thử xâm nhập |
-| **2. Thư viện hợp nhất** | 5 tháng | Mượn trả, đặt trước, phí, RFID, đặt phòng, xác nhận không nợ, ghi chú | Chạy song song một học kỳ, số liệu khớp |
+| **0. Khảo sát** | 1,5 tháng | Nhập thử 500 cuốn, thống nhất API với Quản lý đào tạo, thử nối SSO và LMS, dựng thử cụm SeaweedFS 4 máy, thiết kế giao diện, khung dự án + CI | Đăng nhập SSO, đồng bộ một lớp thật từ Quản lý đào tạo và một lượt mở LTI chạy được; SeaweedFS qua bài thử tắt một máy và khôi phục; chốt câu hỏi ở mục 6.7 |
+| **1. Thư viện số** | 5 tháng | Tìm kiếm, biên mục, kho số, nộp luận văn, trình đọc, học liệu trong LMS | Một khoa dùng thật trong 4 tuần; đạt SLO; qua kiểm thử xâm nhập |
+| **2. Thư viện hợp nhất** | 5 tháng | Mượn trả, đặt trước, phí, RFID, đặt phòng, xác nhận không nợ, ghi chú | Thủ thư được đào tạo; thí điểm một quầy 4 tuần, kiểm kê khớp với hệ thống |
 | **3. Thông minh** | 4 tháng | Trợ lý AI, bổ sung, CSDL mua, phân tích, hồ sơ nghiên cứu | Trợ lý đạt ngưỡng trên bộ đánh giá |
 | **4. Liên kết** | Liên tục | Chia sẻ với trường khác, ứng dụng di động gốc, đọc ngoại tuyến | Theo nhu cầu |
 
@@ -105,10 +105,10 @@ Nếu chỉ có 4 người, làm giai đoạn 0 và 1 rồi dừng lại đánh 
 
 | Rủi ro | Dấu hiệu sớm | Cách giảm |
 |---|---|---|
-| Dữ liệu thư mục cũ kém chất lượng | Mẫu 1.000 biểu ghi có hơn 10% lỗi | Làm sạch từ giai đoạn 0, thủ thư chủ trì |
-| Hệ thống đào tạo không cấp API | Không có tài liệu sau 4 tuần | Dùng view chỉ đọc hoặc tệp SFTP; adapter đã sẵn |
+| Nhập dữ liệu ban đầu chậm hơn dự kiến | Tốc độ thật thấp hơn kết quả đo thử 500 cuốn | Ưu tiên giáo trình đang dùng, biên mục khi mượn, huy động sinh viên làm thêm |
+| Hệ thống đào tạo không cấp API | Không có tài liệu sau 4 tuần | Bắt đầu bằng tệp CSV qua SFTP, chuyển sang API sau mà không đổi phần còn lại |
 | Chưa rõ bản quyền giáo trình | Thủ thư không trả lời được "căn cứ nào" | Mặc định `closed`; bắt đầu từ luận văn và tài liệu mở |
-| Đánh giá thấp nghiệp vụ mượn trả | Danh sách ngoại lệ dài ra mỗi tuần | Giữ phần mềm cũ qua `CirculationPort` |
+| Đánh giá thấp nghiệp vụ mượn trả | Danh sách ngoại lệ dài ra mỗi tuần | Chốt quy chế bằng văn bản trước; luật là dữ liệu cấu hình; thủ thư nghiệm thu từng tuần |
 | Người chủ chốt nghỉ | Chỉ một người hiểu một module | Mỗi module hai người; ghi lại quyết định (ADR) |
 | Chi phí AI tăng | Chi phí mỗi câu hỏi tăng theo tuần | Hạn mức, cache câu hỏi chung, mô hình nhỏ cho việc đơn giản |
 
@@ -116,10 +116,10 @@ Nếu chỉ có 4 người, làm giai đoạn 0 và 1 rồi dừng lại đánh 
 
 Xếp theo mức ảnh hưởng tới thiết kế:
 
-1. Đang dùng phần mềm thư viện nào? Giữ hay thay? *(Quyết định giai đoạn 2 lớn hay nhỏ.)*
-2. LMS và hệ thống đào tạo là sản phẩm gì, ai nắm mã nguồn, có hỗ trợ LTI hoặc API không?
-3. Quy mô thật: người học, đầu sách, số tệp số hoá, số cơ sở?
-4. Máy chủ tại trường hay cloud trong nước? Đã có Kubernetes chưa?
+1. Quản lý đào tạo do trường tự phát triển hay mua? Nhóm nào cấp được API ở [mục 4.4](04-tich-hop.md#44-quản-lý-đào-tạo)? Đang dùng NestJS và ORM phiên bản nào?
+2. Trường đang dùng LMS nào, có hỗ trợ LTI 1.3 không? Nếu chưa có LMS thì phần này để sau, học liệu theo môn vẫn chạy trên cổng thư viện.
+3. Quy mô thật: người học, số cuốn sách in, số tệp số hoá, số cơ sở?
+4. Danh mục sách hiện ghi ở đâu: Excel, sổ giấy hay chưa có? Sách đã có mã vạch chưa? *(Quyết định khối lượng nhập liệu.)*
 5. Đã có SSO chuẩn OIDC/SAML chưa?
-6. Tài liệu số hiện có dựa trên căn cứ bản quyền nào?
-7. Các dự án NestJS hiện tại dùng phiên bản và ORM nào?
+6. Máy chủ tại trường hay cloud trong nước? Đã có Kubernetes chưa?
+7. Tài liệu số hiện có dựa trên căn cứ bản quyền nào?

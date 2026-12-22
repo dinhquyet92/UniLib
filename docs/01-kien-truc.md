@@ -5,8 +5,7 @@
 | Câu hỏi | Quyết định | Lý do ngắn gọn |
 |---|---|---|
 | Microservices? | **Không, ở lõi.** Modular monolith NestJS, tách riêng 3 thành phần có lý do kỹ thuật rõ ràng | Tải của một trường không cần; một nhóm nhỏ vận hành được |
-| Front-end công khai | **Next.js 16** (React) | SSR/ISR cho SEO mà vẫn dùng kỹ năng React sẵn có |
-| Front-end thủ thư | **React + Vite SPA** | Không cần SEO; cần nhanh, dùng phím tắt, chịu được mất mạng |
+| Front-end | **Next.js 16** cho toàn bộ giao diện: cổng bạn đọc và ứng dụng thủ thư | Một công nghệ, một bộ giao diện chung; SSR/ISR tốt cho SEO |
 | Cơ sở dữ liệu | **PostgreSQL 18**, một cụm, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
 | Tìm kiếm | **OpenSearch**, đứng sau một interface | Facet, toàn văn, tìm kiếm lai từ khoá + ngữ nghĩa |
 | Định danh | **Keycloak** làm môi giới SSO | Nối Entra ID, Google Workspace, LDAP, SAML mà không sửa code |
@@ -65,7 +64,7 @@ flowchart TB
   kiosk[Trạm tự mượn trả, RFID] --> sip[Cầu nối SIP2]
 
   edge --> web[Cổng công khai<br/>Next.js, kiêm BFF]
-  edge --> admin[Ứng dụng thủ thư<br/>React SPA]
+  edge --> admin[Ứng dụng thủ thư<br/>Next.js, kiêm BFF]
   edge --> media[Media Gateway<br/>phát nội dung số]
 
   web --> api[Lõi nghiệp vụ<br/>NestJS modular monolith]
@@ -146,7 +145,7 @@ Luật ranh giới, được CI kiểm tra bằng `dependency-cruiser`:
 ```text
 apps/
   web/            Next.js: cổng công khai, trang cá nhân, trình đọc
-  admin/          React + Vite: thủ thư, quản trị
+  admin/          Next.js: thủ thư, quản trị
   api/            NestJS: main.ts (HTTP) và worker.ts (hàng đợi)
     src/modules/<tên>/
       public.ts         API công khai của module
@@ -170,23 +169,30 @@ Phiên bản được tra trên npm registry ngày 22/12/2026.
 
 | Lớp | Lựa chọn | Ghi chú |
 |---|---|---|
-| Backend | NestJS **12.7**, Node.js bản LTS, adapter Fastify | NestJS 12 yêu cầu Node ≥ 20.19 và đã chuyển gói lõi sang ESM; nếu các hệ thống khác của trường còn ở v11, thống nhất kế hoạch nâng cấp chung |
-| Web công khai | Next.js **16.5**, React **19.3** | Dòng 16 đang ở giai đoạn Active LTS |
-| Ứng dụng thủ thư | React 19, Vite, TanStack Query | Chung thư viện `ui` với web |
-| ORM | ORM nhà trường đang dùng. Nếu chưa có quy ước: **TypeORM 1.x** | Tích hợp NestJS chính thức, hỗ trợ khoá dòng và nhiều schema. Prisma 8 hiện còn là bản RC |
+| Backend | NestJS **12.7**, Node.js bản LTS, adapter Fastify | NestJS 12 yêu cầu Node ≥ 20.19 và đã chuyển gói lõi sang ESM; nếu phần mềm Quản lý đào tạo còn ở v11, thống nhất kế hoạch nâng cấp chung |
+| Front-end | Next.js **16.5**, TypeScript, Tailwind CSS 4 | Dòng 16 đang ở giai đoạn Active LTS |
+| ORM | ORM mà Quản lý đào tạo đang dùng. Nếu chưa có quy ước: **TypeORM 1.x** | Tích hợp NestJS chính thức, hỗ trợ khoá dòng và nhiều schema. Prisma 8 hiện còn là bản RC |
 | CSDL | PostgreSQL **18** | Có sẵn `uuidv7()`. PostgreSQL 19 vừa phát hành cuối 2026; nâng cấp sau vài bản vá |
 | Monorepo | pnpm + Turborepo | Đủ dùng, ít cấu hình |
 | Trình đọc | PDF.js; Readium cho EPUB | Không dùng `epub.js`: bản npm gần nhất từ 2022 |
 | IIIF (ảnh, bản thảo, sách cổ) | Mirador 4 | Chuẩn chung của thư viện lớn trên thế giới |
 
-### Vì sao Next.js
+### Hai ứng dụng Next.js
 
-| | SEO | Dùng lại kỹ năng React | Phần tương tác (trình đọc, trang cá nhân) | Kết luận |
-|---|---|---|---|---|
-| **Next.js** | SSR + ISR | Toàn bộ | Mạnh | **Chọn** |
-| React SPA thuần | Yếu, bot phải chạy JS | Toàn bộ | Mạnh | Dùng cho `admin` |
-| Astro | Rất tốt cho trang tĩnh | Một phần | Phải ghép nhiều đảo tương tác | Hợp với trang tin, không hợp ở đây |
-| Nuxt / Angular SSR | SSR tốt | Không | Mạnh | Lệch hệ sinh thái (DSpace 7+ dùng Angular) |
+Toàn bộ giao diện dùng **Next.js**, không có ứng dụng React/Vite riêng. Chia thành hai ứng dụng trong cùng monorepo, dùng chung `packages/ui`:
+
+| | `web`: cổng bạn đọc | `admin`: thủ thư, quản trị |
+|---|---|---|
+| Tên miền | `lib.truong.edu.vn` | `admin.lib.truong.edu.vn`, chỉ mở trong mạng trường hoặc VPN |
+| Cách dựng trang | SSR + ISR cho SEO | Khung trang từ máy chủ, màn hình nghiệp vụ là Client Component |
+| Lập chỉ mục | Có | `noindex`, bắt buộc đăng nhập |
+| Mất mạng | Trang đã xem | Service worker + IndexedDB giữ hàng đợi mượn trả tại quầy |
+| Phát hành | Thường xuyên | Ngoài giờ mở quầy |
+
+Tách làm hai vì lý do an toàn: mã và quyền của phần quản trị không nằm trong gói gửi cho bạn đọc, và lỗi ở cổng công khai không làm dừng quầy mượn trả. Mỗi ứng dụng tự làm BFF
+cho mình theo cùng một thư viện đăng nhập dùng chung.
+
+Nghiệp vụ luôn nằm ở NestJS. Next.js chỉ lo giao diện, phiên đăng nhập và gọi API; không truy cập thẳng PostgreSQL, SeaweedFS, và không đặt luật mượn trả trong Server Action.
 
 ### Thiết kế SEO
 
@@ -299,20 +305,20 @@ stateDiagram-v2
   rejected --> [*]
 ```
 
-## 1.9. Tự xây hay dùng sẵn
+## 1.9. Phạm vi: xây mới hoàn toàn
 
-Cần quyết định trước khi viết dòng code đầu tiên, vì nó thay đổi hơn nửa khối lượng công việc.
+Nhà trường **chưa có phần mềm thư viện nào**. UniLib là hệ thống thư viện duy nhất, phụ trách cả tài liệu số lẫn sách in. "Hệ sinh thái hiện có" là các phần mềm quản lý như
+Quản lý đào tạo; UniLib theo cùng nền tảng (NestJS, PostgreSQL) và kết nối qua API.
 
-| Phương án | Ưu | Nhược |
-|---|---|---|
-| Koha (mượn trả) + DSpace (kho số) + cổng tự xây | Nhanh, nghiệp vụ đã được kiểm chứng nhiều năm | Perl và Java/Angular, lệch hệ sinh thái; phải đồng bộ hai nguồn dữ liệu |
-| FOLIO | Hiện đại, đầy đủ, có cộng đồng | Vận hành nặng, Java, cần đội ngũ chuyên trách |
-| Alma + Primo | Được nhiều đại học lớn dùng | Chi phí thuê bao, dữ liệu ở nước ngoài, ít tuỳ biến |
-| **Tự xây UniLib** | Đồng nhất công nghệ, tích hợp sâu LMS và đào tạo | Phải tự gánh nghiệp vụ mượn trả, biên mục |
+| Hệ quả | Ảnh hưởng |
+|---|---|
+| Không phải chạy song song hay đồng bộ với hệ thống cũ | Bớt một lớp phức tạp; mô hình dữ liệu tự do thiết kế |
+| Không có dữ liệu biên mục sẵn sàng để chuyển | Tạo dữ liệu ban đầu là một hạng mục thật, bắt đầu từ giai đoạn 0 ([mục 3.5](03-du-lieu.md#35-tạo-dữ-liệu-ban-đầu)) |
+| Thủ thư chưa quen phần mềm | Giao diện biên mục đơn giản trước, MARC là chế độ nâng cao; đào tạo nằm trong lộ trình |
+| Quy trình có thể chưa được viết ra | Chốt quy chế mượn trả bằng văn bản trước khi cấu hình luật |
 
-**Khuyến nghị:** tự xây, nhưng theo thứ tự giá trị. Làm trước phần khác biệt (tìm kiếm, kho số, học liệu theo học phần, trợ lý AI).
-Nếu trường đã có phần mềm mượn trả đang chạy ổn, **giữ nguyên** và nối qua `CirculationPort`; chỉ thay khi module `circulation`
-đã chạy song song ít nhất một học kỳ. Interface này là điều cho phép đổi ý mà không làm lại cổng bạn đọc.
+Các sản phẩm có sẵn (Koha, DSpace, FOLIO, Alma) là nguồn tham khảo nghiệp vụ. Không dùng làm nền vì khác công nghệ với Quản lý đào tạo và khó tích hợp sâu như yêu cầu. Đổi lại, nhóm phải tự gánh
+nghiệp vụ mượn trả và biên mục, nên phần này được xếp sau thư viện số để có thời gian làm kỹ.
 
 ## Nguồn
 

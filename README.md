@@ -2,17 +2,17 @@
 
 Hệ thống thư viện số cho trường đại học: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế, chưa có mã ứng dụng.
+**Trạng thái:** đang thiết kế, chưa có mã ứng dụng. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
-**Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, cổng công khai Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
+**Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
 ## Tài liệu thiết kế
 
 | | Nội dung | Dành cho |
 |---|---|---|
-| [1. Kiến trúc](docs/01-kien-truc.md) | Các quyết định lớn, công nghệ, SEO, tìm kiếm, tự xây hay dùng sẵn | Mọi người, đọc trước |
+| [1. Kiến trúc](docs/01-kien-truc.md) | Các quyết định lớn, công nghệ, SEO, tìm kiếm, phạm vi | Mọi người, đọc trước |
 | [2. Chức năng](docs/02-chuc-nang.md) | Tính năng theo vai trò và giai đoạn | Thư viện, nghiệp vụ |
-| [3. Dữ liệu](docs/03-du-lieu.md) | Mô hình, ràng buộc, vòng đời dữ liệu cá nhân, chuyển đổi | Backend |
+| [3. Dữ liệu](docs/03-du-lieu.md) | Mô hình, ràng buộc, vòng đời dữ liệu cá nhân, tạo dữ liệu ban đầu | Backend |
 | [4. Tích hợp](docs/04-tich-hop.md) | SSO, LMS, đào tạo, API, webhook | Backend, đội LMS/đào tạo |
 | [5. Bảo mật](docs/05-bao-mat.md) | Mối đe doạ, phân quyền, bảo vệ nội dung, pháp lý | Bảo mật, pháp chế |
 | [6. Vận hành và lộ trình](docs/06-van-hanh-lo-trinh.md) | Hạ tầng, SLO, sao lưu, giai đoạn, rủi ro, câu hỏi mở | Lãnh đạo, DevOps |

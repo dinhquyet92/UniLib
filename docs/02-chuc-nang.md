@@ -43,7 +43,7 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 |---|---|---|
 | Nộp khoá luận, luận văn, công trình | Quy trình duyệt nhiều cấp, cấu hình theo khoa; tự điền thông tin từ hệ thống đào tạo | 1 |
 | Xử lý tệp tự động | Quét virus → chuẩn hoá PDF → OCR tiếng Việt → tách trang → ảnh bìa → chỉ mục | 1 |
-| Nhập hàng loạt | CSV + ZIP, hoặc từ DSpace qua OAI-PMH; chạy thử, báo lỗi từng dòng trước khi ghi | 1 |
+| Nhập hàng loạt | Excel/CSV + ZIP; chạy thử, báo lỗi từng dòng trước khi ghi | 1 |
 | Phiên bản, định danh | Không ghi đè tệp; DOI (DataCite) hoặc Handle cho tài liệu nội sinh | 1 |
 | Embargo | Hẹn ngày công bố; hiện tóm tắt trong lúc chờ | 1 |
 | Kiểm tra trùng lặp | Kết nối Turnitin, DoiT hoặc dịch vụ trường đang dùng; UniLib lưu báo cáo, người duyệt quyết định | 2 |
@@ -67,7 +67,7 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 
 | Chức năng | Mô tả | GĐ |
 |---|---|---|
-| Biên mục | MARC 21, giữ nguyên biểu ghi gốc; biểu mẫu đơn giản cho người mới; nhập từ thư viện khác qua Z39.50/SRU | 1 |
+| Biên mục | MARC 21, giữ nguyên biểu ghi gốc; biểu mẫu đơn giản cho người mới; quét ISBN để lấy biểu ghi có sẵn từ thư viện khác qua Z39.50/SRU | 1 |
 | Kiểm soát nhất quán | Gộp tác giả, đề mục trùng; xem trước ảnh hưởng, hoàn tác được | 2 |
 | Mượn trả | Quét liên tục, dùng phím, dưới 2 giây mỗi cuốn | 2 |
 | Chính sách mượn | Bảng luật theo cơ sở × nhóm × loại sách; có công cụ "thử": người này mượn cuốn này sẽ ra sao | 2 |
