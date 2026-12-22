@@ -4,18 +4,19 @@
 
 | Câu hỏi | Quyết định | Lý do ngắn gọn |
 |---|---|---|
-| Microservices? | **Không, ở lõi.** Modular monolith NestJS, tách riêng 3 thành phần có lý do kỹ thuật rõ ràng | Tải của một trường không cần; một nhóm nhỏ vận hành được |
+| Microservices? | **Không, ở lõi.** Modular monolith NestJS, tách riêng 3 thành phần có lý do kỹ thuật rõ ràng | Tải dự kiến không cần; một nhóm nhỏ vận hành được |
+| Nhiều trường? | **Có.** Chung ứng dụng, **mỗi trường một CSDL**, nhận ra trường theo tên miền ([tài liệu 9](09-nhieu-truong.md)) | Dữ liệu các trường tách hẳn; mỗi trường tự đặt nhận diện |
 | Front-end | **Next.js 16** cho toàn bộ giao diện: cổng bạn đọc và ứng dụng thủ thư | Một công nghệ, một bộ giao diện chung; SSR/ISR tốt cho SEO |
-| Cơ sở dữ liệu | **PostgreSQL 18**, một cụm, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
+| Cơ sở dữ liệu | **PostgreSQL 18**, một cụm, mỗi trường một CSDL, mỗi module một schema | Giao dịch ACID cho mượn trả; ranh giới dữ liệu rõ để tách sau |
 | Tìm kiếm | **OpenSearch**, đứng sau một interface | Facet, toàn văn, tìm kiếm lai từ khoá + ngữ nghĩa |
-| Định danh | **WSO2 Identity Server** của trường, qua OpenID Connect ([mục 4.2](04-tich-hop.md#42-đăng-nhập-một-lần-với-wso2)) | Dùng chung với LMS, đăng nhập một lần; không vận hành thêm máy chủ định danh |
+| Định danh | OpenID Connect, mỗi trường một nhà cung cấp; trường đầu tiên dùng **WSO2 Identity Server** ([mục 4.2](04-tich-hop.md#42-đăng-nhập-một-lần-với-wso2)) | Dùng chung với LMS, đăng nhập một lần; không vận hành thêm máy chủ định danh |
 | Kết nối LMS | **Giao diện tương thích DSpace** mà LMS đã viết ([tài liệu 8](08-tuong-thich-dspace.md)) | LMS chỉ đổi cấu hình, không viết lại |
 | Hàng đợi | **Outbox trong PostgreSQL + BullMQ trên Valkey** | Không mất sự kiện, chưa cần Kafka |
 | Lưu tệp | **SeaweedFS**, truy cập qua S3 API ([tài liệu 7](07-luu-tru-seaweedfs.md)) | Apache 2.0, nhẹ, tự vận hành được; ứng dụng chỉ biết S3 nên vẫn đổi được. MinIO bản cộng đồng đã ngừng phát triển |
 
 ## 1.2. Giả định quy mô
 
-Nhà trường chưa cung cấp số liệu, nên thiết kế dựa trên một đại học cỡ lớn. **Hãy thay bằng số thật
+Nhà trường chưa cung cấp số liệu, nên các số dưới đây là của **một** đại học cỡ lớn; thêm trường thì cộng dồn. **Hãy thay bằng số thật
 trước khi mua hạ tầng**; kiến trúc không đổi trong khoảng ±5 lần các số này.
 
 | Chỉ số | Giả định | Suy ra |
@@ -184,7 +185,7 @@ Toàn bộ giao diện dùng **Next.js**, không có ứng dụng React/Vite ri�
 
 | | `web`: cổng bạn đọc | `admin`: thủ thư, quản trị |
 |---|---|---|
-| Tên miền | `lib.truong.edu.vn` | `admin.lib.truong.edu.vn`, chỉ mở trong mạng trường hoặc VPN |
+| Tên miền (mỗi trường một bộ) | `lib.truong.edu.vn` | `admin.lib.truong.edu.vn`, chỉ mở trong mạng trường hoặc VPN |
 | Cách dựng trang | SSR + ISR cho SEO | Khung trang từ máy chủ, màn hình nghiệp vụ là Client Component |
 | Lập chỉ mục | Có | `noindex`, bắt buộc đăng nhập |
 | Mất mạng | Trang đã xem | Service worker + IndexedDB giữ hàng đợi mượn trả tại quầy |

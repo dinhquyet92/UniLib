@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (17/17 kiểm tra đạt). Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (17/17 kiểm tra đạt). Mỗi trường có một CSDL riêng nạp từ lược đồ này; danh bạ các trường ở [`database/control.sql`](database/control.sql) ([tài liệu 9](09-nhieu-truong.md)). Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):

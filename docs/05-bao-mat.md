@@ -9,6 +9,7 @@ Chuẩn đích: OWASP ASVS mức 2; các chức năng quản trị và truy cậ
 | Lấy cắp tài khoản sinh viên để tải hàng loạt bài báo. Nhà xuất bản có thể cắt truy cập **cả trường** | Cao | Phát hiện tải bất thường, hạn mức, khoá phiên tự động, xác thực lại |
 | Tệp nộp chứa mã độc | Cao | Quét, xử lý trong container không mạng, phát lại từ bản đã chuẩn hoá |
 | Xem dữ liệu người khác bằng cách đổi id (IDOR) | Cao | Kiểm quyền theo từng đối tượng ở một chỗ, test tự động, RLS cho dữ liệu riêng tư |
+| Lộ dữ liệu từ trường này sang trường khác | Thấp, hậu quả rất lớn | Mỗi trường một CSDL và tài khoản riêng, trường suy ra từ tên miền, test gọi chéo trường trong CI ([mục 9.2](09-nhieu-truong.md#92-nhận-ra-trường-từ-đâu)) |
 | Nội bộ lạm quyền, tra xem ai đọc gì | Trung bình | Tối thiểu quyền, nhật ký chỉ thêm, ẩn danh hoá sớm |
 | Chạm được cổng nội bộ SeaweedFS rồi xoá tệp, bỏ qua Object Lock | Cao nếu để mặc định | JWT, mTLS, tường lửa; bản sao ở nơi khác ([mục 7.4](07-luu-tru-seaweedfs.md#74-bảo-mật)) |
 | Mã độc tống tiền | Trung bình | Sao lưu bất biến, tài khoản tách biệt, diễn tập khôi phục |

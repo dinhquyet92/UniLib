@@ -3,6 +3,8 @@
 -- Khoá ngoại xuyên schema chỉ được trỏ tới sáu bảng dữ liệu gốc: iam.person,
 -- iam.library, catalog.instance, catalog.item, catalog.collection,
 -- repository.digital_object.
+-- Mỗi trường (tenant) có một CSDL riêng nạp từ tệp này, nên không bảng nào cần cột
+-- tenant_id. Danh bạ các trường nằm ở control.sql.
 -- Đây là lược đồ thiết kế: khi hiện thực, tách thành migration theo module.
 
 BEGIN;
@@ -445,6 +447,70 @@ CREATE POLICY shared_read ON engagement.annotation FOR SELECT
 
 -- ============================================================ PLATFORM (hạ tầng dùng chung)
 CREATE SCHEMA platform;
+
+-- Một dòng duy nhất, ghi lúc tạo CSDL. Ứng dụng đối chiếu với trường suy ra từ
+-- tên miền mỗi khi mở kết nối; lệch là từ chối, để cấu hình nhầm không thành rò rỉ.
+CREATE TABLE platform.tenant_identity (
+  singleton  boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  tenant_id  uuid NOT NULL,
+  slug       text NOT NULL,
+  CHECK (current_database() = 'unilib_' || slug)
+);
+
+-- Tỉ lệ tương phản WCAG 2.x giữa hai màu #rrggbb.
+CREATE FUNCTION platform.luminance(hex text) RETURNS double precision
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT sum(w * CASE WHEN c <= 0.04045 THEN c / 12.92
+                      ELSE power((c + 0.055) / 1.055, 2.4) END)
+  FROM (SELECT w, get_byte(decode(substr(hex, 2), 'hex'), i) / 255.0::double precision AS c
+        FROM (VALUES (0, 0.2126), (1, 0.7152), (2, 0.0722)) AS k(i, w)) AS x
+$$;
+CREATE FUNCTION platform.contrast(a text, b text) RETURNS double precision
+LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS $$
+  SELECT (greatest(platform.luminance(a), platform.luminance(b)) + 0.05)
+       / (least(platform.luminance(a), platform.luminance(b)) + 0.05)
+$$;
+
+-- Nhận diện thương hiệu của trường, có phiên bản. Chỉ lưu giá trị, không lưu CSS.
+CREATE TABLE platform.brand (
+  id             uuid PRIMARY KEY DEFAULT uuidv7(),
+  version        integer NOT NULL UNIQUE CHECK (version > 0),
+  status         text NOT NULL DEFAULT 'draft'
+                 CHECK (status IN ('draft','published','archived')),
+  school_name    jsonb NOT NULL CHECK (school_name ? 'vi'),    -- {"vi": "...", "en": "..."}
+  library_name   jsonb NOT NULL CHECK (library_name ? 'vi'),
+  primary_color  text NOT NULL CHECK (primary_color ~ '^#[0-9a-f]{6}$'),
+  accent_color   text NOT NULL CHECK (accent_color  ~ '^#[0-9a-f]{6}$'),
+  heading_font   text NOT NULL DEFAULT 'serif'  CHECK (heading_font IN ('serif','sans')),
+  corner         text NOT NULL DEFAULT 'square' CHECK (corner IN ('square','soft','round')),
+  logo_key       text,                       -- khoá tệp trong bucket serving của trường
+  favicon_key    text,
+  hero_key       text,                       -- ảnh trang chủ; trống thì dùng tranh mặc định
+  contact        jsonb NOT NULL DEFAULT '{}',-- địa chỉ, điện thoại, email ở chân trang
+  created_by     uuid REFERENCES iam.person,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  published_at   timestamptz,
+  CHECK ((status = 'draft') = (published_at IS NULL)),
+  -- Bản nháp được phép xấu; bản công bố phải đọc được (WCAG AA): chữ trắng trên
+  -- màu chính, liên kết màu chính trên nền trắng, chữ đậm trên màu nhấn.
+  CONSTRAINT brand_readable CHECK (status = 'draft' OR (
+    platform.contrast(primary_color, '#ffffff') >= 4.5 AND
+    platform.contrast(accent_color,  '#23181a') >= 4.5))
+);
+CREATE UNIQUE INDEX one_published_brand ON platform.brand ((true)) WHERE status = 'published';
+CREATE UNIQUE INDEX one_draft_brand     ON platform.brand ((true)) WHERE status = 'draft';
+
+-- Bản đã công bố chỉ được đổi trạng thái, để quay lại đúng bản cũ.
+CREATE FUNCTION platform.freeze_brand() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR NEW.status = 'draft'
+     OR to_jsonb(NEW) - 'status' - 'published_at' <> to_jsonb(OLD) - 'status' - 'published_at' THEN
+    RAISE EXCEPTION 'published brand is read-only' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER brand_freeze BEFORE UPDATE OR DELETE ON platform.brand FOR EACH ROW
+  WHEN (OLD.status <> 'draft') EXECUTE FUNCTION platform.freeze_brand();
 
 CREATE TABLE platform.outbox (               -- ghi cùng giao dịch nghiệp vụ
   id            uuid PRIMARY KEY DEFAULT uuidv7(),

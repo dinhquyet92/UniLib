@@ -15,7 +15,8 @@ Cột **GĐ** là giai đoạn triển khai trong [lộ trình](06-van-hanh-lo-t
 | Quản lý kho số | Số hoá, duyệt tài liệu nộp, chính sách truy cập |
 | Bổ sung | Đơn hàng, hợp đồng, CSDL mua, ngân sách |
 | Lãnh đạo thư viện, nhà trường | Báo cáo sử dụng, số liệu kiểm định |
-| Quản trị hệ thống | Cấu hình, tích hợp, nhật ký |
+| Quản trị trường | Nhận diện, cấu hình, tích hợp, nhật ký của trường mình |
+| Quản trị nền tảng | Thêm, tạm dừng trường; tên miền, hạn mức. Không xem được dữ liệu của trường |
 
 ## 2.2. Cổng bạn đọc
 
@@ -117,6 +118,7 @@ Nguyên tắc bắt buộc:
 
 - Bảng điều khiển: lượt dùng, vòng quay sách, tài liệu không ai đọc, tìm kiếm không ra kết quả (đầu vào tốt nhất cho việc bổ sung).
 - Xuất báo cáo COUNTER cho tài liệu do trường phát hành.
+- **Nhận diện theo trường** (GĐ 1): tên, logo, màu, kiểu chữ, ảnh trang chủ; có bản nháp, xem thử, công bố, quay lại bản cũ ([mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu)).
 - Cấu hình chính sách, mẫu thông báo, quy trình duyệt qua giao diện, có lịch sử thay đổi và hoàn tác.
 - Song ngữ Việt/Anh cho cả giao diện và siêu dữ liệu; cấu trúc sẵn cho ngôn ngữ khác.
 - Thông báo qua email, web push, và Zalo OA nếu trường dùng; người dùng chọn kênh và giờ yên lặng.
@@ -127,5 +129,5 @@ Phạm vi rõ ràng quan trọng ngang danh sách tính năng:
 
 - Không xây LMS, hệ thống phản biện tạp chí hay công cụ kiểm tra đạo văn: tích hợp.
 - Không chấm điểm sinh viên dựa trên lịch sử đọc.
-- Không cho thuê hệ thống cho nhiều trường trên cùng một bản cài. Một bản cài phục vụ một trường, nhiều cơ sở. Liên kết giữa các trường
-  làm bằng chuẩn mở (OAI-PMH, SRU), giữ dữ liệu của mỗi trường ở trường đó.
+- Không trộn dữ liệu hay tìm kiếm chung giữa các trường trên cùng bản cài. Liên kết giữa các trường làm bằng chuẩn mở (OAI-PMH, SRU), do từng trường tự bật.
+- Không cho trường nhập CSS, HTML hay đổi bố cục riêng: chỉ đổi nhận diện trong khuôn khổ có sẵn.

@@ -1,6 +1,6 @@
 # UniLib
 
-Hệ thống thư viện số cho trường đại học: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
+Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
 **Trạng thái:** đang thiết kế, chưa có mã ứng dụng. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
@@ -18,5 +18,6 @@ Hệ thống thư viện số cho trường đại học: tìm kiếm hợp nh�
 | [6. Vận hành và lộ trình](docs/06-van-hanh-lo-trinh.md) | Hạ tầng, SLO, sao lưu, giai đoạn, rủi ro, câu hỏi mở | Lãnh đạo, DevOps |
 | [7. Lưu trữ SeaweedFS](docs/07-luu-tru-seaweedfs.md) | Bucket, dung lượng, bảo mật, sao lưu tệp | DevOps, backend |
 | [8. Tương thích DSpace](docs/08-tuong-thich-dspace.md) | Hợp đồng kết nối với LMS, quyền đọc, kết quả xác nhận | Đội LMS, backend |
+| [9. Nhiều trường](docs/09-nhieu-truong.md) | Tách dữ liệu theo trường, nhận diện thương hiệu, thêm và gỡ một trường | Lãnh đạo, backend, DevOps |
 
-Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
+Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql). Danh bạ các trường: [`control.sql`](docs/database/control.sql), kiểm tra bằng [`verify-tenants.sh`](docs/database/verify-tenants.sh).

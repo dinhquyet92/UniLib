@@ -23,7 +23,8 @@ phần mềm đào tạo chỉ thay một adapter.
 
 ## 4.2. Đăng nhập một lần với WSO2
 
-Trường dùng **WSO2 Identity Server** làm đăng nhập chung. UniLib nối thẳng vào đó bằng OpenID Connect, không dựng thêm máy chủ định danh nào.
+Trường đầu tiên dùng **WSO2 Identity Server** làm đăng nhập chung. UniLib nối thẳng vào đó bằng OpenID Connect, không dựng thêm máy chủ định danh nào. Mỗi trường khai báo nhà cung cấp OIDC của mình
+([mục 9.3](09-nhieu-truong.md#93-tách-những-gì)); trường khác dùng sản phẩm khác cũng được, miễn đúng chuẩn.
 
 ```mermaid
 flowchart LR

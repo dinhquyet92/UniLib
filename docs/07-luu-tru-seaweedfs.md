@@ -6,6 +6,8 @@ Toàn bộ tệp (bản gốc, bản đọc, ảnh trang, audio, video) nằm �
 
 ## 7.1. Bucket
 
+Mỗi trường có một bộ bucket và danh tính riêng. Các tên `unilib-*` dưới đây là tên mẫu; khi chạy, `unilib` được thay bằng mã trường ([mục 9.3](09-nhieu-truong.md#93-tách-những-gì)).
+
 | Bucket | Nội dung | Ai được dùng | Chính sách |
 |---|---|---|---|
 | `unilib-quarantine` | Tệp vừa nộp, chưa quét | `upload`: chỉ ghi. `worker`: đọc, xoá | Tự xoá sau 7 ngày |

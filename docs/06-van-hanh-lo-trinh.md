@@ -93,11 +93,13 @@ Quy tắc 3-2-1 với ít nhất một bản không sửa xoá được. **Bản
 
 | Giai đoạn | Thời gian | Kết quả dùng được | Điều kiện qua giai đoạn |
 |---|---|---|---|
-| **0. Khảo sát** | 1,5 tháng | Nhập thử 500 cuốn, thống nhất API với Quản lý đào tạo, thử nối WSO2 và LMS, dựng thử cụm SeaweedFS 4 máy, thiết kế giao diện, khung dự án + CI | Đăng nhập qua WSO2, đồng bộ một lớp thật từ Quản lý đào tạo, LMS tìm và mở được một tài liệu mẫu mà không đăng nhập lại; SeaweedFS qua bài thử tắt một máy và khôi phục; chốt câu hỏi ở mục 6.7 |
-| **1. Thư viện số** | 5 tháng | Tìm kiếm, biên mục, kho số, nộp luận văn, trình đọc, học liệu trong LMS | Một khoa dùng thật trong 4 tuần; đạt SLO; qua kiểm thử xâm nhập |
+| **0. Khảo sát** | 1,5 tháng | Nhập thử 500 cuốn, thống nhất API với Quản lý đào tạo, thử nối WSO2 và LMS, dựng thử cụm SeaweedFS 4 máy, thiết kế giao diện, khung dự án + CI, ngữ cảnh nhiều trường | Đăng nhập qua WSO2, đồng bộ một lớp thật từ Quản lý đào tạo, LMS tìm và mở được một tài liệu mẫu mà không đăng nhập lại; SeaweedFS qua bài thử tắt một máy và khôi phục; hai trường thử không gọi chéo được sang nhau; chốt câu hỏi ở mục 6.7 |
+| **1. Thư viện số** | 5 tháng | Tìm kiếm, biên mục, kho số, nộp luận văn, trình đọc, học liệu trong LMS, nhận diện theo trường | Một khoa dùng thật trong 4 tuần; đạt SLO; qua kiểm thử xâm nhập |
 | **2. Thư viện hợp nhất** | 5 tháng | Mượn trả, đặt trước, phí, RFID, đặt phòng, xác nhận không nợ, ghi chú | Thủ thư được đào tạo; thí điểm một quầy 4 tuần, kiểm kê khớp với hệ thống |
 | **3. Thông minh** | 4 tháng | Trợ lý AI, bổ sung, CSDL mua, phân tích, hồ sơ nghiên cứu | Trợ lý đạt ngưỡng trên bộ đánh giá |
 | **4. Liên kết** | Liên tục | Chia sẻ với trường khác, ứng dụng di động gốc, đọc ngoại tuyến | Theo nhu cầu |
+
+Thời gian trên được ước lượng khi chỉ có một trường và **chưa tính lại** cho nhiều trường. Ngữ cảnh trường phải có từ giai đoạn 0, vì thêm về sau là sửa mọi module. Chỉ nhận trường thứ hai sau khi trường đầu qua giai đoạn 1.
 
 Nếu chỉ có 4 người, làm giai đoạn 0 và 1 rồi dừng lại đánh giá, thay vì kéo dài cả bốn.
 
@@ -123,3 +125,4 @@ Xếp theo mức ảnh hưởng tới thiết kế:
 5. IP máy chủ LMS khi chạy thật? Gửi riêng cho nhóm hạ tầng, không ghi vào kho mã nguồn. Các điểm khác với LMS [đã chốt](08-tuong-thich-dspace.md#89-kết-quả-xác-nhận-với-nhóm-lms).
 6. Máy chủ tại trường hay cloud trong nước? Đã có Kubernetes chưa?
 7. Tài liệu số hiện có dựa trên căn cứ bản quyền nào?
+8. Dự kiến bao nhiêu trường dùng chung, và đơn vị nào vận hành, ký hợp đồng xử lý dữ liệu với các trường?
