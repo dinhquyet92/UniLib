@@ -117,9 +117,9 @@ Nếu chỉ có 4 người, làm giai đoạn 0 và 1 rồi dừng lại đánh 
 Xếp theo mức ảnh hưởng tới thiết kế:
 
 1. Quản lý đào tạo do trường tự phát triển hay mua? Nhóm nào cấp được API ở [mục 4.4](04-tich-hop.md#44-quản-lý-đào-tạo)? Đang dùng NestJS và ORM phiên bản nào?
-2. Nhóm LMS xác nhận các điểm ở [mục 8.9](08-tuong-thich-dspace.md#89-cần-nhóm-lms-xác-nhận), trước hết là có chấp nhận UUID phiên bản 7 không.
+2. Trường có bật **WSO2** làm SSO chung cho LMS, UniLib và Quản lý đào tạo khi chạy thật không? Nếu không thì dùng gì? *(LMS đã sẵn sàng cho WSO2.)*
 3. Quy mô thật: người học, số cuốn sách in, số tệp số hoá, số cơ sở?
 4. Danh mục sách hiện ghi ở đâu: Excel, sổ giấy hay chưa có? Sách đã có mã vạch chưa? *(Quyết định khối lượng nhập liệu.)*
-5. Trường có đang dùng WSO2 làm SSO chung không? Nếu không thì đang dùng gì?
+5. IP máy chủ LMS khi chạy thật? Gửi riêng cho nhóm hạ tầng, không ghi vào kho mã nguồn. Các điểm khác với LMS [đã chốt](08-tuong-thich-dspace.md#89-kết-quả-xác-nhận-với-nhóm-lms).
 6. Máy chủ tại trường hay cloud trong nước? Đã có Kubernetes chưa?
 7. Tài liệu số hiện có dựa trên căn cứ bản quyền nào?

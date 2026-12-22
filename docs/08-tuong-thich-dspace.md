@@ -6,7 +6,7 @@ Nguồn: tài liệu [Cách LMS liên thông thư viện số](https://claude.ai
 
 ## 8.1. Chọn cách nào
 
-LMS hỗ trợ hai cách. UniLib làm cả hai, và **đề nghị LMS dùng cách 1**.
+LMS hỗ trợ hai cách. UniLib làm cả hai; **LMS kết nối bằng cách 1**.
 
 | | Cách 1: REST kiểu DSpace 7+ | Cách 2: OAI-PMH 2.0 |
 |---|---|---|
@@ -14,7 +14,7 @@ LMS hỗ trợ hai cách. UniLib làm cả hai, và **đề nghị LMS dùng cá
 | Biết tệp nào mở công khai | Có | Không |
 | Độ trễ khi có tài liệu mới | Không | Tới 24 giờ |
 | UniLib ngừng hoạt động | Giảng viên không tìm được | Vẫn tìm được trên bản sao |
-| Vai trò | **Chính, cho LMS** | Dự phòng; đồng thời phục vụ Google Scholar, thư viện khác |
+| Vai trò | **Chính, cho LMS** | Phục vụ thư viện khác và các bên thu thập. LMS chỉ dùng được sau khi sửa lỗi ở [mục 8.6](#86-oai-pmh) |
 
 Phạm vi REST chỉ gồm bốn địa chỉ LMS gọi. UniLib **không** mô phỏng toàn bộ DSpace: không có đăng nhập, ghi, quản trị qua giao diện này.
 
@@ -37,7 +37,7 @@ Tất cả là GET, ẩn danh, chỉ thấy tài liệu có `visibility = 'publi
 
 | Địa chỉ | UniLib trả |
 |---|---|
-| `/api` | `dspaceName`, `dspaceVersion`, `dspaceUI`, `dspaceServer` từ cấu hình |
+| `/api` | Luôn là một đối tượng JSON, mã 200. `dspaceName` là tên thư viện LMS hiển thị; `dspaceVersion` là `UniLib 1.0`; `dspaceUI`, `dspaceServer` dùng dựng liên kết khi LMS không đặt địa chỉ riêng |
 | `/api/discover/search/objects` | Kết quả của module `discovery`, đóng gói theo HAL |
 | `/api/core/items/{uuid}?embed=bundles/bitstreams` | Siêu dữ liệu và một bundle `ORIGINAL` |
 | `/api/authz/authorizations/search/object` | `page.totalElements` bằng 1 nếu người ẩn danh tải được, ngược lại 0 |
@@ -77,6 +77,8 @@ Ví dụ một kết quả tìm kiếm, chỉ gồm các trường LMS đọc:
 Các chi tiết phải làm đúng:
 
 - **Từ khoá đã được thoát ký tự Solr.** LMS gửi `C\+\+` khi người dùng gõ `C++`. UniLib bỏ dấu `\` rồi coi toàn bộ là văn bản thường, không diễn giải cú pháp Solr.
+- **Không có tham số `query`** nghĩa là giảng viên bấm Tìm với ô trống: trả mọi tài liệu công khai, mới công bố trước, theo `page` đếm từ 0 và `size=10`. Không được trả lỗi 400 vì thiếu tham số.
+- **Thứ tự phải ổn định** giữa các trang: luôn thêm `id` làm tiêu chí cuối, nếu không tài liệu bị lặp hoặc sót khi sang trang.
 - **`scope`** là UUID của bộ sưu tập (`catalog.collection`). LMS không gọi Community, nên không cần tạo cấp này.
 - **`f.has_content_in_original_bundle=true,equals`** lọc tài liệu có bản số. Không có bộ lọc này thì kết quả gồm cả sách in: giảng viên gắn được, sinh viên thấy thông tin và vị trí kệ trên trang tài liệu.
 - **`uri`** ở địa chỉ hỏi quyền là dữ liệu từ bên ngoài. UniLib chỉ tách UUID khi địa chỉ khớp đúng mẫu của chính mình, **không bao giờ gọi tới** địa chỉ đó.
@@ -131,7 +133,7 @@ sequenceDiagram
 ```
 
 - **Quyền theo học phần** hoạt động mà không cần LMS gửi gì thêm: UniLib biết sinh viên là ai từ SSO và học lớp nào từ Quản lý đào tạo.
-- **Đăng nhập một lần chỉ có khi LMS và UniLib dùng chung máy chủ SSO.** Nếu không, sinh viên phải đăng nhập thêm lần nữa.
+- **Đăng nhập một lần chỉ có khi LMS và UniLib dùng chung máy chủ SSO.** LMS không chuyển thông tin đăng nhập sang thư viện. Nếu không dùng chung, sinh viên phải đăng nhập thêm lần nữa.
 - Tên đường dẫn là `download` nhưng kết quả có thể là trình đọc. LMS nên ghi nút là "Mở tài liệu", không phải "Tải về".
 
 Cổng Next.js phục vụ ba đường dẫn tương thích và chuyển tới trang chính tắc: `/handle/{tiền tố}/{hậu tố}`, `/items/{uuid}`, `/bitstreams/{uuid}/download`. Hai đường dẫn đầu trả 301; đường dẫn cuối xét quyền mỗi lần nên không được cache.
@@ -150,17 +152,15 @@ Cài đủ sáu động từ của chuẩn, vì ngoài LMS còn có các bên kh
 | Set | Mỗi bộ sưu tập một set, thêm set `digital` chỉ gồm tài liệu có bản số |
 | Cập nhật | Sửa tác giả, chủ đề, tệp hay quyền đều phải cập nhật `instance.updated_at`, nếu không bên thu thập không thấy thay đổi |
 
-**Nguy cơ kẹt khi nhập hàng loạt.** Theo tài liệu LMS, mỗi lần chạy đọc tối đa 50 trang, lần sau lấy từ mốc mới nhất lùi 1 ngày. Với trang 100 bản ghi, một lần chỉ được 5.000. Nếu UniLib nhập
-hơn 5.000 cuốn trong một ngày và LMS không lưu `resumptionToken` giữa các lần chạy, lần nào LMS cũng đọc lại đúng 5.000 bản ghi đầu và **không bao giờ lấy được phần còn lại**.
+**LMS chưa dùng được cách 2 với kho lớn.** Nhóm LMS xác nhận: mỗi lần chạy đọc tối đa 50 trang, lần sau lấy từ mốc mới nhất lùi 1 ngày, và chưa lưu `resumptionToken` giữa các lần. Khi UniLib nhập hàng loạt
+quá 50 trang trong một ngày, lần nào LMS cũng đọc lại đúng 50 trang đầu và không lấy được phần còn lại. Nhóm LMS sẽ sửa nếu cần dùng OAI-PMH.
 
-- Phía UniLib: trang 1.000 bản ghi, dừng sớm ở 10 MB (giới hạn của LMS là 20 MB), tức tối đa 50.000 bản ghi mỗi lần.
-- Phía LMS, nếu dùng cách 2: lưu `resumptionToken` để lần sau đọc tiếp. Đây mới là cách sửa triệt để.
-
-Cách 1 không gặp vấn đề này.
+- Không đặt `LIBRARY_MODE=oai` trỏ tới UniLib trước khi LMS sửa xong. Cách 1 không gặp vấn đề này.
+- UniLib vẫn dùng trang 1.000 bản ghi, dừng sớm ở 10 MB, để giảm số trang cho mọi bên thu thập.
 
 ## 8.7. Vận hành và an toàn
 
-- Mọi yêu cầu của LMS đến từ một vài IP và không đăng nhập, trông giống bot. WAF phải có **hạn mức riêng** cho IP của LMS. IP này chỉ được gọi nhiều hơn, **không** được thấy nhiều hơn người ẩn danh.
+- Mọi yêu cầu của LMS đến từ một vài IP và không đăng nhập, trông giống bot. WAF phải có **hạn mức riêng** cho IP của LMS, đặt trong cấu hình hạ tầng khi có IP. IP này chỉ được gọi nhiều hơn, **không** được thấy nhiều hơn người ẩn danh.
 - Cache kết quả tìm kiếm 60 giây; thông tin tài liệu xoá cache theo sự kiện `instance.updated`. Kết quả hỏi quyền không cache quá 60 giây.
 - Yêu cầu từ LMS không chứa thông tin sinh viên. Nhật ký xAPI ở LMS chỉ ghi "đã mở"; UniLib không gửi lịch sử đọc ngược lại.
 - Kiểm thử hợp đồng trong CI: chạy bộ đọc `library` của LMS với UniLib bản `staging`, và so cấu trúc trả về với một máy chủ DSpace thật.
@@ -179,11 +179,17 @@ Cách 1 không gặp vấn đề này.
 | 8 | Cách đăng nhập | SSO của trường qua OpenID Connect |
 | 9 | API khác | Có REST kiểu DSpace (cách 1) và API riêng `/v1` |
 
-## 8.9. Cần nhóm LMS xác nhận
+## 8.9. Kết quả xác nhận với nhóm LMS
 
-1. **LMS kiểm tra UUID bằng cách nào?** UniLib dùng **UUID phiên bản 7**. Nếu LMS chỉ chấp nhận phiên bản 1–5 (nhiều biểu thức kiểm tra viết như vậy), mọi tài liệu sẽ bị từ chối.
-2. LMS có dựa vào giá trị `dspaceVersion` để rẽ nhánh không? Nếu có, cần giá trị nào?
-3. Khi giảng viên chưa gõ từ khoá, LMS gửi `query` rỗng, `*` hay không gọi?
-4. Trường có đang dùng **WSO2** cho đăng nhập LMS không? Nếu có, UniLib dùng chung luôn.
-5. Với cách 2: LMS có lưu `resumptionToken` giữa các lần chạy không?
-6. IP máy chủ LMS dùng để gọi ra ngoài?
+Nhóm LMS trả lời ngày 22/12/2026, trong bình luận của [tài liệu liên thông](https://claude.ai/artifact/FM4aNoc3Rbwc5pDauebJDF).
+
+| Điểm | Trả lời | Trạng thái |
+|---|---|---|
+| UUID phiên bản 7 | Được nhận: LMS chỉ kiểm dạng 8-4-4-4-12 hex. LMS cũng dùng UUIDv7 | Đã chốt |
+| `dspaceVersion` | Chỉ hiển thị ở trang quản trị, chuỗi bất kỳ | Đã chốt: `UniLib 1.0` |
+| Tìm với ô trống | Vẫn gọi, **không gửi** tham số `query` | Đã chốt: trả mọi tài liệu theo trang |
+| `resumptionToken` | Chưa lưu giữa các lần chạy | Đã chốt: LMS dùng cách 1 |
+| WSO2 | LMS đã hỗ trợ OpenID Connect, thử với WSO2 Identity Server 7.1. Chưa rõ trường có bật khi chạy thật không | **Chờ nhà trường** |
+| IP máy chủ LMS | LMS chưa chạy thật nên chưa có IP | **Chờ nhà trường**, gửi riêng, không ghi vào tài liệu |
+
+Hai điểm còn chờ không chặn việc phát triển. WSO2 cần chốt trước khi làm đăng nhập; IP cần có trước khi mở kết nối ở môi trường chạy thật.

@@ -32,7 +32,7 @@ flowchart LR
   kc -- OIDC / SAML --> other[LMS, Quản lý đào tạo]
 ```
 
-- UniLib chỉ biết một nhà cung cấp OIDC. Tài liệu của nhóm LMS nhắc tới WSO2: nếu đó là SSO trường đang chạy thì **dùng luôn, không dựng Keycloak**. Cần xác nhận ở giai đoạn 0.
+- UniLib chỉ biết một nhà cung cấp OIDC. LMS đã hỗ trợ WSO2 qua OpenID Connect (thử với WSO2 Identity Server 7.1). Nếu trường bật WSO2 khi chạy thật thì UniLib **dùng luôn, không dựng Keycloak**. Nhà trường cần chốt điểm này trước khi làm phần đăng nhập.
 - LMS và UniLib phải chung một máy chủ SSO thì sinh viên mới không phải đăng nhập hai lần.
 - MFA bắt buộc cho thủ thư và quản trị, ưu tiên passkey.
 - SSO nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không nhét quyền nghiệp vụ vào token.
