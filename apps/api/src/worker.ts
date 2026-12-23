@@ -1,12 +1,14 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.js';
+import { ReadSessions } from './modules/access/public.js';
 import { Indexer } from './modules/discovery/public.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
 // Việc nền: cập nhật chỉ mục tìm kiếm. `node dist/worker.js --reindex <mã trường>` dựng lại
 // chỉ mục của một trường rồi thoát.
 const IDLE_MS = 2_000;
+const CLEAN_UP_MS = 10 * 60_000;
 
 const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'], abortOnError: false });
 const runner = app.get(TenantRunner);
@@ -37,7 +39,14 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 console.log('UniLib worker: đang chạy');
+const sessions = app.get(ReadSessions, { strict: false });
+let cleanUpAt = 0;
 while (!stopping) {
+  if (Date.now() >= cleanUpAt) {
+    cleanUpAt = Date.now() + CLEAN_UP_MS;
+    const failures = await runner.forEach(() => sessions.cleanUp()).catch((error) => [{ tenant: { slug: 'mọi trường' }, error }]);
+    for (const { tenant, error } of failures) console.error('Dọn phiên đọc lỗi:', tenant.slug, (error as Error).message);
+  }
   let done = 0;
   try {
     // Mỗi lượt một lô cho mỗi trường: trường đang nhập nhiều không bắt trường khác chờ.

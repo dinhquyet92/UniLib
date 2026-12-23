@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Dựng một CSDL trống từ schema.sql, chạy verify.sql, tạo trường đầu tiên, rồi chạy
-# bản build của API, worker và cổng web rồi gọi thử: đăng nhập với máy chủ định danh giả, tìm tài liệu.
+# bản build của API, worker và cổng web rồi gọi thử: đăng nhập với máy chủ định danh giả, tìm tài liệu, đọc online bằng trình duyệt thật.
 # Cần: psql, curl, Valkey (VALKEY_URL, mặc định 127.0.0.1:6379), OpenSearch (OPENSEARCH_URL,
-# mặc định http://127.0.0.1:9200), và đã chạy `pnpm build`.
+# mặc định http://127.0.0.1:9200), SeaweedFS và ClamAV của compose.yaml, Chrome (hoặc CHROMIUM_PATH), và đã chạy `pnpm build`.
 # Tạo rồi xoá chỉ mục của hai trường có mã thu<số>a, thu<số>b; không đụng chỉ mục khác.
 # Kết nối quản trị lấy từ PGHOST, PGPORT, PGUSER, PGPASSWORD như psql.
 set -euo pipefail
@@ -29,7 +29,8 @@ q -d "$db" -v ma=$ma1 -v ten='Trường Đại học [TÊN TRƯỜNG]' -v ten_mi
 pw=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 q -d "$db" -c "CREATE ROLE $db LOGIN PASSWORD '$pw' IN ROLE unilib_app"
 export DATABASE_URL="postgres://$db:$pw@${PGHOST:-127.0.0.1}:${PGPORT:-5432}/$db"
-PORT=3999 ALLOW_HTTP=1 node ../../apps/api/dist/main.js &
+export MEDIA_PORT=3997 MEDIA_GATEWAY_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+PORT=3999 ALLOW_HTTP=1 TRUSTED_PROXIES=127.0.0.1 node ../../apps/api/dist/main.js &
 api=$!
 node ../../apps/api/dist/worker.js &
 worker=$!

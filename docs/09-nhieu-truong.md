@@ -169,7 +169,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **67/67 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **69/69 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
@@ -198,6 +198,14 @@ Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn
 
 **Tìm kiếm**, [với OpenSearch thật](../apps/api/test/search.test.ts): 300 lượt tìm xen kẽ hai trường không lẫn kết quả hay số đếm; cố tình đặt tài liệu của trường B vào chỉ mục trường A thì nội dung vẫn không hiện; mở mã tài liệu của trường khác qua cổng web nhận 404.
 
-**Chưa kiểm:** PgBouncer, SeaweedFS theo trường, phân quyền tài khoản OpenSearch, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
+**Đọc online**, [với SeaweedFS và ClamAV thật](../apps/media-gateway/test/media.test.ts) và [bằng trình duyệt thật](../apps/web/test/doc-online.mjs):
+
+- vé của trường này không dùng được ở tên miền phát tệp của trường khác; vé của người khác, vé hết hạn, vé chép sang trình duyệt khác đều bị từ chối;
+- embargo, giấy phép hết hạn, sai nhóm, ngoài mạng thư viện: từ chối kèm lý do; gỡ tài liệu khi đang đọc thì dải kế tiếp đã bị chặn;
+- tài liệu giới hạn N người không bao giờ có quá N lượt đọc cùng lúc; mỗi trường chỉ có khoá S3 của mình.
+
+Tên miền phát tệp (`tenancy.domain`, `app = 'media'`) phải cùng tên miền gốc với cổng web của trường.
+
+**Chưa kiểm:** PgBouncer, nhiều bucket trên cụm SeaweedFS thật, phân quyền tài khoản OpenSearch, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

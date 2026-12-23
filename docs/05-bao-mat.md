@@ -35,6 +35,8 @@ decide(subject, action, resource, context): { allow: boolean; reason: ReasonCode
 - **ABAC** cho nội dung số, kiểm theo thứ tự; sai một bước là từ chối: tài liệu còn công bố → giấy phép còn hạn → qua embargo → đúng nhóm → đúng học phần → đúng địa điểm → còn bản.
 - **`obligations`** nói cách thực thi: `watermark`, `no_download`, `max_pages_per_hour`.
 
+Hàm này là [`decide.ts`](../apps/api/src/modules/access/decide.ts), không đụng CSDL. View `access.online_object` dùng cho tìm kiếm phải khớp với nó; bài thử so hai bên trên 800 tổ hợp chính sách.
+
 Hệ thống quan hệ kiểu Google Zanzibar không cần thiết: quan hệ ở đây chỉ sâu hai tầng, truy vấn SQL có chỉ mục là đủ.
 
 **Mặc định từ chối ở tầng framework**: guard toàn cục chặn mọi endpoint chưa khai báo `@Access(...)`, và API không khởi động nếu có endpoint quên khai báo.
@@ -47,11 +49,21 @@ Nói thẳng về giới hạn: **không công nghệ web nào ngăn được ch
 
 | Lớp | Áp dụng cho | Cách làm |
 |---|---|---|
-| Vé đọc ngắn hạn | Mọi tài liệu không mở | 5 phút, gắn phiên; không lộ địa chỉ SeaweedFS |
-| Giới hạn nhịp đọc | `read_online` trở lên | Theo trang/giờ, đo từ hành vi thật; vượt ngưỡng thì chậm lại rồi mới chặn |
-| Watermark nhìn thấy | `read_online`, `authenticated` | Mã bạn đọc rút gọn, thời gian; không in họ tên, email |
+| Vé đọc ngắn hạn | Mọi tài liệu | 5 phút, gắn người, tài liệu, trường và trình duyệt; không lộ địa chỉ SeaweedFS |
+| Giới hạn nhịp đọc | Mọi tài liệu cần đăng nhập | Theo trang/giờ, mặc định 1000, cần chỉnh theo hành vi thật; vượt ngưỡng thì chậm lại rồi mới chặn |
+| Watermark nhìn thấy | Mọi tài liệu cần đăng nhập | Mã bạn đọc rút gọn, thời gian; không in họ tên, email |
 | Phát ảnh trang | Tài liệu NXB yêu cầu | Không gửi PDF gốc. Phải kèm lớp văn bản cho trình đọc màn hình |
 | DRM Readium LCP | `controlled_loan` cần đọc ngoại tuyến | Mã hoá tệp, giấy phép có hạn, gia hạn và trả sớm. Chuẩn mở do EDRLab quản lý, cần ký điều khoản để nhận chứng thư, khoá [1] |
+
+**Đã làm:** ba lớp đầu, cho PDF. Vé là chuỗi ngẫu nhiên, CSDL chỉ giữ băm. Lần dùng đầu tiên gắn vé với một cookie `HttpOnly` trên tên miền phát tệp, nên vé chép sang máy khác là vô dụng.
+Quyền được hỏi lại trước **mỗi dải byte**: gỡ tài liệu, hết giấy phép hay khoá tài khoản có hiệu lực ngay với phần chưa tải; phần đã nằm trong trình duyệt bị xoá khỏi màn hình ở lần gia hạn vé kế tiếp, chậm nhất khoảng 5 phút khi thẻ đang mở.
+`controlled_loan` giữ chỗ 15 phút, kéo dài khi đang đọc và nhả ngay khi đóng trình đọc.
+
+**Chưa chống được:**
+
+- Trình đọc nhận byte PDF thật, watermark được vẽ ở trình duyệt. Người rành kỹ thuật có quyền đọc vẫn ghép lại được tệp sạch dấu; giới hạn nhịp và lịch sử phiên chỉ làm chậm và để lại dấu vết. Tài liệu NXB yêu cầu chặt hơn phải chờ lớp phát ảnh trang.
+- Tệp tải về chưa được đóng dấu.
+- Tài liệu mở, khách đọc không đăng nhập: không giới hạn nhịp ở ứng dụng, để tầng biên lo.
 
 LCP dùng cho ứng dụng đọc cài trên máy. Trên web, giải mã ở phía máy chủ rồi phát qua Media Gateway. Chỉ đầu tư LCP khi hợp đồng ebook thật sự yêu cầu.
 
@@ -65,6 +77,9 @@ này [2]. Phán quyết đó không ràng buộc Việt Nam, nhưng cho thấy r
 3. Quét virus; loại JavaScript, tệp đính kèm, hành động tự chạy trong PDF; dựng lại thành bản đọc.
 4. Bản đọc sang `unilib-serving`. Bản gốc sang `unilib-originals` (khoá chống xoá), chỉ thủ thư tải được, kèm cảnh báo.
 5. Nội dung phát từ **tên miền riêng**, `Content-Disposition` và CSP chặt, để tệp độc không chạy trong ngữ cảnh của cổng thư viện.
+
+**Hiện có** lệnh nạp PDF cho nhân viên: kiểm chữ ký tệp, quét ClamAV, tính SHA-256, đọc thử PDF trong tiến trình con bị cắt quyền và giới hạn bộ nhớ, thời gian. PDF có JavaScript, tệp đính kèm hay hành động tự chạy bị **từ chối**, chưa tự làm sạch và dựng lại.
+Chưa có container không mạng, tải lên từ trình duyệt và OCR; tệp quét không có lớp văn bản vẫn nhận nhưng có cảnh báo.
 
 ## 5.5. Hạ tầng và phát triển an toàn
 
