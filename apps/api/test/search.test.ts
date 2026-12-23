@@ -466,3 +466,16 @@ describe('OpenSearch hỏng', () => {
     }
   });
 });
+
+describe('Học liệu cho liên thông LMS', () => {
+  // Đặt cuối tệp: thêm dữ liệu ở đây không làm lệch số đếm của các bài trước
+  it('learning_object và learning_resource tìm được và thuộc nhóm "other"', async () => {
+    await add(a, { title: 'Gói SCORM zebrafish', kind: 'learning_object' });
+    await add(a, { title: 'Khóa học zebrafish trên LMS', kind: 'learning_resource' });
+    await sync(a);
+    const other = await get(a, 'q=zebrafish&kind=other');
+    expect(other.total).toBe(2);
+    expect((await get(a, 'q=zebrafish&kind=book')).total).toBe(0);
+    expect(other.facets.kinds.find(({ key }: { key: string }) => key === 'other').count).toBe(2);
+  });
+});
