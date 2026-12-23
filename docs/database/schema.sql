@@ -31,6 +31,7 @@ CREATE TABLE tenancy.tenant (
   status          text NOT NULL DEFAULT 'provisioning'
                   CHECK (status IN ('provisioning','active','suspended','closing')),
   closing_at      timestamptz,                    -- bắt đầu rời đi; xoá được sau 30 ngày
+  exported_at     timestamptz,                    -- đã xuất dữ liệu giao cho trường (sổ phí phạt, nhật ký, tệp gốc)
   storage_bytes   bigint  NOT NULL DEFAULT 1099511627776 CHECK (storage_bytes > 0),
   requests_per_s  integer NOT NULL DEFAULT 100 CHECK (requests_per_s > 0),
   worker_slots    integer NOT NULL DEFAULT 2   CHECK (worker_slots > 0),
@@ -63,7 +64,8 @@ CREATE TABLE tenancy.integration (
   config      jsonb NOT NULL DEFAULT '{}',        -- {"issuer": "...", "client_id": "..."}
   secret_ref  text CHECK (secret_ref LIKE 'vault:%'),  -- chỉ là đường dẫn tới Vault
   PRIMARY KEY (tenant_id, kind),
-  CHECK (NOT config ?| ARRAY['client_secret','secret','password','private_key','token'])
+  CHECK (NOT jsonb_path_exists(config,   -- ở mọi cấp, không chỉ cấp 1
+    '$.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "^(client_secret|secret|password|private_key|token)$")'))
 );
 
 -- Hỗ trợ kỹ thuật vào dữ liệu của trường: trường duyệt, có hạn, để lại dấu vết.
@@ -238,6 +240,8 @@ CREATE TABLE catalog.handle_counter (        -- mỗi trường một dãy số,
   last_value  bigint NOT NULL,
   PRIMARY KEY (tenant_id)
 );
+-- Giữ khoá dòng đếm của trường đến hết giao dịch gọi nó: gọi trong giao dịch ngắn riêng,
+-- không gọi giữa một lô nhập dài, nếu không mọi lần cấp handle khác của trường sẽ chờ.
 CREATE FUNCTION catalog.next_handle_suffix() RETURNS bigint LANGUAGE sql AS $$
   INSERT INTO catalog.handle_counter AS c (last_value) VALUES (1)
   ON CONFLICT (tenant_id) DO UPDATE SET last_value = c.last_value + 1
@@ -494,6 +498,8 @@ CREATE TABLE circulation.loan (
   renewals       integer NOT NULL DEFAULT 0,
   rule_snapshot  jsonb NOT NULL,              -- luật áp dụng lúc mượn, tránh đổi hồi tố
   CHECK (person_id IS NOT NULL OR returned_at IS NOT NULL),
+  CHECK (returned_at IS NULL OR returned_at >= checked_out_at),
+  CHECK (renewals >= 0),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item,
   FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
@@ -760,7 +766,8 @@ CREATE TABLE platform.audit_log (
   detail      jsonb NOT NULL DEFAULT '{}',   -- không chứa nội dung đọc của bạn đọc
   PRIMARY KEY (tenant_id, at, id)
 ) PARTITION BY RANGE (at);
-CREATE TABLE platform.audit_log_default PARTITION OF platform.audit_log DEFAULT;
+-- Không có phân vùng DEFAULT: dòng nằm trong DEFAULT sẽ chặn việc gắn phân vùng theo tháng
+-- chồng lên khoảng đó. Phân vùng theo tháng do platform.ensure_audit_partitions() tạo (xem dưới).
 
 -- Chỉ thêm: chặn sửa/xoá. Tài khoản ứng dụng không phải chủ sở hữu bảng nên
 -- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE.
@@ -883,6 +890,24 @@ CREATE VIEW tenancy.unprotected_table AS
      AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
        SELECT FROM pg_policy p WHERE p.polrelid = c.oid
           AND p.polname = 'tenant_boundary' AND NOT p.polpermissive));
+-- Tạo trước phân vùng audit_log theo tháng (tháng này và p_months tháng tới). Worker gọi hằng ngày.
+-- Hết hạn lưu trữ thì DETACH + DROP cả phân vùng, không DELETE. Chạy bằng quyền chủ sở hữu
+-- vì tài khoản ứng dụng không có quyền tạo bảng; phân vùng mới được bảo vệ RLS ngay.
+CREATE FUNCTION platform.ensure_audit_partitions(p_months int DEFAULT 3) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE m date;
+BEGIN
+  FOR i IN 0..p_months LOOP
+    m := date_trunc('month', now() + make_interval(months => i))::date;
+    EXECUTE format('CREATE TABLE IF NOT EXISTS platform.%I PARTITION OF platform.audit_log
+                    FOR VALUES FROM (%L) TO (%L)',
+                   'audit_log_' || to_char(m, 'YYYYMM'), m, (m + interval '1 month')::date);
+  END LOOP;
+  PERFORM tenancy.protect_all();
+END $$;
+REVOKE EXECUTE ON FUNCTION platform.ensure_audit_partitions(int) FROM PUBLIC;
+SELECT platform.ensure_audit_partitions(3);
+
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 
 -- Cũng phải rỗng: view không có security_invoker chạy bằng quyền chủ sở hữu, bỏ qua RLS.
@@ -909,6 +934,9 @@ GRANT USAGE ON SCHEMA iam, catalog, repository, access, circulation, course, spa
   engagement, platform, discovery, tenancy TO unilib_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, catalog, repository,
   access, circulation, course, space, engagement, platform, discovery TO unilib_app;
+-- Bảng tạo sau (migration) tự có quyền, không phải cấp tay từng lần.
+ALTER DEFAULT PRIVILEGES IN SCHEMA iam, catalog, repository, access, circulation, course, space,
+  engagement, platform, discovery GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO unilib_app;
 GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration TO unilib_app;
 GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,
@@ -924,6 +952,7 @@ DECLARE v_id uuid; t regclass;
 BEGIN
   SELECT id INTO v_id FROM tenancy.tenant
    WHERE slug = p_slug AND status = 'closing' AND closing_at <= now() - interval '30 days'
+     AND exported_at IS NOT NULL AND exported_at >= closing_at   -- sổ phí phạt phải lưu theo quy định kế toán
      FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'tenant not ready to purge' USING ERRCODE = 'P0001';
@@ -938,5 +967,6 @@ BEGIN
   PERFORM set_config('session_replication_role', 'origin', true);
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION platform.ensure_audit_partitions(int) TO unilib_app;
 
 COMMIT;
