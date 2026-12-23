@@ -1,9 +1,9 @@
-# 10. Rà soát lược đồ CSDL và đề xuất chỉnh
+# 11. Rà soát lược đồ CSDL và đề xuất chỉnh
 
 Ngày rà: 23/12/2026. Đối tượng: `schema.sql` và `verify.sql` ở nhánh `claude/khung-du-an-nhieu-truong` (bản mới hơn nhánh mặc định), cùng phần lõi của `apps/api`.
 Tài liệu này chỉ ghi đề xuất; chưa sửa `schema.sql` hay mã nguồn. Người phụ trách nhánh đó quyết định áp dụng.
 
-## 10.1. Đã kiểm tra những gì
+## 11.1. Đã kiểm tra những gì
 
 | Việc | Kết quả |
 |---|---|
@@ -15,7 +15,7 @@ Tài liệu này chỉ ghi đề xuất; chưa sửa `schema.sql` hay mã nguồ
 
 Chưa kiểm tra: bài thử tìm kiếm với OpenSearch, `scripts/thu-chay.sh`, kết nối WSO2 thật, hiệu năng dưới PgBouncer.
 
-## 10.2. Đề xuất, theo mức ưu tiên
+## 11.2. Đề xuất, theo mức ưu tiên
 
 ### 1. `platform.audit_log` chỉ có phân vùng DEFAULT (cao)
 
@@ -80,10 +80,10 @@ Chưa có cơ chế để người vận hành vào dữ liệu trường (`unil
 - Worker chạy tuần tự từng trường; cột `worker_slots` chưa được dùng.
 - `TokenVerifier`: khi máy chủ định danh hỏng, mỗi yêu cầu lại thử khám phá lại. Thêm backoff 10 đến 30 giây.
 
-## 10.3. Việc chưa có (cần nhìn thấy, không phải lỗi)
+## 11.3. Việc chưa có (cần nhìn thấy, không phải lỗi)
 
 Biên mục, mượn trả, trình đọc, `apps/admin`, `media-gateway`, `file-processor` và outbox relay chưa có mã. Thứ tự hợp lý: outbox relay (nền cho tìm kiếm, webhook, LMS), rồi nhập tệp và xử lý tệp, rồi biên mục.
 
-## 10.4. Phối hợp nhánh
+## 11.4. Phối hợp nhánh
 
 Nhánh code chưa vào nhánh mặc định và cùng sửa `README.md`, `.github/workflows/ci.yml` với PR #1. Cần chốt thứ tự merge trước khi sửa tiếp hai tệp này.
