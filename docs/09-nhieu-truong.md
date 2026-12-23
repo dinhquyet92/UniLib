@@ -169,7 +169,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **67/67 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **70/70 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;

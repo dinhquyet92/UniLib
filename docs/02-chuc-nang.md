@@ -81,6 +81,22 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 | Bổ sung | Đề nghị → duyệt → đơn hàng → nhận → biên mục; theo dõi ngân sách theo khoa | 3 |
 | CSDL mua | Hợp đồng, ngày hết hạn, thử nghiệm, số liệu COUNTER 5.1 tự lấy, **chi phí mỗi lượt dùng** | 3 |
 
+### Biên mục: phần đã làm
+
+- Vai trò `cataloger` toàn trường hoặc theo cơ sở. Biểu ghi dùng chung cả trường nên biên mục viên nào cũng sửa được; bản in thì chỉ người phụ trách cơ sở đó. Gỡ tài liệu cần phụ trách mọi cơ sở đang giữ bản in.
+- Nháp → công bố → gỡ → công bố lại. Đã công bố thì không quay về nháp.
+- Trùng ISBN, DOI hoặc gần trùng nhan đề thì hỏi trước khi lưu. Hai người cùng sửa thì người lưu sau thấy các mục khác nhau rồi tự quyết. Mọi thay đổi có trong lịch sử của biểu ghi.
+- Nhập ISO 2709 hoặc MARCXML: xem trước, báo lỗi từng biểu ghi, vào dưới dạng nháp, hoàn tác được cả lần nhập. Gửi lại cùng tệp không sinh bản trùng.
+- Sửa bằng biểu mẫu chỉ thay những trường MARC liên quan lúc xuất; cột `marc` gốc không đổi. Sửa MARC trực tiếp là chế độ nâng cao và thay bản gốc.
+
+**Chưa làm:**
+
+- Bản in trong trường 852 không tự thành bản in khi nhập, và không được ghi vào tệp xuất.
+- Tệp bảng mã MARC-8 bị từ chối, phải đổi sang UTF-8 trước. Mỗi tệp tối đa 10 MB và 1.000 biểu ghi.
+- Z39.50; công bố nhiều biểu ghi một lần; xoá một bản nháp lẻ (chỉ hoàn tác được theo lần nhập).
+- Chưa cấp handle khi công bố, chưa phát sự kiện cho webhook. Cổng bạn đọc mới hiện tóm tắt tiếng Việt.
+- Tìm gần trùng dựa vào đầu và cuối nhan đề, nên bỏ sót nhan đề gõ sai ở cả hai đầu.
+
 ## 2.5. Học liệu theo học phần
 
 Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire.

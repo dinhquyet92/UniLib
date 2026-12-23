@@ -32,6 +32,7 @@ const toForm = (draft: Draft): RecordForm => ({
   contributors: draft.contributors.filter(({ name }) => name.trim()).map(({ name, role }) => ({ name: name.trim(), role })),
   subjects: draft.subjects, isbn: split(draft.isbn), issn: split(draft.issn), doi: split(draft.doi),
 });
+const edited = (key: keyof RecordForm, base: RecordForm, mine: unknown) => show(key, base[key]) !== show(key, mine);
 const fingerprint = (draft: Draft) => JSON.stringify(toForm(draft));
 
 /** Biểu mẫu đơn giản, dùng cho cả thêm mới (record = null) và sửa. */
@@ -66,7 +67,7 @@ export function RecordEditor({ record: initial, start, marcText }: { record: Cat
     setSaved(fingerprint(fresh));
   };
 
-  async function save({ accept = false, publish = false, version = record?.version } = {}) {
+  async function save({ accept = false, publish = false } = {}) {
     if (busy) return;
     setBusy(true);
     setErrors({});
@@ -74,7 +75,7 @@ export function RecordEditor({ record: initial, start, marcText }: { record: Cat
     setDuplicates(null);
     let current = record;
     if (dirty || !record) {
-      const body = { form: toForm(draft), acceptDuplicates: accept, ...(record ? { version } : { marcText }) };
+      const body = { form: toForm(draft), acceptDuplicates: accept, ...(record ? { version: record.version } : { marcText }) };
       const sent = record
         ? await send<CatalogRecord>('PUT', `records/${record.id}`, body)
         : await send<CatalogRecord>('POST', 'records', body);
@@ -159,7 +160,14 @@ export function RecordEditor({ record: initial, start, marcText }: { record: Cat
       {conflict && (
         <Conflict current={conflict} mine={toForm(draft)} base={record?.form ?? null} busy={busy}
           onTheirs={() => { adopt(conflict); setConflict(null); router.refresh(); }}
-          onMine={() => void save({ version: conflict.version })} />
+          onMine={() => {
+            const mine = toForm(draft);
+            const kept = Object.fromEntries(Object.entries(mine).filter(([key, value]) => record && edited(key as keyof RecordForm, record.form, value)));
+            adopt(conflict);
+            setDraft(toDraft({ ...conflict.form, ...kept }));
+            setConflict(null);
+            setMessage({ text: 'Đã ghép, chưa lưu. Xem lại rồi bấm lưu.', good: true });
+          }} />
       )}
 
       <section className="panel">
@@ -332,14 +340,14 @@ function Conflict({ current, mine, base, busy, onTheirs, onMine }: {
             <div key={key}>
               <dt>{FIELDS[key]}</dt>
               <dd>Trên máy chủ: {show(key, current.form[key])}</dd>
-              <dd>Của bạn: {show(key, mine[key])}{base && show(key, base[key]) === show(key, mine[key]) && ' (bạn không sửa mục này)'}</dd>
+              <dd>{base && !edited(key, base, mine[key]) ? 'Bạn không sửa mục này' : `Của bạn: ${show(key, mine[key])}`}</dd>
             </div>
           ))}
         </dl>
       )}
       <div className="row-buttons">
         <button type="button" disabled={busy} onClick={onTheirs}>Lấy bản trên máy chủ, bỏ phần của tôi</button>
-        <button type="button" disabled={busy} onClick={onMine}>Lưu bản của tôi thay cho tất cả các mục trên</button>
+        <button type="button" disabled={busy} onClick={onMine}>Giữ các mục tôi đã sửa, còn lại lấy từ máy chủ</button>
       </div>
     </div>
   );

@@ -98,6 +98,7 @@ function AddItems({ recordId, libraries, last, open, onDone }: {
   const [series, setSeries] = useState({ first: '', count: '' });
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [startOpen] = useState(open); // không tự gập lại khi vừa thêm xong lượt đầu
   const codes = barcodes.split('\n').map((code) => code.trim()).filter(Boolean);
   const run = makeSeries(series.first.trim(), Number(series.count));
 
@@ -118,7 +119,7 @@ function AddItems({ recordId, libraries, last, open, onDone }: {
   }
   const errors = problem?.fields ?? {};
   return (
-    <details open={open}>
+    <details open={startOpen}>
       <summary>Thêm bản in</summary>
       <form onSubmit={add}>
         <div className="grid">

@@ -51,7 +51,7 @@ export class CatalogingService {
          WHERE (${status}::text IS NULL OR visibility = ${status})
            AND (${q} = '' OR (cardinality(${patterns}::text[]) > 0 AND title_key LIKE ALL (${patterns}))
                 OR id IN (SELECT instance_id FROM catalog.identifier WHERE value = ANY (${number}))
-                OR id IN (SELECT instance_id FROM catalog.item WHERE barcode = ${q})
+                OR id IN (SELECT instance_id FROM catalog.item WHERE barcode IN (${q}, ${q.toUpperCase()}))
                 OR (cardinality(${patterns}::text[]) > 0 AND id IN (SELECT instance_id FROM catalog.contribution
                      WHERE lower(public.unaccent(display_name)) LIKE ALL (${patterns}))))
          ORDER BY updated_at DESC, id DESC LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}`);

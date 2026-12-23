@@ -273,6 +273,10 @@ describe('Bản in', () => {
     const record = await create(lan);
     const add = (barcodes: unknown, more = {}) => call(lan, 'POST', `records/${record.id}/items`, { libraryId: main, shelf: 'K1', callNumber: 'QA 300', barcodes, ...more });
     expect((await add(Array.from({ length: 50 }, (_, i) => `NB-${i}`))).body).toHaveLength(50);
+    const logged = (await call(lan, 'GET', `records/${record.id}/history`)).body[0];
+    expect(logged).toMatchObject({ action: 'catalog.item.add', detail: { shelf: 'K1' } });
+    expect(logged.detail.barcodes).toHaveLength(50);
+    expect((await call(lan, 'GET', 'records?q=nb-49')).body.records.map(({ id }: { id: string }) => id)).toEqual([record.id]); // gõ chữ thường vẫn ra
     const taken = await add(['NB-100', 'NB-7', 'NB-101']);
     expect(taken).toMatchObject({ status: 409, body: { fields: { barcodes: expect.stringContaining('NB-7.') } } });
     expect((await call(lan, 'GET', `records/${record.id}`)).body.items).toHaveLength(50);
