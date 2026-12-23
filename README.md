@@ -19,6 +19,8 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [7. Lưu trữ SeaweedFS](docs/07-luu-tru-seaweedfs.md) | Bucket, dung lượng, bảo mật, sao lưu tệp | DevOps, backend |
 | [8. Tương thích DSpace](docs/08-tuong-thich-dspace.md) | Hợp đồng kết nối với LMS, quyền đọc, kết quả xác nhận | Đội LMS, backend |
 | [9. Nhiều trường](docs/09-nhieu-truong.md) | Tách dữ liệu theo trường, nhận diện thương hiệu, thêm và gỡ một trường | Lãnh đạo, backend, DevOps |
+| [10. Liên thông hệ sinh thái](docs/10-lien-thong-he-sinh-thai.md) | SSO, đồng bộ người dùng, tra cứu chéo, LTI, OAI-PMH, SCORM với LMS | Backend, đội LMS |
+| [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà schema.sql, đề xuất chỉnh | Backend |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
 
@@ -57,3 +59,7 @@ pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-c
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
 | `scripts/wso2-dev.mjs` | Cấu hình một WSO2 trống trên máy phát triển |
 | `docs/database/seed-truong-dau-tien.sql` | Tạo trường đầu tiên với phong cách A |
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy mỗi lần đẩy lên và mỗi pull request: bài thử API và cổng web, nạp `schema.sql` rồi chạy `verify.sql` trên PostgreSQL 18, và kiểm tra liên kết tương đối trong tài liệu Markdown. GitHub Actions có thể bị ngưng khi hết hạn mức; khi đó chạy lại các lệnh trong mục "Chạy thử" ở máy trước khi mở PR.
