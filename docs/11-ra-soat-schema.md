@@ -103,6 +103,6 @@ Nhánh `claude/sua-luoc-do` xếp trên PR số 4 rồi PR số 5, và đã gộ
 | 7. `hold` ở trạng thái `ready` | Chưa sửa | Làm cùng mượn trả bản in, vì luật nằm ở luồng mượn |
 | 7. `worker_slots` | Chưa dùng | Worker vẫn đi lần lượt, mỗi trường một lô mỗi lượt. Làm khi có trường nhập nhiều tới mức trường khác phải chờ |
 
-## 11.6. Còn mở
+## 11.6. Đã chốt: tệp xuất không mã hoá
 
-Lệnh xuất dữ liệu khi trường rời đi ghi tệp chưa mã hoá, nên người vận hành chạy lệnh sẽ đọc được. Cách xử lý triệt để là mã hoá bằng khoá công khai của trường; hiện dùng quy trình ở [mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường).
+Khi một trường rời đi, lệnh xuất ghi sổ phí phạt và nhật ký ra tệp thường, không mã hoá. Người vận hành chạy lệnh đọc được tệp này; đây là ngoại lệ được chấp nhận của quy tắc ở [mục 9.5](09-nhieu-truong.md#95-ai-quản-lý), để quy trình đơn giản.
