@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (67/67 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (70/70 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
@@ -46,6 +46,9 @@ BC0001 là item. Nhờ vậy một trang tài liệu gom được mọi ấn b�
 | Quyết định | Lý do |
 |---|---|
 | Biểu ghi MARC 21 gốc giữ nguyên trong cột `marc` (JSONB), trường hay dùng tách ra cột riêng | Nhập rồi xuất không mất dữ liệu; vẫn truy vấn nhanh |
+| `version` ở biểu ghi và bản in; lưu phải kèm phiên bản đã đọc | Hai người cùng sửa thì người sau được báo, không ghi đè lặng lẽ |
+| `title_key`, `title_tail` do trigger tính: nhan đề bỏ dấu, chữ thường, bỏ dấu câu | Tìm gần trùng bằng chỉ mục, không quét cả bảng |
+| Mỗi lần nhập là một dòng `catalog.marc_import`; biểu ghi giữ `import_key` là băm của bản gốc | Nhập lại không sinh bản trùng; hoàn tác được theo lần |
 | Biểu ghi mới mặc định chỉ thủ thư thấy; công bố là hành động chủ động | Bản nháp không lọt ra LMS, Google hay OAI-PMH |
 | Không có dòng `policy` thì **không ai đọc được** | Quên cấu hình dẫn đến thừa bảo vệ, không phải rò rỉ |
 | Mọi `policy` phải trỏ tới một `licence` có căn cứ pháp lý và thời hạn | Trả lời ngay "dựa vào đâu mà đăng tài liệu này" |

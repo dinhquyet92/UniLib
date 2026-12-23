@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế. Mã hiện có gồm khung API và khung cổng web, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu và bài thử ranh giới giữa các trường. Chưa có biên mục, mượn trả, trình đọc và ứng dụng quản trị, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Chưa có mượn trả và trình đọc, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -38,7 +38,7 @@ docker compose up -d --wait
 pnpm test
 ```
 
-Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API và cổng web, đăng nhập và tìm tài liệu ở hai trường với máy chủ định danh giả:
+Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API, cổng web và ứng dụng thủ thư, đăng nhập, công bố rồi tìm tài liệu với máy chủ định danh giả:
 
 ```bash
 pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
@@ -52,8 +52,10 @@ pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-c
 | `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm; quyền đọc và mượn trả mới có phần đọc |
 | `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm. Cần `OPENSEARCH_URL` |
 | `apps/api/test/` | Bài thử gọi chéo trường, đăng nhập, tìm kiếm |
+| `apps/api/src/modules/catalog/` | Biên mục: biểu ghi, bản in, cảnh báo trùng, nhật ký, MARC 21, lấy biểu ghi qua SRU |
+| `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
 | `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, tài khoản, đăng nhập |
-| `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng quản trị sau này |
+| `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng thủ thư |
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
 | `scripts/wso2-dev.mjs` | Cấu hình một WSO2 trống trên máy phát triển |
 | `docs/database/seed-truong-dau-tien.sql` | Tạo trường đầu tiên với phong cách A |

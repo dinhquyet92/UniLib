@@ -20,7 +20,7 @@ Chuẩn đích: OWASP ASVS mức 2; các chức năng quản trị và truy cậ
 ## 5.2. Xác thực và phân quyền
 
 **Phiên làm việc.** Next.js đóng vai BFF: token OIDC ở phía máy chủ, trình duyệt chỉ giữ cookie `HttpOnly; Secure; SameSite=Lax`. Lỗi XSS không lấy được token.
-`web` và `admin` là hai ứng dụng Next.js với hai cookie phiên tách biệt, nên đăng nhập ở cổng bạn đọc không mở được phần quản trị. Yêu cầu ghi kiểm `Origin` và CSRF token.
+`web` và `admin` là hai ứng dụng Next.js với hai cookie phiên tách biệt, nên đăng nhập ở cổng bạn đọc không mở được phần quản trị. Yêu cầu ghi kiểm `Origin`; ở `admin` còn phải có header riêng `x-unilib` mà trang khác không gửi được nếu không qua kiểm tra CORS.
 
 Phiên nằm ở Valkey, theo từng trường và từng ứng dụng: hết hạn sau 2 giờ không dùng, tối đa 12 giờ. Valkey chỉ giữ băm của mã phiên và nội dung mã hoá bằng chính mã đó, nên đọc trộm được Valkey cũng không lấy được phiên hay token.
 Tên cookie có tiền tố `__Host-`: trình duyệt không gửi cookie của trường này cho tên miền của trường khác.

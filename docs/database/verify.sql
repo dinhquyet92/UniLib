@@ -157,6 +157,18 @@ SELECT pg_temp.must_be('Luồng OAI có tài liệu đã gỡ, không có bản 
   (SELECT array_agg(id) FROM catalog.instance WHERE first_public_at IS NOT NULL)
   = ARRAY['00000000-0000-0000-0000-0000000000b1']::uuid[]);
 
+-- Biên mục ----------------------------------------------------------------
+SELECT pg_temp.must_be('Khoá dò trùng bỏ qua dấu, dấu câu và chữ hoa',
+  catalog.title_key('ĐẠI SỐ: tuyến tính.') = catalog.title_key('Dai so tuyen tinh'));
+UPDATE catalog.instance SET title = 'Nhan đề mới', title_key = 'sai'
+ WHERE id = '00000000-0000-0000-0000-0000000000b2';
+SELECT pg_temp.must_be('Khoá dò trùng luôn theo nhan đề, không ghi tay lệch được',
+  (SELECT title_key = 'nhan de moi' AND title_tail = 'iom ed nahn' FROM catalog.instance
+    WHERE id = '00000000-0000-0000-0000-0000000000b2'));
+SELECT pg_temp.must_fail('Nhập lại cùng một biểu ghi MARC không sinh bản thứ hai', $q$
+  INSERT INTO catalog.instance (kind, title, import_key) VALUES
+  ('book', 'x', sha256('a')), ('book', 'x', sha256('a')) $q$, '23505');
+
 -- Phòng -----------------------------------------------------------------
 INSERT INTO space.room (id, library_id, name, capacity) VALUES
   ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000a1', 'P.201', 6);

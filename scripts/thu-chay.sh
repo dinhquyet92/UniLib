@@ -3,18 +3,18 @@
 # bản build của API, worker và cổng web rồi gọi thử: đăng nhập với máy chủ định danh giả, tìm tài liệu.
 # Cần: psql, curl, Valkey (VALKEY_URL, mặc định 127.0.0.1:6379), OpenSearch (OPENSEARCH_URL,
 # mặc định http://127.0.0.1:9200), và đã chạy `pnpm build`.
-# Tạo rồi xoá chỉ mục của hai trường có mã thu<số>a, thu<số>b; không đụng chỉ mục khác.
+# Tạo rồi xoá chỉ mục của bốn trường có mã thu<số>a tới thu<số>d; không đụng chỉ mục khác.
 # Kết nối quản trị lấy từ PGHOST, PGPORT, PGUSER, PGPASSWORD như psql.
 set -euo pipefail
 cd "$(dirname "$0")/../docs/database"
 db=unilib_thu_$$
 q() { psql -Xq -v ON_ERROR_STOP=1 "$@"; }
 export OPENSEARCH_URL="${OPENSEARCH_URL:-http://127.0.0.1:9200}"
-ma1=thu$$a ma2=thu$$b
+ma1=thu$$a ma2=thu$$b ma3=thu$$c ma4=thu$$d
 api= worker=
 cleanup() {
   for pid in $worker $api; do kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true; done
-  for ma in $ma1 $ma2; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1" || true; done
+  for ma in $ma1 $ma2 $ma3 $ma4; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1" || true; done
   q -d postgres -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "DROP ROLE IF EXISTS $db"
 }
 trap cleanup EXIT
@@ -43,3 +43,8 @@ echo "Tên miền lạ: 404"
 
 q -d "$db" -v ma=$ma2 -v ten='Trường thứ hai' -v ten_mien=lib.truong2.example -f seed-truong-dau-tien.sql
 TEST_DB=$db MA_1=$ma1 MA_2=$ma2 API_URL=http://127.0.0.1:3999 node ../../apps/web/test/thu-cong-web.mjs
+
+# Ứng dụng thủ thư, ở hai trường khác
+q -d "$db" -v ma=$ma3 -v ten='Trường thứ ba' -v ten_mien=lib.truong3.example -f seed-truong-dau-tien.sql
+q -d "$db" -v ma=$ma4 -v ten='Trường thứ tư' -v ten_mien=lib.truong4.example -f seed-truong-dau-tien.sql
+TEST_DB=$db MA_3=$ma3 MA_4=$ma4 API_URL=http://127.0.0.1:3999 node ../../apps/admin/test/thu-cong-quan-tri.mjs
