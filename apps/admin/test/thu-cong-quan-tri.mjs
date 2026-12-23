@@ -137,7 +137,10 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 2000));
   assert.equal(await find(WEB[0]), false, 'bản nháp lộ ra cổng');
   assert.equal((await open(B, `/bien-muc/${record.id}`, b.jar)).status, 404);
-  assert.match((await open(A, `/bien-muc/${record.id}`, a.jar)).text, /Bản nháp/);
+  const editor = (await open(A, `/bien-muc/${record.id}`, a.jar)).text;
+  assert.match(editor, /Bản nháp/);
+  assert.match(editor, /value="learning_object">Học liệu điện tử</);
+  assert.match(editor, /value="learning_resource">Khoá học trực tuyến</);
   assert.equal((await write(A, a.jar, 'PUT', `records/${record.id}/visibility`, { visibility: 'public', version: record.version })).status, 200);
   for (let i = 0; !(await find(WEB[0])); i++) {
     assert.ok(i < 60, 'công bố rồi mà bạn đọc không tìm thấy');

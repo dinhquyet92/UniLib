@@ -60,6 +60,7 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 
 | Biến môi trường | Dùng ở | Ý nghĩa |
 |---|---|---|
+| `DATABASE_URL` | API, worker, các lệnh | API dùng tài khoản thuộc `unilib_app`. Worker, lệnh nạp tệp và lệnh xuất dữ liệu dùng tài khoản thuộc `unilib_worker` |
 | `MEDIA_GATEWAY_KEY` | API, media-gateway | Khoá chung, ít nhất 32 ký tự |
 | `S3_ENDPOINT`, `SECRETS_DIR` | media-gateway, lệnh nạp tệp | Kho tệp và thư mục khoá `<mã trường>/s3-*` |
 | `API_URL` | media-gateway, cổng web | Địa chỉ API trong mạng nội bộ |
@@ -74,8 +75,9 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
 | `apps/api/src/auth/` | Kiểm token, nối tài khoản với hồ sơ, chặn mặc định mọi endpoint chưa khai báo quyền |
 | `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; mượn trả mới có phần đọc |
-| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn. Cần `OPENSEARCH_URL` |
+| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn, tạo trước phân vùng nhật ký. Phải luôn có một worker chạy. Cần `OPENSEARCH_URL` |
 | `apps/api/src/ingest.ts` | Lệnh nạp PDF: quét virus, kiểm PDF, băm, cất vào kho, đặt quyền đọc |
+| `apps/api/src/export.ts` | Lệnh xuất sổ phí phạt và nhật ký của một trường đang rời đi ([quy trình](docs/09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) |
 | `apps/api/test/` | Bài thử gọi chéo trường, đăng nhập, tìm kiếm |
 | `apps/api/src/modules/catalog/` | Biên mục: biểu ghi, bản in, cảnh báo trùng, nhật ký, MARC 21, lấy biểu ghi qua SRU |
 | `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |

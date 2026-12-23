@@ -157,6 +157,16 @@ describe('Ai được vào', () => {
 });
 
 describe('Biểu ghi', () => {
+  it('Học liệu điện tử: nhập bằng biểu mẫu, sửa qua MARC vẫn đúng loại, công bố thì bạn đọc thấy', async () => {
+    const record = await create(lan, { kind: 'learning_object' });
+    const { text } = (await call(lan, 'GET', `records/${record.id}/marc`)).body;
+    expect(text).toMatch(/^=LDR {2}.{6}mm/);
+    const saved = await call(lan, 'PUT', `records/${record.id}/marc`, { text: `${text.trimEnd()}\n=500  \\\\$aGhi chú`, version: 1 });
+    expect(saved.body, saved.text).toMatchObject({ version: 2, form: { kind: 'learning_object' } });
+    await call(lan, 'PUT', `records/${record.id}/visibility`, { visibility: 'public', version: 2 });
+    expect((await publicGet(a, record.id)).json().kind).toBe('learning_object');
+  });
+
   it('Nhập, công bố, gỡ: bạn đọc chỉ thấy khi đang công bố; có hàng đợi chỉ mục', async () => {
     const record = await create(lan, {
       title: '  Mạng   cảm biến ', contributors: [{ name: 'Trần Thị B', role: 'author' }, { name: 'Lê C', role: 'advisor' }],

@@ -51,7 +51,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       const { stdout } = await run(process.execPath, [
         at('../../api/dist/ingest.js'), '--truong', slug, '--bieu-ghi', instanceId, '--tep', file,
         '--can-cu', 'author_grant', '--giay-phep', 'Bài thử', ...policy,
-      ], { env });
+      ], { env: { ...env, DATABASE_URL: process.env.WORKER_DATABASE_URL } });
       return { instanceId, ...JSON.parse(stdout) };
     };
     const [open, read, loan, embargo, take] = await Promise.all([

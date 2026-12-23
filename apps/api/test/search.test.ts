@@ -1,9 +1,13 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { Pool } from 'pg';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
+import { createPool } from '../src/database/pool.js';
 import { Indexer } from '../src/modules/discovery/public.js';
 import { accentedForm, fold, highlight, identifierForms, snippet, words } from '../src/modules/discovery/text.js';
+import { TenantContext } from '../src/tenancy/tenant-context.js';
+import { TenantDirectory } from '../src/tenancy/tenant-directory.js';
 import { TenantRunner } from '../src/tenancy/tenant-runner.js';
 import { createSchool, type School } from './schools.js';
 
@@ -56,6 +60,7 @@ let admin: pg.Pool;
 let app: NestFastifyApplication;
 let indexer: Indexer;
 let runner: TenantRunner;
+let worker: Pool;
 let a: School;
 let b: School;
 
@@ -137,7 +142,8 @@ beforeAll(async () => {
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   indexer = app.get(Indexer);
-  runner = app.get(TenantRunner);
+  worker = createPool({ url: inject('workerUrl'), max: 1 });
+  runner = new TenantRunner(new TenantDirectory(worker), app.get(TenantContext));
   const books: Book[] = [
     { title: 'Giáo trình Mạng cảm biến không dây', kind: 'textbook', year: 2021, authors: ['Phạm Thị D', 'Hoàng Văn E'], isbn: '9780306406157' },
     { title: 'Tối ưu hoá mạng cảm biến không dây trong nông nghiệp', kind: 'thesis', year: new Date().getFullYear(), authors: ['Nguyễn Văn A'] },
@@ -161,6 +167,7 @@ afterAll(async () => {
     for (const name of names) await opensearch('DELETE', `/${name}`);
   }
   await app?.close();
+  await worker?.end();
   await admin?.end();
   delete process.env.OPENSEARCH_URL;
 });
@@ -206,7 +213,7 @@ describe('Chất lượng kết quả', () => {
 describe('Lọc, sắp xếp, sang trang', () => {
   it('Số bên cạnh lựa chọn đúng bằng số kết quả khi chọn nó', async () => {
     const all = await get(a, 'q=mang+cam+bien+khong+day');
-    expect(all.facets.kinds.map(({ key }: { key: string }) => key)).toEqual(['thesis', 'book', 'article', 'media', 'other']);
+    expect(all.facets.kinds.map(({ key }: { key: string }) => key)).toEqual(['thesis', 'book', 'article', 'media', 'learning', 'other']);
     expect(all.facets.periods.map(({ key }: { key: string }) => key)).toEqual(['recent', 'middle', 'older']);
     for (const { key, count } of all.facets.kinds) {
       expect((await get(a, `q=mang+cam+bien+khong+day&kind=${key}`)).total, key).toBe(count);
@@ -216,6 +223,17 @@ describe('Lọc, sắp xếp, sang trang', () => {
     }
     const chosen = await get(a, 'q=mang+cam+bien+khong+day&kind=thesis');
     expect(chosen.facets.kinds).toEqual(all.facets.kinds); // chọn một loại không làm mất số của loại khác
+  });
+
+  it('Học liệu điện tử và khoá học có nhóm lọc riêng, không lẫn vào "Loại khác"', async () => {
+    await add(b, { title: 'Gói tương tác phòng thí nghiệm ảo', kind: 'learning_object' });
+    await add(b, { title: 'Khoá học phòng thí nghiệm ảo', kind: 'learning_resource' });
+    await add(b, { title: 'Số đo phòng thí nghiệm ảo', kind: 'dataset' });
+    await sync(b);
+    const q = 'q=phong+thi+nghiem+ao';
+    const counts = Object.fromEntries((await get(b, q)).facets.kinds.map(({ key, count }: { key: string; count: number }) => [key, count]));
+    expect(counts).toEqual({ thesis: 0, book: 0, article: 0, media: 0, learning: 2, other: 1 });
+    expect((await get(b, `${q}&kind=learning`)).results.map(({ kind }: { kind: string }) => kind).sort()).toEqual(['learning_object', 'learning_resource']);
   });
 
   it('Mới nhất trước; để trống ô tìm thì xem được cả danh mục', async () => {

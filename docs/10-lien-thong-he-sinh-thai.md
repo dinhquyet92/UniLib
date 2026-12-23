@@ -159,7 +159,7 @@ Kiến trúc trong của UniLib (cấu trúc dự án, mô hình dữ liệu, ch
 |---|---|
 | Tài liệu khám phá | `GET /.well-known/unilib` ([mục 10.5](#105-tra-cứu-chéo-hai-chiều)). **Đã làm**: chỉ liệt kê giao diện đã cài (`/v1`, `/v1/search`), thêm dần khi có DSpace, OAI-PMH |
 | Kiểm thử hợp đồng | Bộ ví dụ yêu cầu và phản hồi cho bốn địa chỉ DSpace đặt trong `packages/contracts`, chạy ở CI của cả hai bên; hợp đồng ở tài liệu 8 hiện chỉ là văn bản |
-| `catalog.instance.kind` | **Đã thêm** `learning_object`, `learning_resource` vào ràng buộc; còn cần `learning_object` và `learning_resource` ([10.5](#105-tra-cứu-chéo-hai-chiều), [10.8](#108-scorm-cmi5-common-cartridge)) và cờ nguồn `local`/`harvested` |
+| `catalog.instance.kind` | **Đã thêm** `learning_object` ("Học liệu điện tử", [10.8](#108-scorm-cmi5-common-cartridge)) và `learning_resource` ("Khoá học trực tuyến", [10.5](#105-tra-cứu-chéo-hai-chiều)): có trong biểu mẫu biên mục, MARC và nhóm lọc riêng `kind=learning`. MARC ghi cả hai là tệp máy tính, nên xuất rồi nhập lại sẽ thành "Dữ liệu". Còn cần cờ nguồn `local`/`harvested` |
 | `instance.updated_at` | Mọi thay đổi ảnh hưởng đầu ra OAI hay REST phải chạm cột này, nếu không bên thu thập không thấy thay đổi |
 | Sự kiện | JSON Schema cho từng sự kiện, `dataschema` trong CloudEvents, đổi phá vỡ thì tăng `.v2` |
 | Nhiều trường | Tài liệu khám phá và webhook mang `tenant` rõ ràng; kiểm thử: LMS trường A không nhận tài liệu của trường B |

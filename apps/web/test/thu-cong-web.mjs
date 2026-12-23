@@ -32,6 +32,8 @@ for (const n of [1, 2]) {
   // Worker đang chạy phải tự đưa tài liệu này vào chỉ mục.
   sql(`INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
        SELECT id, 'book', 'Giải tích của trường ${n}', 'public', now() FROM tenancy.tenant WHERE slug = '${slug}'`);
+  sql(`INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
+       SELECT id, 'learning_object', 'Giải tích: bài tập tương tác', 'public', now() FROM tenancy.tenant WHERE slug = '${slug}'`);
   writeFileSync(join(secrets, slug, 'oidc-web'), `bi-mat-${n}\n`);
 }
 
@@ -123,13 +125,14 @@ try {
   const find = async (host) => {
     for (let i = 0; i < 60; i++) {
       const { text } = await open(host, '/vi/tim-kiem?q=giai+tich');
-      if (text.includes('Bộ lọc') && text.includes('/vi/tai-lieu/')) return text;
+      if (text.includes('Bộ lọc') && text.includes('/vi/tai-lieu/') && text.includes('bai-tap-tuong-tac')) return text;
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     throw new Error(`Worker không đưa tài liệu của ${host} vào chỉ mục`);
   };
   const [inA, inB] = [await find(A), await find(B)];
   assert.ok(!inA.includes('của trường 2') && !inB.includes('của trường 1'));
+  assert.ok(inA.includes('Học liệu điện tử, khoá học') && inA.includes('Học liệu điện tử</'), 'thiếu nhãn loại tài liệu mới');
   const link = /\/vi\/tai-lieu\/[0-9a-z/-]+/.exec(inA)[0];
   assert.match((await open(A, link)).text, /application\/ld\+json/);
   assert.equal((await open(B, link)).status, 404);

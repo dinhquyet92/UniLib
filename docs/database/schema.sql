@@ -31,7 +31,7 @@ CREATE TABLE tenancy.tenant (
   status          text NOT NULL DEFAULT 'provisioning'
                   CHECK (status IN ('provisioning','active','suspended','closing')),
   closing_at      timestamptz,                    -- bắt đầu rời đi; xoá được sau 30 ngày
-  exported_at     timestamptz,                    -- đã xuất dữ liệu giao cho trường (sổ phí phạt, nhật ký, tệp gốc)
+  exported_at     timestamptz,                    -- đã xuất sổ phí phạt và nhật ký ra tệp (dist/export.js ghi)
   storage_bytes   bigint  NOT NULL DEFAULT 1099511627776 CHECK (storage_bytes > 0),
   requests_per_s  integer NOT NULL DEFAULT 100 CHECK (requests_per_s > 0),
   worker_slots    integer NOT NULL DEFAULT 2   CHECK (worker_slots > 0),
@@ -95,6 +95,20 @@ RETURNS TABLE (tenant_id uuid, slug text, worker_slots integer)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT id, slug, worker_slots FROM tenancy.tenant WHERE status = 'active'
 $$;
+-- Hai lối vào cho lệnh xuất dữ liệu (dist/export.js). Chờ 5 phút sau khi đóng: lúc đó API đã quên tên miền
+-- (nhớ 60 giây) và mọi giao dịch dở đã xong, nên không còn dòng nào ghi thêm sau khi xuất.
+CREATE FUNCTION tenancy.closing_tenant(p_slug text) RETURNS TABLE (tenant_id uuid, slug text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT t.id, t.slug FROM tenancy.tenant t
+   WHERE t.slug = p_slug AND t.status = 'closing' AND t.closing_at <= now() - interval '5 minutes'
+$$;
+CREATE FUNCTION tenancy.mark_exported() RETURNS void   -- trường của giao dịch hiện tại
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  UPDATE tenancy.tenant SET exported_at = now()        -- lúc giao dịch xuất bắt đầu, không phải lúc xong
+   WHERE id = tenancy.current_tenant() AND status = 'closing' AND closing_at <= now() - interval '5 minutes';
+  IF NOT FOUND THEN RAISE EXCEPTION 'tenant not ready to export' USING ERRCODE = 'P0001'; END IF;
+END $$;
 CREATE VIEW tenancy.my_tenant WITH (security_barrier) AS
   SELECT id, slug, name, handle_prefix, storage_bytes FROM tenancy.tenant
    WHERE id = tenancy.current_tenant();
@@ -963,6 +977,17 @@ CREATE TRIGGER touch_index AFTER UPDATE ON catalog.authority
   FOR EACH ROW EXECUTE FUNCTION discovery.touch('authority', 'id');
 
 -- ============================================================ RANH GIỚI GIỮA CÁC TRƯỜNG
+CREATE FUNCTION tenancy.protect(t regclass) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t);
+  EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', t);
+  EXECUTE format('CREATE POLICY tenant_boundary ON %s AS RESTRICTIVE
+                  USING (tenant_id = tenancy.current_tenant())', t);
+  -- Hai bảng này có policy cho phép riêng.
+  IF t NOT IN ('engagement.annotation'::regclass, 'engagement.reading_position'::regclass) THEN
+    EXECUTE format('CREATE POLICY same_tenant ON %s USING (true)', t);
+  END IF;
+END $$;
 -- Bật cho mọi bảng nghiệp vụ, kể cả phân vùng (truy vấn thẳng phân vùng không dùng
 -- policy của bảng cha). Policy RESTRICTIVE nên luôn là điều kiện VÀ: policy khác thêm
 -- sau này không nới được ranh giới. Migration tạo bảng mới phải gọi lại hàm này.
@@ -970,14 +995,7 @@ CREATE FUNCTION tenancy.protect_all() RETURNS void LANGUAGE plpgsql AS $$
 DECLARE t regclass;
 BEGIN
   FOR t IN SELECT table_ref FROM tenancy.unprotected_table LOOP
-    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format('CREATE POLICY tenant_boundary ON %s AS RESTRICTIVE
-                    USING (tenant_id = tenancy.current_tenant())', t);
-    -- Hai bảng này có policy cho phép riêng.
-    IF t NOT IN ('engagement.annotation'::regclass, 'engagement.reading_position'::regclass) THEN
-      EXECUTE format('CREATE POLICY same_tenant ON %s USING (true)', t);
-    END IF;
+    PERFORM tenancy.protect(t);
   END LOOP;
 END $$;
 
@@ -990,23 +1008,46 @@ CREATE VIEW tenancy.unprotected_table AS
      AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
        SELECT FROM pg_policy p WHERE p.polrelid = c.oid
           AND p.polname = 'tenant_boundary' AND NOT p.polpermissive));
--- Tạo trước phân vùng audit_log theo tháng (tháng này và p_months tháng tới). Worker gọi hằng ngày.
--- Hết hạn lưu trữ thì DETACH + DROP cả phân vùng, không DELETE. Chạy bằng quyền chủ sở hữu
--- vì tài khoản ứng dụng không có quyền tạo bảng; phân vùng mới được bảo vệ RLS ngay.
-CREATE FUNCTION platform.ensure_audit_partitions(p_months int DEFAULT 3) RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE m date;
+
+-- Nhật ký kiểm toán không có phân vùng DEFAULT, nên hết phân vùng là mọi thao tác có ghi nhật ký
+-- đều lỗi. Trả về số tháng SAU tháng này đã có phân vùng liền nhau (tính tới 12); -1: tháng này cũng thiếu.
+CREATE FUNCTION platform.audit_months_ahead() RETURNS integer
+LANGUAGE sql STABLE SET search_path = '' AS $$
+  SELECT coalesce(min(i), 13) - 1 FROM generate_series(0, 12) i
+   WHERE NOT EXISTS (
+     SELECT FROM pg_catalog.pg_inherits h JOIN pg_catalog.pg_class c ON c.oid = h.inhrelid
+      WHERE h.inhparent = 'platform.audit_log'::regclass AND c.relname = 'audit_log_' ||
+            to_char(date_trunc('month', now() AT TIME ZONE 'UTC') + make_interval(months => i), 'YYYYMM'))
+$$;
+
+-- Tạo phân vùng cho tháng này và 3 tháng tới, trả về audit_months_ahead(). Worker gọi lúc khởi động và
+-- định kỳ. Chạy bằng quyền chủ sở hữu vì tài khoản của worker không tạo được bảng, nên cố ý không có
+-- tham số: người gọi không chọn được tên bảng, khoảng thời gian hay số lượng.
+--   * Ranh giới tháng luôn theo giờ UTC, không theo múi giờ của kết nối. Theo kết nối thì hai lần gọi
+--     từ hai múi giờ cho khoảng chồng nhau (lỗi) hoặc hở vài giờ (không ghi được nhật ký).
+--   * ATTACH chỉ khoá nhẹ bảng cha: thao tác đang ghi nhật ký không phải chờ. PARTITION OF thì khoá hẳn.
+--   * Đủ phân vùng rồi thì không khoá gì. Hai worker gọi cùng lúc thì lần lượt; chờ quá 3 giây thì
+--     báo lỗi để lần sau thử lại, không bắt ai chờ theo.
+-- Hết hạn lưu trữ thì DETACH rồi DROP cả phân vùng, không DELETE.
+CREATE FUNCTION platform.ensure_audit_partitions() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '3s' AS $$
+DECLARE this_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC'); m timestamp; part text;
 BEGIN
-  FOR i IN 0..p_months LOOP
-    m := date_trunc('month', now() + make_interval(months => i))::date;
-    EXECUTE format('CREATE TABLE IF NOT EXISTS platform.%I PARTITION OF platform.audit_log
-                    FOR VALUES FROM (%L) TO (%L)',
-                   'audit_log_' || to_char(m, 'YYYYMM'), m, (m + interval '1 month')::date);
+  IF platform.audit_months_ahead() >= 3 THEN RETURN platform.audit_months_ahead(); END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('platform.audit_log', 0));
+  FOR i IN 0..3 LOOP
+    m := this_month + make_interval(months => i);
+    part := format('platform.%I', 'audit_log_' || to_char(m, 'YYYYMM'));
+    CONTINUE WHEN EXISTS (SELECT FROM pg_catalog.pg_inherits
+                           WHERE inhparent = 'platform.audit_log'::regclass AND inhrelid = to_regclass(part));
+    EXECUTE format('CREATE TABLE %s (LIKE platform.audit_log INCLUDING ALL)', part);
+    PERFORM tenancy.protect(part::regclass);           -- bảo vệ trước khi có dòng nào
+    EXECUTE format('ALTER TABLE platform.audit_log ATTACH PARTITION %s FOR VALUES FROM (%L) TO (%L)', part,
+                   to_char(m, 'YYYY-MM-DD "00:00+00"'), to_char(m + interval '1 month', 'YYYY-MM-DD "00:00+00"'));
   END LOOP;
-  PERFORM tenancy.protect_all();
+  RETURN platform.audit_months_ahead();
 END $$;
-REVOKE EXECUTE ON FUNCTION platform.ensure_audit_partitions(int) FROM PUBLIC;
-SELECT platform.ensure_audit_partitions(3);
+SELECT platform.ensure_audit_partitions();
 
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 
@@ -1028,6 +1069,11 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
 END $$;
 DO $$ BEGIN
+  CREATE ROLE unilib_worker NOLOGIN;      -- worker và lệnh vận hành: như trên, thêm quyền đi qua mọi trường
+EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+END $$;
+GRANT unilib_app TO unilib_worker;
+DO $$ BEGIN
   CREATE ROLE unilib_platform NOLOGIN;    -- người vận hành: chỉ danh bạ trường
 EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
 END $$;
@@ -1043,11 +1089,16 @@ GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,
   tenancy.support_access TO unilib_platform;
 GRANT DELETE ON tenancy.domain, tenancy.integration TO unilib_platform;
-REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants() FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants() TO unilib_app;
+REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants(), tenancy.closing_tenant(text),
+  tenancy.mark_exported(), platform.ensure_audit_partitions() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION tenancy.resolve(text) TO unilib_app;
+-- API không liệt kê được các trường: chỉ tra được trường của tên miền đang gọi.
+GRANT  EXECUTE ON FUNCTION tenancy.active_tenants(), tenancy.closing_tenant(text),
+  tenancy.mark_exported(), platform.ensure_audit_partitions() TO unilib_worker;
 
 -- Xoá hẳn một trường. Chỉ superuser chạy được (cần tắt trigger và khoá ngoại), chỉ khi
--- trường đã ở trạng thái 'closing' đủ 30 ngày. Xuất dữ liệu cho trường trước khi gọi.
+-- trường đã ở trạng thái 'closing' đủ 30 ngày và sổ phí phạt, nhật ký đã xuất sau khi đóng
+-- (quy trình ở docs/09, mục 9.6). Bảng mới có tenant_id được xoá theo, không phải khai báo.
 CREATE FUNCTION tenancy.purge_tenant(p_slug text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE v_id uuid; t regclass;
 BEGIN
@@ -1058,6 +1109,13 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'tenant not ready to purge' USING ERRCODE = 'P0001';
   END IF;
+  -- Có dòng ghi sau lần xuất cuối thì bản đã giao cho trường bị thiếu.
+  IF EXISTS (SELECT FROM circulation.ledger l JOIN tenancy.tenant x ON x.id = l.tenant_id
+              WHERE x.id = v_id AND l.created_at > x.exported_at)
+     OR EXISTS (SELECT FROM platform.audit_log a JOIN tenancy.tenant x ON x.id = a.tenant_id
+                 WHERE x.id = v_id AND a.at > x.exported_at) THEN
+    RAISE EXCEPTION 'tenant has rows newer than its export' USING ERRCODE = 'P0001';
+  END IF;
   PERFORM set_config('session_replication_role', 'replica', true);
   FOR t IN SELECT a.attrelid::regclass FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
             WHERE a.attname = 'tenant_id' AND c.relkind IN ('r','p') AND NOT c.relispartition
@@ -1067,7 +1125,6 @@ BEGIN
   DELETE FROM tenancy.tenant WHERE id = v_id;
   PERFORM set_config('session_replication_role', 'origin', true);
 END $$;
-REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all() FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION platform.ensure_audit_partitions(int) TO unilib_app;
+REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
 
 COMMIT;

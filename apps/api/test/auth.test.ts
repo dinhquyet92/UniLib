@@ -7,6 +7,7 @@ import type { Pool } from 'pg';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { AppModule, createApp } from '../src/app.js';
+import { Backoff } from '../src/auth/backoff.js';
 import { Access } from '../src/auth/public.js';
 import { Database } from '../src/database/database.js';
 import { sql } from '../src/database/sql.js';
@@ -142,6 +143,43 @@ describe('Kiểm token', () => {
     expect((await call(dead, '/v1/me', token)).statusCode).toBe(200);
     spy.mockRestore();
     await temporary.stop();
+  });
+
+  it('Máy chủ định danh hỏng kéo dài: báo 503 ngay, không gọi dồn dập; token đã xác nhận được khoá thì vẫn chạy', async () => {
+    const [down, fine] = [await createSchool(admin, 'df'), await createSchool(admin, 'dg')];
+    const [bad, good] = [await TestIdp.start({}), await TestIdp.start({})];
+    await setOidc(down, bad, 'f');
+    await setOidc(fine, good, 'g');
+    const token = await bad.accessToken(randomUUID(), 'f-web');
+    const known = await good.accessToken(randomUUID(), 'g-web');
+    expect((await call(fine, '/v1/me', known)).statusCode).toBe(200); // đã nhớ khoá
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+    for (let i = 0; i < 20; i++) expect((await call(down, '/v1/me', token)).statusCode).toBe(503);
+    expect(spy).toHaveBeenCalledTimes(2); // lần đầu và một lần thử lại ngay
+    expect((await call(fine, '/v1/me', known)).statusCode).toBe(200); // trường khác không bị vạ lây
+    spy.mockRestore();
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
+    expect((await call(down, '/v1/me', token)).statusCode).toBe(200);
+    await Promise.all([bad.stop(), good.stop()]);
+  });
+
+  it('Khoảng nghỉ tăng dần, có trần, và về không khi chạy lại được', async () => {
+    let clock = 0;
+    const backoff = new Backoff(() => clock);
+    let calls = 0;
+    const fail = () => backoff.run('x', async () => { calls++; throw new Error('hỏng'); }).catch(() => {});
+    const pauses: number[] = [];
+    await fail();
+    for (let i = 0; i < 8; i++) {
+      const [before, start] = [calls, clock];
+      for (await fail(); calls === before; await fail()) clock += 500;
+      pauses.push(clock - start);
+    }
+    expect(pauses).toEqual([0, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
+    clock += 30_000;
+    expect(await backoff.run('x', async () => 'ok')).toBe('ok');
+    await fail();
+    expect(await backoff.run('x', async () => 'ok')).toBe('ok'); // lần hỏng đầu tiên lại được thử ngay
   });
 
   it('Trường chưa cấu hình đăng nhập: phần công khai vẫn chạy, phần cần đăng nhập báo 503', async () => {

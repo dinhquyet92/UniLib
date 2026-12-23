@@ -17,7 +17,6 @@ import { ReadSessions } from '../../api/src/modules/access/public.js';
 import { Ingestion, RejectedFileError } from '../../api/src/modules/repository/ingestion.js';
 import { VirusScanner } from '../../api/src/modules/repository/virus-scanner.js';
 import { TenantContext } from '../../api/src/tenancy/tenant-context.js';
-import { TenantRunner } from '../../api/src/tenancy/tenant-runner.js';
 import { EICAR, makePdf } from '../../api/test/pdf.mjs';
 import { createSchool, type School } from '../../api/test/schools.js';
 import { createGateway } from '../src/app.js';
@@ -150,7 +149,7 @@ afterAll(async () => {
 });
 beforeEach(() => admin.query('DELETE FROM access.read_usage'));
 
-const inSchool = <T>(school: School, job: () => Promise<T>) => app.get(TenantRunner).runFor(school.id, job);
+const inSchool = <T>(school: School, job: () => Promise<T>) => app.get(TenantContext).run(school, job);
 
 describe('Dải byte', () => {
   it('Đọc header Range', () => {

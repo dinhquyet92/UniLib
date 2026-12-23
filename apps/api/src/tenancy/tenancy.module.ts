@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { loadConfig } from '../config.js';
 import { Database } from '../database/database.js';
 import { assertSafeRole, createPool } from '../database/pool.js';
+import { AuditPartitions } from './audit-partitions.js';
 import { TenantContext } from './tenant-context.js';
 import { TenantDirectory } from './tenant-directory.js';
 import { TenantRunner } from './tenant-runner.js';
@@ -16,6 +17,7 @@ const POOL = Symbol('POOL');
     { provide: POOL, useFactory: () => createPool(loadConfig().database) },
     { provide: TenantContext, useFactory: () => new TenantContext() },
     { provide: TenantDirectory, inject: [POOL], useFactory: (pool: Pool) => new TenantDirectory(pool) },
+    { provide: AuditPartitions, inject: [POOL], useFactory: (pool: Pool) => new AuditPartitions(pool) },
     {
       provide: TenantRunner,
       inject: [TenantDirectory, TenantContext],
@@ -27,7 +29,7 @@ const POOL = Symbol('POOL');
       useFactory: (pool: Pool, context: TenantContext) => new Database(pool, context),
     },
   ],
-  exports: [Database, TenantContext, TenantDirectory, TenantRunner],
+  exports: [AuditPartitions, Database, TenantContext, TenantDirectory, TenantRunner],
 })
 export class TenancyModule implements OnModuleInit, OnApplicationShutdown {
   constructor(@Inject(POOL) private readonly pool: Pool) {}

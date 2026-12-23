@@ -85,7 +85,7 @@ Chưa có container không mạng, tải lên từ trình duyệt và OCR; tệp
 
 - TLS 1.3 bên ngoài; mã hoá cả kết nối nội bộ tới CSDL và SeaweedFS. Mã hoá ổ đĩa và bản sao lưu.
 - Ba vùng mạng: công khai, ứng dụng, dữ liệu. CSDL và SeaweedFS không có đường ra Internet; các cổng nội bộ của SeaweedFS cần khoá riêng ([mục 7.4](07-luu-tru-seaweedfs.md#74-bảo-mật)). Quản trị qua VPN hoặc zero-trust, MFA.
-- Mỗi module có tài khoản CSDL riêng, chỉ ghi được schema của mình và luôn qua RLS; migration dùng tài khoản khác.
+- Mỗi module có tài khoản CSDL riêng, chỉ ghi được schema của mình và luôn qua RLS; migration dùng tài khoản khác. **Hiện có** hai nhóm quyền: `unilib_app` cho API và `unilib_worker` cho worker, lệnh vận hành; chưa tách theo module.
 - Bí mật trong Vault hoặc tương đương, xoay tự động; không nằm trong mã nguồn hay ảnh container.
 - CI: kiểm kiểu, test, SAST, quét phụ thuộc, quét bí mật, quét ảnh, SBOM. Lỗ hổng nghiêm trọng chặn phát hành.
 - CSP dùng nonce, HSTS, `frame-ancestors` chỉ cho phép miền LMS đã đăng ký.

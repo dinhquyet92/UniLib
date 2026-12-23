@@ -1,5 +1,6 @@
 import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, customFetch, errors, type JWTPayload, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { Backoff } from './backoff.js';
 import type { OidcSettings } from './oidc-settings.js';
 
 const ALGORITHMS = ['RS256', 'PS256', 'ES256']; // không bao giờ nhận HS256 hay none
@@ -14,7 +15,10 @@ export interface VerifiedToken {
 export class TokenVerifier {
   private readonly keys = new Map<string, Promise<JWTVerifyGetKey>>();
 
-  constructor(private readonly allowHttp: boolean) {}
+  constructor(
+    private readonly allowHttp: boolean,
+    private readonly backoff = new Backoff(),
+  ) {}
 
   /** Token truy cập theo RFC 9068. Kiểu at+jwt là thứ phân biệt nó với ID token. */
   access(token: string, settings: OidcSettings): Promise<VerifiedToken> {
@@ -69,17 +73,30 @@ export class TokenVerifier {
 
   private async discover(issuer: string): Promise<JWTVerifyGetKey> {
     try {
-      const response = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, {
-        signal: AbortSignal.timeout(5_000),
-        redirect: 'error',
-      });
-      const metadata = (await response.json()) as { issuer?: string; jwks_uri?: string };
-      if (metadata.issuer !== issuer) throw new Error('issuer trong tài liệu khám phá không khớp cấu hình');
-      const jwksUri = new URL(metadata.jwks_uri ?? '');
-      if (jwksUri.protocol !== 'https:' && !this.allowHttp) throw new Error('jwks_uri phải dùng https');
-      return createRemoteJWKSet(jwksUri, { timeoutDuration: 5_000 });
+      return await this.backoff.run(issuer, () => this.load(issuer));
     } catch (error) {
       throw new ServiceUnavailableException('Không liên lạc được máy chủ định danh', { cause: error });
     }
+  }
+
+  private async load(issuer: string): Promise<JWTVerifyGetKey> {
+    const response = await fetch(`${issuer.replace(/\/$/, '')}/.well-known/openid-configuration`, {
+      signal: AbortSignal.timeout(5_000),
+      redirect: 'error',
+    });
+    const metadata = (await response.json()) as { issuer?: string; jwks_uri?: string };
+    if (metadata.issuer !== issuer) throw new Error('issuer trong tài liệu khám phá không khớp cấu hình');
+    const jwksUri = new URL(metadata.jwks_uri ?? '');
+    if (jwksUri.protocol !== 'https:' && !this.allowHttp) throw new Error('jwks_uri phải dùng https');
+    // Chỉ giãn cách việc tải khoá: token ký bằng khoá đã nhớ vẫn được nhận khi máy chủ định danh hỏng.
+    return createRemoteJWKSet(jwksUri, {
+      timeoutDuration: 5_000,
+      [customFetch]: (url, options) =>
+        this.backoff.run(jwksUri.href, async () => {
+          const reply = await fetch(url, options);
+          if (reply.status !== 200) throw new Error(`Máy chủ khoá trả về mã ${reply.status}`);
+          return reply;
+        }),
+    });
   }
 }

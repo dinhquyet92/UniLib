@@ -26,7 +26,7 @@ const RELATOR_CODES: Record<string, Role> = {
 /** Vị trí 06 và 07 của đầu biểu cho từng loại tài liệu. */
 const LEADER_TYPES: Record<InstanceKind, string> = {
   book: 'am', textbook: 'am', thesis: 'am', other: 'am', article: 'aa', journal: 'as',
-  dataset: 'mm', audio: 'im', video: 'gm', map: 'em',
+  dataset: 'mm', audio: 'im', video: 'gm', map: 'em', learning_object: 'mm', learning_resource: 'mm',
 };
 const NAME_TAGS = ['100', '110', '111', '700', '710', '711'];
 const SUBJECT_TAGS = ['600', '610', '611', '630', '648', '650', '651', '653'];
@@ -91,9 +91,10 @@ export function derive(record: MarcRecord): { form: RecordForm; warnings: string
   return { form, warnings: [...new Set(warnings)] };
 }
 
-/** MARC chỉ phân biệt được một phần các loại của UniLib: giáo trình cũng là sách. */
+/** MARC chỉ phân biệt được một phần các loại của UniLib: giáo trình cũng là sách, học liệu điện tử cũng là tệp máy tính. */
 export const kindFits = (kind: InstanceKind, derived: InstanceKind) =>
-  kind === derived || (derived === 'book' && (kind === 'textbook' || kind === 'other'));
+  kind === derived || (derived === 'book' && (kind === 'textbook' || kind === 'other')) ||
+  (derived === 'dataset' && (kind === 'learning_object' || kind === 'learning_resource'));
 
 export function merge(original: MarcRecord | null, form: RecordForm, created: { id: string; at: Date }): MarcRecord {
   const base: MarcRecord = original ?? {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { titleSimilarity } from '../src/modules/catalog/duplicates.js';
 import { normalizeDoi, normalizeIsbn, normalizeIssn } from '../src/modules/catalog/identifiers.js';
 import { parseIso2709, toIso2709 } from '../src/modules/catalog/marc/iso2709.js';
-import { derive, merge } from '../src/modules/catalog/marc/mapping.js';
+import { derive, kindFits, merge } from '../src/modules/catalog/marc/mapping.js';
 import { parseMarcXml, toMarcXml } from '../src/modules/catalog/marc/marcxml.js';
 import { fromText, type MarcRecord, toText } from '../src/modules/catalog/marc/record.js';
 import type { RecordForm } from '../src/modules/catalog/record-form.js';
@@ -167,6 +167,18 @@ describe('MARC và biểu mẫu', () => {
       for (const original of [hard, null]) expect(derive(merge(original, form, created)).form, JSON.stringify(change)).toEqual(form);
     }
     expect(toText(merge(null, { ...derive(hard).form, kind: 'textbook' }, created))).toContain(`=001  ${created.id}`);
+  });
+
+  it('Học liệu điện tử và khoá học là tệp máy tính trong MARC; sửa mục khác không làm mất loại', () => {
+    for (const kind of ['learning_object', 'learning_resource'] as const) {
+      const record = edit(hard, { kind });
+      expect(record.leader.slice(6, 8)).toBe('mm');
+      expect(kindFits(kind, derive(record).form.kind), kind).toBe(true);
+      const renamed = merge(record, { ...derive(record).form, kind, title: 'Khác' }, created);
+      expect(renamed.leader).toBe(record.leader);
+      expect(derive(merge(record, { ...derive(record).form, kind: 'thesis' }, created)).form.kind).toBe('thesis');
+    }
+    expect(kindFits('learning_object', 'book')).toBe(false);
   });
 
   it('Bỏ loại luận văn thì mới bỏ trường 502; giáo trình và sách chung một mã MARC', () => {

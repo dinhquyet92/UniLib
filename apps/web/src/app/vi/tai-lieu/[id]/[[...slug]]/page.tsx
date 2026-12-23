@@ -13,6 +13,7 @@ type Props = { params: Promise<{ id: string; slug?: string[] }> };
 const SCHEMA_TYPE: Record<string, string> = {
   book: 'Book', textbook: 'Book', thesis: 'Thesis', article: 'ScholarlyArticle', journal: 'Periodical',
   dataset: 'Dataset', audio: 'AudioObject', video: 'VideoObject', map: 'Map',
+  learning_object: 'LearningResource', learning_resource: 'LearningResource',
 };
 const ROLE: Record<string, string> = { advisor: 'Người hướng dẫn', editor: 'Chủ biên', translator: 'Người dịch', contributor: 'Cộng tác' };
 const STATE = { on_shelf: 'Trên kệ', on_loan: 'Đang mượn', reserved: 'Đang giữ cho người khác' };

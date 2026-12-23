@@ -51,7 +51,7 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     const { stdout } = await run(process.execPath, [
       at('../../api/dist/ingest.js'), '--truong', slug, '--bieu-ghi', id, '--tep', file,
       '--muc', 'read_online', '--can-cu', 'author_grant', '--giay-phep', 'Bài thử',
-    ], { env });
+    ], { env: { ...env, DATABASE_URL: process.env.WORKER_DATABASE_URL } });
     const { taiLieuSo } = JSON.parse(stdout);
 
     // Bạn đọc tìm không dấu, lọc "đọc được ngay"

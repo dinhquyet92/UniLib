@@ -6,7 +6,8 @@ export const KINDS = {
   book: ['book', 'textbook'],
   article: ['article', 'journal'],
   media: ['audio', 'video'],
-  other: ['dataset', 'map', 'learning_object', 'learning_resource', 'other'],
+  learning: ['learning_object', 'learning_resource'],
+  other: ['dataset', 'map', 'other'],
 } as const satisfies Record<string, readonly InstanceKind[]>;
 export type KindGroup = keyof typeof KINDS;
 

@@ -2,7 +2,8 @@ import type { InstanceKind } from './catalog-reader.js';
 import { normalizeDoi, normalizeIsbn, normalizeIssn } from './identifiers.js';
 
 export const KINDS: readonly InstanceKind[] = [
-  'book', 'textbook', 'thesis', 'article', 'journal', 'dataset', 'audio', 'video', 'map', 'other',
+  'book', 'textbook', 'thesis', 'article', 'journal', 'dataset', 'audio', 'video', 'map',
+  'learning_object', 'learning_resource', 'other',
 ];
 export const ROLES = ['author', 'advisor', 'editor', 'translator', 'contributor'] as const;
 export type Role = (typeof ROLES)[number];
