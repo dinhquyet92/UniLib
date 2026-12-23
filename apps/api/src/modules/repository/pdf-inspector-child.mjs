@@ -1,8 +1,13 @@
 // Tiến trình con của pdf-inspector.ts. Nhận PDF qua stdin, in một dòng JSON. Chạy trên tệp
 // chưa tin được, với --permission, nên không import gì ngoài PDF.js.
-const [library] = process.argv.slice(2);
-const chunks = [];
-for await (const chunk of process.stdin) chunks.push(chunk);
+const [library, size] = process.argv.slice(2);
+// Cấp sẵn đúng cỡ rồi chép dần: gom từng khúc rồi ghép lại sẽ tốn gấp đôi bộ nhớ.
+const content = new Uint8Array(Number(size));
+let filled = 0;
+for await (const chunk of process.stdin) {
+  content.set(chunk, filled);
+  filled += chunk.length;
+}
 const answer = (value) => process.stdout.write(JSON.stringify(value));
 
 // Phần tính toán hình học mà PDF.js tìm ở trình duyệt; ở đây không vẽ gì nên chỉ cần có tên.
@@ -13,7 +18,7 @@ const { getDocument } = await import(`${library}/legacy/build/pdf.mjs`);
 const SAMPLE = 5;
 try {
   const document = await getDocument({
-    data: new Uint8Array(Buffer.concat(chunks)), isEvalSupported: false, useSystemFonts: false, verbosity: 0,
+    data: content, isEvalSupported: false, useSystemFonts: false, verbosity: 0,
   }).promise;
   const active = [];
   if (await document.hasJSActions()) active.push('mã JavaScript');
@@ -33,6 +38,6 @@ try {
     ? { ok: false, problem: `Tệp PDF có ${[...new Set(active)].join(', ')}. Hãy xuất lại bản PDF không có các phần này` }
     : { ok: true, pages: document.numPages, hasText });
 } catch (error) {
-  answer({ ok: false, problem: error?.name === 'PasswordException' ? 'Tệp PDF đang đặt mật khẩu' : 'Tệp PDF hỏng, không mở được' });
+  answer({ ok: false, problem: error?.name === 'PasswordException' ? 'Tệp PDF đang đặt mật khẩu. Hãy bỏ mật khẩu rồi tải lại' : 'Tệp PDF hỏng, không mở được. Hãy xuất lại tệp' });
 }
 process.exit(0);

@@ -1,4 +1,5 @@
 // Kiểu dữ liệu và chữ hiển thị, dùng ở cả máy chủ lẫn trình duyệt.
+import { ONLINE_FIELDS, showOnline } from './online';
 
 export type Visibility = 'staff' | 'public' | 'withdrawn';
 export interface RecordForm {
@@ -80,11 +81,13 @@ export const FIELDS: Record<string, string> = {
   kind: 'Loại tài liệu', title: 'Nhan đề', subtitle: 'Phụ đề', language: 'Ngôn ngữ', publisher: 'Nhà xuất bản',
   publishedYear: 'Năm xuất bản', abstract: 'Tóm tắt', contributors: 'Tác giả và người tham gia', subjects: 'Chủ đề',
   isbn: 'ISBN', issn: 'ISSN', doi: 'DOI', barcode: 'Mã vạch', libraryId: 'Cơ sở', shelf: 'Kệ',
-  callNumber: 'Ký hiệu xếp giá', loanType: 'Cách mượn', condition: 'Tình trạng',
+  callNumber: 'Ký hiệu xếp giá', loanType: 'Cách mượn', condition: 'Tình trạng', ...ONLINE_FIELDS,
 };
 
 /** Giá trị của một mục, viết cho người đọc. */
 export function show(field: string, value: unknown): string {
+  const online = showOnline(field, value);
+  if (online) return online;
   if (value === null || value === undefined || value === '') return '(trống)';
   if (field === 'kind') return KINDS[value as string] ?? String(value);
   if (field === 'language') return LANGUAGES[value as string] ?? String(value);

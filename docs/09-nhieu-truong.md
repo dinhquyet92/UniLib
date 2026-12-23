@@ -169,7 +169,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **72/72 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **74/74 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
@@ -195,6 +195,8 @@ Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn
 - chép cookie sang tên miền trường khác, hoặc bắt đầu đăng nhập ở trường này rồi kết thúc ở trường kia, đều không vào được;
 - cùng một mã sinh viên ở hai trường là hai người khác nhau; đăng xuất từ xa ở một trường không đụng tới trường kia;
 - 200 trang xen kẽ của hai trường trên cổng web, không trang nào lẫn nhận diện hay người dùng.
+
+**Tải tệp lên**, [với PostgreSQL, SeaweedFS và ClamAV thật](../apps/api/test/upload.test.ts) và [bằng trình duyệt thật](../apps/admin/test/ban-doc-online.mjs): người trường khác không xem, tải, đổi quyền hay huỷ được gì dù biết đúng mã; worker của trường này không nhận việc của trường kia. Bài thử cũng gồm tệp nhiễm, tệp giả đuôi, quá cỡ, đứt giữa chừng, worker chết, hai người cùng đổi quyền và ngừng cho đọc khi đang có người đọc.
 
 **Tìm kiếm**, [với OpenSearch thật](../apps/api/test/search.test.ts): 300 lượt tìm xen kẽ hai trường không lẫn kết quả hay số đếm; cố tình đặt tài liệu của trường B vào chỉ mục trường A thì nội dung vẫn không hiện; mở mã tài liệu của trường khác qua cổng web nhận 404.
 

@@ -1,5 +1,4 @@
 import { connect } from 'node:net';
-import type { Readable } from 'node:stream';
 
 export type ScanResult = { readonly clean: true } | { readonly clean: false; readonly found: string };
 
@@ -8,11 +7,14 @@ export class VirusScanner {
   constructor(
     private readonly host: string,
     private readonly port: number,
-    private readonly timeoutMs = 120_000,
+    private readonly timeoutMs = 300_000,
   ) {}
 
-  async scan(content: Readable | Iterable<Buffer>): Promise<ScanResult> {
+  async scan(content: AsyncIterable<Buffer>, signal?: AbortSignal): Promise<ScanResult> {
+    signal?.throwIfAborted();
     const socket = connect(this.port, this.host);
+    const abort = () => socket.destroy(signal?.reason as Error);
+    signal?.addEventListener('abort', abort);
     socket.setTimeout(this.timeoutMs, () => socket.destroy(new Error('Máy quét virus không trả lời')));
     const chunks: Buffer[] = [];
     const answered = new Promise<string>((resolve, reject) => {
@@ -40,6 +42,7 @@ export class VirusScanner {
       if (found) return { clean: false, found };
       throw new Error(`Máy quét virus trả lời lạ: ${reply || '(rỗng)'}`);
     } finally {
+      signal?.removeEventListener('abort', abort);
       socket.destroy();
     }
   }

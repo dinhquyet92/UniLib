@@ -97,6 +97,22 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 - Chưa cấp handle khi công bố, chưa phát sự kiện cho webhook. Cổng bạn đọc mới hiện tóm tắt tiếng Việt.
 - Tìm gần trùng dựa vào đầu và cuối nhan đề, nên bỏ sót nhan đề gõ sai ở cả hai đầu.
 
+### Bản đọc online: phần đã làm
+
+- Trong trang sửa biểu ghi, thủ thư kéo thả hoặc chọn PDF (tối đa 200 MB), xem tiến độ, huỷ được. Đứt mạng thì tự gửi tiếp phần dở. Gửi xong có thể đóng trang, máy chủ quét virus và cất vào kho sau.
+- Tệp bị từ chối thì nói rõ vì sao: nhiễm virus, có JavaScript hay tệp đính kèm, không phải PDF, có mật khẩu, hỏng, quá lớn. Tệp chỉ có ảnh, không có lớp chữ, vẫn nhận nhưng có cảnh báo.
+- Quyền đọc đặt bằng lời thường và có câu “Kết quả” nói rõ ai đọc được. Mặc định là chưa cho ai đọc. Căn cứ bản quyền và tên giấy phép là bắt buộc khi mở cho đọc.
+- Đổi quyền và ngừng cho đọc có hiệu lực ngay với người đang đọc. Tải phiên bản mới thì người đang đọc giữ bản cũ tới khi mở lại; quyền không đổi. Mọi thay đổi có trong lịch sử của biểu ghi.
+- Hai người cùng đổi quyền thì người lưu sau được báo và tải lại, không đè lên nhau. “Ngừng cho đọc” luôn thắng.
+- Tài liệu số không thuộc cơ sở nào, nên chỉ `cataloger` toàn trường được tải và đổi quyền; người phụ trách một cơ sở chỉ xem.
+
+**Chưa làm:**
+
+- OCR, làm sạch và dựng lại PDF; EPUB, âm thanh, video.
+- Giới hạn theo học phần chưa sửa được trên màn hình; quyền cũ có giới hạn này vẫn được giữ và hiện ra.
+- Đóng thẻ khi đang gửi thì phải gửi lại từ đầu. Chưa tải nhiều tệp một lượt, chưa xoá được tài liệu số (chỉ ngừng cho đọc), chưa quay lại phiên bản cũ.
+- Hạn mức dung lượng của từng trường (`storage_bytes`) chưa được áp dụng.
+
 ## 2.5. Học liệu theo học phần
 
 Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire.

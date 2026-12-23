@@ -3,23 +3,49 @@ import { ObjectStorage } from '@unilib/storage';
 import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
+import { TenantRunner } from '../../tenancy/tenant-runner.js';
+import { AccessModule, Policies } from '../access/public.js';
 import { Ingestion } from './ingestion.js';
+import { OnlineDocuments } from './online-documents.js';
+import { RepositoryController } from './repository.controller.js';
+import { UploadWorker } from './upload-worker.js';
+import { Uploads } from './uploads.js';
 import { VirusScanner } from './virus-scanner.js';
 
+// Khoá S3 chỉ được đọc khi dùng tới: API chỉ cần khoá 'upload', worker chỉ cần khoá 'worker'.
+const storage = (identity: 'upload' | 'worker') => {
+  const { s3Endpoint, secretsDir } = loadConfig();
+  return new ObjectStorage(s3Endpoint, secretsDir, identity);
+};
+
 @Module({
+  imports: [AccessModule],
+  controllers: [RepositoryController],
   providers: [
     {
-      provide: Ingestion,
+      provide: Uploads,
       inject: [Database, TenantContext],
-      useFactory: (db: Database, tenants: TenantContext) => {
-        const { s3Endpoint, secretsDir, clamd } = loadConfig();
-        const storage = (identity: 'upload' | 'worker') => new ObjectStorage(s3Endpoint, secretsDir, identity);
-        return new Ingestion(
-          db, tenants, { upload: storage('upload'), worker: storage('worker') }, new VirusScanner(clamd.host, clamd.port),
-        );
+      useFactory: (db: Database, tenants: TenantContext) => new Uploads(db, tenants, storage('upload')),
+    },
+    {
+      provide: Ingestion,
+      inject: [Database, TenantContext, Policies],
+      useFactory: (db: Database, tenants: TenantContext, policies: Policies) => {
+        const { clamd } = loadConfig();
+        return new Ingestion(db, tenants, storage('worker'), new VirusScanner(clamd.host, clamd.port), policies);
       },
     },
+    {
+      provide: OnlineDocuments,
+      inject: [Database, Policies, Uploads],
+      useFactory: (db: Database, policies: Policies, uploads: Uploads) => new OnlineDocuments(db, policies, uploads),
+    },
+    {
+      provide: UploadWorker,
+      inject: [TenantRunner, Ingestion],
+      useFactory: (runner: TenantRunner, ingestion: Ingestion) => new UploadWorker(runner, ingestion),
+    },
   ],
-  exports: [Ingestion],
+  exports: [Uploads, Ingestion, UploadWorker],
 })
 export class RepositoryModule {}

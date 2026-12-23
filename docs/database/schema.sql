@@ -368,6 +368,7 @@ CREATE TABLE repository.file (               -- bất biến: sửa = thêm phi�
   byte_size         bigint NOT NULL CHECK (byte_size >= 0),
   sha256            bytea NOT NULL CHECK (octet_length(sha256) = 32),
   page_count        integer CHECK (page_count > 0),   -- NULL: tệp không chia trang
+  has_text          boolean,                 -- false: bản quét chưa có lớp chữ; NULL: không rõ
   scan_status       text NOT NULL DEFAULT 'pending'
                     CHECK (scan_status IN ('pending','clean','infected','failed')),
   fixity_checked_at timestamptz,
@@ -378,6 +379,45 @@ CREATE TABLE repository.file (               -- bất biến: sửa = thêm phi�
   UNIQUE (tenant_id, storage_key)
 );
 CREATE INDEX ON repository.file (tenant_id, sha256);    -- phát hiện nộp trùng
+
+-- Một lượt tải tệp lên, từ lúc nhận phần đầu tới lúc vào kho. Các phần nằm ở khu cách ly với
+-- khoá '{id}/{số phần}'. Chỉ khi xong mới có dòng trong digital_object và file, nên tệp chưa quét
+-- không bao giờ phát được. Worker giữ việc bằng lease: chết giữa chừng thì lượt khác làm lại.
+CREATE TABLE repository.upload (
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
+  instance_id       uuid NOT NULL,
+  digital_object_id uuid NOT NULL DEFAULT uuidv7(),   -- tài liệu mới: mã sẽ dùng khi vào kho
+  is_new            boolean NOT NULL,        -- false: phiên bản mới của tài liệu số đã có
+  label             text,                    -- label và policy: chỉ cho tài liệu mới
+  policy            jsonb,                   -- quyền đọc sẽ đặt; NULL = chưa cho ai đọc
+  file_name         text NOT NULL,
+  byte_size         bigint NOT NULL CHECK (byte_size > 0),
+  part_size         integer NOT NULL CHECK (part_size > 0),
+  received          integer NOT NULL DEFAULT 0,       -- số phần đã nhận, luôn liền nhau từ phần 1
+  state             text NOT NULL DEFAULT 'receiving' CHECK (state IN
+                    ('receiving','queued','scanning','storing',        -- đang làm
+                     'done','rejected','infected','failed','cancelled')),
+  problem           text,                    -- câu nói cho thủ thư
+  version           integer,                 -- số phiên bản giữ chỗ từ khi bắt đầu cất vào kho
+  attempts          integer NOT NULL DEFAULT 0,
+  claim             uuid,                    -- lượt xử lý đang giữ việc
+  next_at           timestamptz NOT NULL DEFAULT now(),  -- sớm nhất lúc này mới được (làm) lại
+  cleaned_at        timestamptz,             -- đã xoá các phần ở khu cách ly
+  created_by        uuid,                    -- NULL: lệnh ingest
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CHECK (is_new OR (label IS NULL AND policy IS NULL)),
+  CHECK (NOT is_new OR label IS NOT NULL),
+  CHECK (state NOT IN ('storing','done') OR version IS NOT NULL),
+  UNIQUE (tenant_id, digital_object_id, version),     -- hai lượt không ghi chung một khoá tệp
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance,
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
+);
+CREATE INDEX ON repository.upload (tenant_id, instance_id);
+CREATE INDEX upload_pending ON repository.upload (tenant_id, next_at)
+  WHERE state IN ('queued','scanning','storing');
 
 CREATE TABLE repository.submission (         -- nộp khoá luận, luận văn, bài báo
   tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
@@ -431,6 +471,7 @@ CREATE TABLE access.policy (                 -- mặc định từ chối: khôn
   course_ids        uuid[],                  -- NULL = không giới hạn theo học phần
   onsite_only       boolean NOT NULL DEFAULT false,
   embargo_until     date,
+  version           integer NOT NULL DEFAULT 1,       -- khoá lạc quan, như instance
   UNIQUE (tenant_id, digital_object_id),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object,

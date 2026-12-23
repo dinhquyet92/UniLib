@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.js';
 import { ReadSessions } from './modules/access/public.js';
 import { Indexer } from './modules/discovery/public.js';
+import { UploadWorker } from './modules/repository/public.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
 // Việc nền: cập nhật chỉ mục tìm kiếm. `node dist/worker.js --reindex <mã trường>` dựng lại
@@ -39,6 +40,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 console.log('UniLib worker: đang chạy');
+app.get(UploadWorker, { strict: false }).start(); // vòng riêng: quét tệp lớn không bắt chỉ mục chờ; app.close() dừng nó
 const sessions = app.get(ReadSessions, { strict: false });
 let cleanUpAt = 0;
 while (!stopping) {

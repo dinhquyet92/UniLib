@@ -1,14 +1,13 @@
-// Trọn luồng bằng trình duyệt thật, qua mọi phần: thủ thư nhập sách và bản in, công bố, nạp PDF;
-// bạn đọc tìm không dấu, thấy bản in, đăng nhập, đọc online; thủ thư gỡ thì bạn đọc phải dừng.
+// Trọn luồng bằng trình duyệt thật, qua mọi phần: thủ thư nhập sách và bản in, công bố, tải PDF lên và đặt quyền,
+// tất cả trên màn hình; bạn đọc tìm không dấu, thấy bản in, đăng nhập, đọc online; thủ thư ngừng hay gỡ thì bạn đọc phải dừng.
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { launch, makeBook, startMedia } from '../../web/test/doc-online.mjs';
+import { banDocOnline, datQuyen } from './ban-doc-online.mjs';
 
-const run = promisify(execFile);
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB_PORT = 3998;
 
@@ -48,11 +47,14 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
 
     const file = join(secrets, 'dia-chat.pdf');
     writeFileSync(file, await makeBook(browser));
-    const { stdout } = await run(process.execPath, [
-      at('../../api/dist/ingest.js'), '--truong', slug, '--bieu-ghi', id, '--tep', file,
-      '--muc', 'read_online', '--can-cu', 'author_grant', '--giay-phep', 'Bài thử',
-    ], { env });
-    const { taiLieuSo } = JSON.parse(stdout);
+    const online = staff.getByRole('region', { name: /^Bản đọc online/ });
+    await online.getByLabel('Tệp PDF').setInputFiles(file);
+    await datQuyen(online, 'Thành viên trường, chỉ đọc trên trang');
+    await online.getByRole('button', { name: 'Tải lên' }).click();
+    await online.getByText('Đã quét sạch và đưa vào kho: Toàn văn.').waitFor({ timeout: 60_000 });
+    await online.getByText('Mọi thành viên trường (phải đăng nhập) đọc được trên trang, không tải về được.').first().waitFor();
+    await shot(staff, 'tron-luong-ban-doc-online');
+    const taiLieuSo = sql(`SELECT id FROM repository.digital_object WHERE instance_id = '${id}'`).trim();
 
     // Bạn đọc tìm không dấu, lọc "đọc được ngay"
     const reader = await open();
@@ -75,18 +77,39 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     assert.equal(await reader.locator('.page').count(), 12);
     await shot(reader, 'tron-luong-doc');
 
-    // Thủ thư gỡ khi bạn đọc đang mở
+    // Thủ thư ngừng cho đọc khi bạn đọc đang mở, rồi mở lại
+    const stopped = reader.getByRole('heading', { name: 'Bản đọc online này đã được gỡ' });
+    staff.once('dialog', (dialog) => dialog.accept());
+    await online.getByRole('button', { name: 'Ngừng cho đọc Toàn văn' }).click();
+    await online.getByText('Đã ngừng cho đọc “Toàn văn”.').waitFor();
+    await reader.locator('.reader-pages').focus();
+    await reader.keyboard.press('End');
+    await stopped.waitFor();
+    assert.equal(await reader.locator('.page').count(), 0);
+    await online.getByRole('button', { name: 'Đổi quyền đọc của Toàn văn' }).click();
+    await staff.getByRole('radio', { name: /chỉ đọc trên trang/ }).check();
+    await staff.getByRole('button', { name: 'Lưu quyền đọc' }).click();
+    await online.getByText('Đã lưu quyền đọc.').waitFor();
+    await reader.reload();
+    await reader.locator('.page .textLayer span').first().waitFor();
+    // Trình đọc mở lại ở trang đọc dở, nên phải sang đầu kia của sách mới cần xin thêm dải.
+    const [shown] = await reader.locator('.page:has(.textLayer span)').evaluateAll((pages) => pages.map(({ dataset }) => Number(dataset.pageNumber)));
+
+    // Thủ thư gỡ cả biểu ghi khi bạn đọc đang mở
     staff.once('dialog', (dialog) => dialog.accept());
     await staff.getByRole('button', { name: 'Gỡ khỏi cổng' }).click();
     await staff.getByRole('button', { name: /công bố/i }).waitFor();
     await reader.locator('.reader-pages').focus();
-    await reader.keyboard.press('End');
-    await reader.getByRole('heading', { name: 'Bản đọc online này đã được gỡ' }).waitFor();
+    await reader.keyboard.press(shown > 6 ? 'Home' : 'End');
+    await stopped.waitFor();
     assert.equal(await reader.locator('.page').count(), 0);
     await reader.goto(results);
     assert.equal(await hit.count(), 0);
     assert.equal(sql(`SELECT count(DISTINCT resource) FROM platform.audit_log WHERE resource LIKE '%${id}%'`).trim() > 0, true);
-    console.log('Trọn luồng: thủ thư nhập, công bố, nạp PDF; bạn đọc tìm thấy và đọc; gỡ thì dừng ngay');
+    assert.equal(await online.getByText('Hiện chưa ai đọc được. Chỉ khi biểu ghi được công bố').count(), 1);
+    console.log('Trọn luồng: thủ thư nhập, công bố, tải PDF trên màn hình; bạn đọc tìm thấy và đọc; ngừng hay gỡ thì dừng ngay');
+
+    await banDocOnline({ staff, online, secrets, sql, shot });
   } finally {
     await browser.close();
     portal.kill();

@@ -3,9 +3,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
@@ -16,7 +15,7 @@ const A = 'lib.truong1.example';
 const B = 'lib.truong2.example';
 const idp = await TestIdp.start({ 'web-1': 'bi-mat-1', 'web-2': 'bi-mat-2' });
 const slugs = [process.env.MA_1, process.env.MA_2];
-const secrets = mkdtempSync(join(tmpdir(), 'unilib-'));
+const secrets = process.env.SECRETS_DIR; // chung với API và worker mà thu-chay.sh đang chạy
 const sql = (text) =>
   execFileSync('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.TEST_DB, '-c', text], { encoding: 'utf8' });
 for (const n of [1, 2]) {
@@ -146,6 +145,5 @@ try {
   });
 } finally {
   web.kill();
-  rmSync(secrets, { recursive: true });
   await idp.stop();
 }

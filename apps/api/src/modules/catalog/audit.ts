@@ -1,11 +1,11 @@
 import type { Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 
-/** Ghi cùng giao dịch với thay đổi: có thay đổi là có nhật ký, và ngược lại. */
-export async function audit(tx: Tx, actorId: string, action: string, resource: string, detail: object): Promise<void> {
+/** Ghi cùng giao dịch với thay đổi: có thay đổi là có nhật ký, và ngược lại. actorId null: do lệnh hay việc nền làm. */
+export async function audit(tx: Tx, actorId: string | null, action: string, resource: string, detail: object): Promise<void> {
   await tx.query(sql`
     INSERT INTO platform.audit_log (actor_kind, actor_id, action, resource, detail)
-    VALUES ('person', ${actorId}, ${action}, ${resource}, ${JSON.stringify(detail)})`);
+    VALUES (${actorId === null ? 'system' : 'person'}, ${actorId}, ${action}, ${resource}, ${JSON.stringify(detail)})`);
 }
 
 export interface HistoryEntry {
