@@ -1,0 +1,84 @@
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+
+export type Grant =
+  | {
+      readonly ok: true;
+      readonly slug: string;
+      readonly key: string;
+      readonly size: number;
+      readonly mediaType: string;
+      readonly pages: number | null;
+      readonly fileName: string;
+      readonly delayMs: number;
+    }
+  | { readonly ok: false; readonly status: number; readonly reason: string; readonly retryAfter?: number };
+
+export interface GrantRequest {
+  readonly ticket: string;
+  readonly device: string;
+  readonly purpose: 'open' | 'content' | 'download';
+  readonly bytes: number;
+}
+
+const ORIGINS_MS = 60_000;
+
+/** Hỏi lõi nghiệp vụ. Gateway không tự quyết định quyền và không chạm CSDL. */
+export class Api {
+  private readonly origins = new Map<string, { expiresAt: number; hosts: Promise<string[] | null> }>();
+  private readonly base: URL;
+
+  constructor(url: string, private readonly key: string) {
+    this.base = new URL(url);
+  }
+
+  async grant(host: string, request: GrantRequest): Promise<Grant> {
+    const reply = await this.call(host, '/v1/media/grant', request);
+    if (reply.status !== 200) throw new Error(`API trả về ${reply.status} khi hỏi quyền`);
+    return reply.body as Grant;
+  }
+
+  /** Tên miền của các cổng được gọi sang đây. null: tên miền này không thuộc trường nào. */
+  webHosts(host: string): Promise<string[] | null> {
+    const cached = this.origins.get(host);
+    if (cached && cached.expiresAt > Date.now()) return cached.hosts;
+    const hosts = this.call(host, '/v1/media/origins').then(({ status, body }) => {
+      if (status === 404) return null;
+      if (status !== 200) throw new Error(`API trả về ${status} khi hỏi tên miền`);
+      return (body as { origins: string[] }).origins;
+    });
+    if (this.origins.size > 1_000) this.origins.clear(); // Host do bên ngoài gửi, phải có trần
+    this.origins.set(host, { expiresAt: Date.now() + ORIGINS_MS, hosts });
+    hosts.catch(() => this.origins.delete(host));
+    return hosts;
+  }
+
+  private call(host: string, path: string, body?: object): Promise<{ status: number; body: unknown }> {
+    const payload = body && JSON.stringify(body);
+    const send = this.base.protocol === 'https:' ? httpsRequest : httpRequest;
+    return new Promise((resolve, reject) => {
+      const request = send(new URL(path, this.base), {
+        method: payload ? 'POST' : 'GET',
+        timeout: 10_000,
+        headers: {
+          host, authorization: `Bearer ${this.key}`,
+          ...(payload && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }),
+        },
+      }, (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('error', reject);
+        response.on('end', () => {
+          try {
+            resolve({ status: response.statusCode ?? 0, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+          } catch (error) {
+            reject(error);
+          }
+        });
+      });
+      request.on('timeout', () => request.destroy(new Error(`API không trả lời: ${path}`)));
+      request.on('error', reject);
+      request.end(payload);
+    });
+  }
+}

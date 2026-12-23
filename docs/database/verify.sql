@@ -38,6 +38,25 @@ BEGIN
   ELSE RAISE EXCEPTION 'SAI  %', label; END IF;
 END $$;
 
+CREATE FUNCTION pg_temp.positions() RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE mine bigint; other bigint;
+BEGIN
+  PERFORM set_config('app.person_id', '00000000-0000-0000-0000-000000000001', true);
+  INSERT INTO engagement.reading_position (person_id, digital_object_id, page)
+  VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000d1', 7);
+  SELECT count(*) INTO mine FROM engagement.reading_position;
+  PERFORM set_config('app.person_id', '00000000-0000-0000-0000-000000000002', true);
+  SELECT count(*) INTO other FROM engagement.reading_position;
+  BEGIN
+    INSERT INTO engagement.reading_position (person_id, digital_object_id, page)
+    VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000d1', 1);
+    RETURN false;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('app.person_id', '', true);
+  RETURN mine = 1 AND other = 0;
+END $$;
+
 INSERT INTO iam.library (id, code, name) VALUES
   ('00000000-0000-0000-0000-0000000000a1', 'MAIN', '{"vi":"Cơ sở chính"}');
 INSERT INTO iam.person (id, full_name) VALUES
@@ -130,6 +149,14 @@ SELECT pg_temp.must_fail('Tài liệu không có chính sách thì bị từ ch�
 SELECT pg_temp.must_be('Lượt bị từ chối không để lại bản ghi',
   (SELECT count(*) FROM access.digital_loan
     WHERE digital_object_id = '00000000-0000-0000-0000-0000000000d2') = 0);
+
+-- Trình đọc ---------------------------------------------------------------
+INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status)
+VALUES ('00000000-0000-0000-0000-0000000000d1', 1, 'original', 'goc', 'application/pdf', 1, sha256('x'), 'clean');
+SELECT pg_temp.must_be('Chỉ có bản gốc thì chưa coi là đọc online được', NOT EXISTS (SELECT FROM access.online_object));
+SELECT pg_temp.must_be('Trang đang đọc dở: chỉ chủ nhân thấy và ghi được', pg_temp.positions());
+INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
+  ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
 
 -- Nộp tài liệu ----------------------------------------------------------
 INSERT INTO catalog.collection (id, code, name) VALUES

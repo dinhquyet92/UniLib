@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Chưa có mượn trả và trình đọc, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Chưa có mượn trả bản in và màn hình tải tệp lên, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -38,23 +38,48 @@ docker compose up -d --wait
 pnpm test
 ```
 
-Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API, cổng web và ứng dụng thủ thư, đăng nhập, công bố rồi tìm tài liệu với máy chủ định danh giả:
+Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API, cổng web, ứng dụng thủ thư và nơi phát tệp, từ lúc thủ thư nhập sách tới lúc bạn đọc tìm thấy và đọc online bằng trình duyệt thật (cần Chrome, hoặc đặt `CHROMIUM_PATH`):
 
 ```bash
 pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
 ```
+
+## Đọc online
+
+Ngoài API và cổng web, phần đọc online cần kho tệp SeaweedFS, máy quét ClamAV (đều có trong `compose.yaml`) và `apps/media-gateway`. Với mỗi trường:
+
+1. Thêm tên miền phát tệp vào `tenancy.domain` với `app = 'media'`. Tên này phải cùng tên miền gốc với cổng web (`lib.truong.edu.vn` và `media.lib.truong.edu.vn`), nếu không trình duyệt sẽ chặn cookie.
+2. Tạo bucket và khoá riêng của trường: `node scripts/tao-kho-tep.mjs <mã trường>`.
+3. Nạp tệp, tạm bằng lệnh cho tới khi có màn hình quản trị. Chạy không tham số để xem hướng dẫn:
+
+```bash
+node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi> --tep sach.pdf --muc read_online --can-cu publisher_contract --giay-phep "Hợp đồng 12/2026"
+```
+
+| Biến môi trường | Dùng ở | Ý nghĩa |
+|---|---|---|
+| `MEDIA_GATEWAY_KEY` | API, media-gateway | Khoá chung, ít nhất 32 ký tự |
+| `S3_ENDPOINT`, `SECRETS_DIR` | media-gateway, lệnh nạp tệp | Kho tệp và thư mục khoá `<mã trường>/s3-*` |
+| `API_URL` | media-gateway, cổng web | Địa chỉ API trong mạng nội bộ |
+| `CLAMD_HOST`, `CLAMD_PORT` | lệnh nạp tệp | Máy quét virus |
+| `TRUSTED_PROXIES` | API | Địa chỉ proxy và cổng web. Thiếu thì tài liệu "chỉ đọc tại thư viện" không nhận ra mạng thư viện |
+| `READ_PAGES_PER_HOUR` | API | Nhịp đọc, mặc định 1000 trang mỗi giờ |
+| `MEDIA_PORT`, `ALLOW_HTTP=1` | API, media-gateway, cổng web | Chỉ cho máy phát triển |
 
 | Nơi | Nội dung |
 |---|---|
 | `apps/api/src/database/` | Cửa duy nhất tới CSDL: giao dịch gắn trường, SQL có tham số |
 | `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
 | `apps/api/src/auth/` | Kiểm token, nối tài khoản với hồ sơ, chặn mặc định mọi endpoint chưa khai báo quyền |
-| `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm; quyền đọc và mượn trả mới có phần đọc |
-| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm. Cần `OPENSEARCH_URL` |
+| `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; mượn trả mới có phần đọc |
+| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn. Cần `OPENSEARCH_URL` |
+| `apps/api/src/ingest.ts` | Lệnh nạp PDF: quét virus, kiểm PDF, băm, cất vào kho, đặt quyền đọc |
 | `apps/api/test/` | Bài thử gọi chéo trường, đăng nhập, tìm kiếm |
 | `apps/api/src/modules/catalog/` | Biên mục: biểu ghi, bản in, cảnh báo trùng, nhật ký, MARC 21, lấy biểu ghi qua SRU |
 | `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
-| `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, tài khoản, đăng nhập |
+| `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, trình đọc PDF, tài khoản, đăng nhập |
+| `apps/media-gateway/` | Phát tệp theo dải từ tên miền riêng, hỏi quyền API trước mỗi dải |
+| `packages/storage/` | Cửa duy nhất tới SeaweedFS, tạo bucket và khoá cho từng trường |
 | `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng thủ thư |
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
 | `scripts/wso2-dev.mjs` | Cấu hình một WSO2 trống trên máy phát triển |

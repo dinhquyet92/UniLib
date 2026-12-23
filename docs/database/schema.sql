@@ -99,6 +99,9 @@ CREATE VIEW tenancy.my_tenant WITH (security_barrier) AS
 CREATE VIEW tenancy.my_integration WITH (security_barrier) AS
   SELECT kind, config, secret_ref FROM tenancy.integration
    WHERE tenant_id = tenancy.current_tenant();
+CREATE VIEW tenancy.my_domain WITH (security_barrier) AS
+  SELECT domain, app, is_primary FROM tenancy.domain
+   WHERE tenant_id = tenancy.current_tenant() AND verified_at IS NOT NULL;
 
 -- ============================================================ IAM
 CREATE SCHEMA iam;
@@ -109,6 +112,7 @@ CREATE TABLE iam.library (                   -- cơ sở / chi nhánh / kho
   code        text NOT NULL,
   name        jsonb NOT NULL,                -- {"vi": "...", "en": "..."}
   timezone    text NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+  networks    cidr[] NOT NULL DEFAULT '{}',  -- mạng của cơ sở, cho tài liệu chỉ đọc tại chỗ
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, code)
 );
@@ -363,6 +367,7 @@ CREATE TABLE repository.file (               -- bất biến: sửa = thêm phi�
   media_type        text NOT NULL,
   byte_size         bigint NOT NULL CHECK (byte_size >= 0),
   sha256            bytea NOT NULL CHECK (octet_length(sha256) = 32),
+  page_count        integer CHECK (page_count > 0),   -- NULL: tệp không chia trang
   scan_status       text NOT NULL DEFAULT 'pending'
                     CHECK (scan_status IN ('pending','clean','infected','failed')),
   fixity_checked_at timestamptz,
@@ -454,6 +459,12 @@ CREATE UNIQUE INDEX one_open_digital_loan
 CREATE INDEX open_loans_by_object
   ON access.digital_loan (tenant_id, digital_object_id, due_at) WHERE ended_at IS NULL;
 
+-- Ngày theo giờ Việt Nam, để embargo và giấy phép đổi ngày cùng lúc với ứng dụng dù máy chủ
+-- CSDL chạy giờ UTC.
+CREATE FUNCTION access.today() RETURNS date LANGUAGE sql STABLE AS $$
+  SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+$$;
+
 -- Mượn số có giới hạn bản đồng thời. Khoá dòng policy để tuần tự hoá các yêu cầu
 -- trên cùng một tài liệu; tài liệu khác nhau không chặn nhau.
 -- Trả về id lượt mượn, hoặc NULL nếu đã hết bản (bên gọi chuyển sang đặt chỗ).
@@ -468,7 +479,7 @@ BEGIN
     FROM access.policy p
    WHERE p.digital_object_id = p_object
      AND p.level = 'controlled_loan'
-     AND (p.embargo_until IS NULL OR p.embargo_until <= current_date)
+     AND (p.embargo_until IS NULL OR p.embargo_until <= access.today())
      FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_lendable' USING ERRCODE = 'P0001';
@@ -476,7 +487,7 @@ BEGIN
 
   SELECT l.concurrent_limit INTO v_limit
     FROM access.licence l
-   WHERE l.id = v_licence AND l.valid @> current_date;
+   WHERE l.id = v_licence AND l.valid @> access.today();
   IF NOT FOUND THEN
     RAISE EXCEPTION 'licence_expired' USING ERRCODE = 'P0001';
   END IF;
@@ -501,6 +512,40 @@ BEGIN
   RETURNING id INTO v_loan;
   RETURN v_loan;
 END $$;
+
+-- Một lần mở trình đọc. Vé đọc chỉ lưu băm; mỗi lần gia hạn thay vé mới. Vé chỉ dùng được
+-- ở trình duyệt đã mở nó đầu tiên (device_hash). Đây là lịch sử đọc: xoá sau 30 ngày.
+CREATE TABLE access.read_session (
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id                uuid NOT NULL DEFAULT uuidv7(),
+  digital_object_id uuid NOT NULL,
+  file_id           uuid NOT NULL,           -- ghim đúng tệp, có phiên bản mới cũng không lẫn trang
+  person_id         uuid,                    -- NULL = khách đọc tài liệu mở
+  onsite            boolean NOT NULL,        -- lúc cấp vé đang ở trong mạng thư viện
+  ticket_hash       bytea NOT NULL CHECK (octet_length(ticket_hash) = 32),
+  ticket_expires_at timestamptz NOT NULL,
+  device_hash       bytea CHECK (octet_length(device_hash) = 32),
+  started_at        timestamptz NOT NULL DEFAULT now(),
+  closed_at         timestamptz,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE,
+  UNIQUE (tenant_id, ticket_hash)
+);
+CREATE INDEX ON access.read_session (tenant_id, person_id, digital_object_id) WHERE closed_at IS NULL;
+CREATE INDEX ON access.read_session (tenant_id, started_at);
+
+-- Số trang đã phát cho từng người, gộp theo 10 phút, để giới hạn nhịp đọc. Xoá sau một ngày.
+CREATE TABLE access.read_usage (
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  person_id         uuid NOT NULL,
+  digital_object_id uuid NOT NULL,
+  slot              timestamptz NOT NULL,
+  pages             double precision NOT NULL,
+  PRIMARY KEY (tenant_id, person_id, digital_object_id, slot),
+  FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE
+);
 
 -- ============================================================ CIRCULATION (bản in)
 CREATE SCHEMA circulation;
@@ -695,6 +740,20 @@ CREATE POLICY shared_read ON engagement.annotation FOR SELECT
   USING (shared_section_id = ANY (
     string_to_array(nullif(current_setting('app.section_ids', true), ''), ',')::uuid[]));
 
+-- Trang đang đọc dở, để mở tiếp ở thiết bị khác.
+CREATE TABLE engagement.reading_position (
+  tenant_id         uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  person_id         uuid NOT NULL,
+  digital_object_id uuid NOT NULL,
+  page              integer NOT NULL CHECK (page > 0),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, person_id, digital_object_id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object ON DELETE CASCADE
+);
+CREATE POLICY owner_only ON engagement.reading_position
+  USING (person_id = nullif(current_setting('app.person_id', true), '')::uuid);
+
 -- ============================================================ PLATFORM (hạ tầng dùng chung)
 CREATE SCHEMA platform;
 
@@ -834,7 +893,7 @@ CREATE VIEW access.online_object WITH (security_invoker = true) AS
      AND NOT isempty(l.valid * daterange(p.embargo_until, NULL))
      AND EXISTS (SELECT FROM repository.file f
                   WHERE (f.tenant_id, f.digital_object_id) = (o.tenant_id, o.id)
-                    AND f.role IN ('original','reading','hls') AND f.scan_status = 'clean');
+                    AND f.role IN ('reading','hls') AND f.scan_status = 'clean');
 
 -- Biểu ghi cần cập nhật lại trong OpenSearch. Trigger ghi cùng giao dịch với thay đổi, nên
 -- mã mới hay lệnh SQL chạy tay đều không quên được. token đổi mỗi lần ghi: worker chỉ xoá
@@ -908,7 +967,8 @@ BEGIN
     EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('CREATE POLICY tenant_boundary ON %s AS RESTRICTIVE
                     USING (tenant_id = tenancy.current_tenant())', t);
-    IF t <> 'engagement.annotation'::regclass THEN   -- bảng này có policy cho phép riêng
+    -- Hai bảng này có policy cho phép riêng.
+    IF t NOT IN ('engagement.annotation'::regclass, 'engagement.reading_position'::regclass) THEN
       EXECUTE format('CREATE POLICY same_tenant ON %s USING (true)', t);
     END IF;
   END LOOP;
@@ -937,19 +997,20 @@ CREATE VIEW tenancy.unsafe_view AS
 -- chữ thường trong cột text.
 
 -- Vai trò nhóm. Tài khoản đăng nhập của từng module nhận phần quyền trong unilib_app.
+-- Vai trò dùng chung cả cụm máy chủ, nên có thể đã có, hoặc đang được tạo cùng lúc từ CSDL khác.
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unilib_app') THEN
-    CREATE ROLE unilib_app NOLOGIN;       -- ứng dụng: mọi bảng nghiệp vụ, luôn qua RLS
-  END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'unilib_platform') THEN
-    CREATE ROLE unilib_platform NOLOGIN;  -- người vận hành: chỉ danh bạ trường
-  END IF;
+  CREATE ROLE unilib_app NOLOGIN;         -- ứng dụng: mọi bảng nghiệp vụ, luôn qua RLS
+EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+END $$;
+DO $$ BEGIN
+  CREATE ROLE unilib_platform NOLOGIN;    -- người vận hành: chỉ danh bạ trường
+EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
 END $$;
 GRANT USAGE ON SCHEMA iam, catalog, repository, access, circulation, course, space,
   engagement, platform, discovery, tenancy TO unilib_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, catalog, repository,
   access, circulation, course, space, engagement, platform, discovery TO unilib_app;
-GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration TO unilib_app;
+GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration, tenancy.my_domain TO unilib_app;
 GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,
   tenancy.support_access TO unilib_platform;

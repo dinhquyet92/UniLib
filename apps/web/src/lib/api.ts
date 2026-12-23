@@ -18,7 +18,7 @@ const base = new URL(process.env.API_URL ?? 'http://127.0.0.1:3001');
  * đặt header đó, nên dùng thẳng http của Node. Cũng nhờ vậy câu trả lời không bao giờ
  * vào cache của Next.js, nơi hai trường gọi cùng một địa chỉ có thể nhận nhầm của nhau.
  */
-export function callApi<T>(host: string, path: string, options: { token?: string; body?: object } = {}): Promise<T> {
+export function callApi<T>(host: string, path: string, options: { token?: string; body?: object; forwardedFor?: string } = {}): Promise<T> {
   const body = options.body && JSON.stringify(options.body);
   const send = base.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise<T>((resolve, reject) => {
@@ -31,6 +31,7 @@ export function callApi<T>(host: string, path: string, options: { token?: string
           host,
           accept: 'application/json',
           ...(options.token && { authorization: `Bearer ${options.token}` }),
+          ...(options.forwardedFor && { 'x-forwarded-for': options.forwardedFor }),
           ...(body && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }),
         },
       },

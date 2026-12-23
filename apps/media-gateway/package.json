@@ -1,0 +1,24 @@
+{
+  "name": "@unilib/media-gateway",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/main.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@unilib/storage": "workspace:*",
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "@nestjs/platform-fastify": "^12.7.0",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@unilib/test-idp": "workspace:*",
+    "pg": "^8.23.1",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -69,6 +69,8 @@ Dòng `requestChecksumCalculation` là bắt buộc với URL ký sẵn. Mặc �
 Tải lên từ trình duyệt đi qua tên miền riêng (ví dụ `upload.lib...`), proxy chỉ cho `PUT` và `OPTIONS` vào `unilib-quarantine`. Giới hạn dung lượng đặt ở proxy, vì URL ký cho `PUT` không tự giới hạn được.
 Tệp trên 100 MB dùng tải nhiều phần.
 
+Adapter này là `packages/storage`. `scripts/tao-kho-tep.mjs <mã trường>` tạo ba bucket, các chính sách ở mục 7.1 và ba danh tính `upload`, `worker`, `media` của trường, chạy lại được. SeaweedFS mặc định khoá API tạo danh tính, cần `-s3.iam.readOnly=false`; chỉ khoá `admin` gọi được.
+
 ## 7.4. Bảo mật
 
 > **Cấu hình mặc định không an toàn.** Quyền S3 chỉ có hiệu lực ở cổng S3. Khi thử với cấu hình mặc định, cổng filer cho phép ghi tệp, và **xoá cả bản gốc đang bị Object Lock**, mà không cần
@@ -126,5 +128,7 @@ Thử ngày 22/12/2026 với SeaweedFS 4.59, build từ mã nguồn (commit `b99
 | Quản trị viên xoá bản đang khoá qua S3 | Bị chặn |
 | Xoá bản đang khoá qua cổng filer | Xoá được khi chưa bật JWT; 401 sau khi bật |
 | Tắt 1 trong 2 volume server | Đọc đủ 3/3 tệp; không ghi được |
+
+Thử thêm ngày 23/12/2026 với ảnh phát hành 4.59 của `compose.yaml`, qua chính mã của UniLib: danh tính `media` của một trường chỉ đọc được tệp trong bucket phục vụ của trường đó; liệt kê, ghi, đọc bản gốc, đọc bucket trường khác và gọi không khoá đều bị chặn.
 
 **Chưa thử:** cụm 4 máy thật, siêu dữ liệu trên PostgreSQL, mã xoá, `filer.backup`, mTLS, tự xoá theo hạn ở bucket cách ly, hiệu năng dưới tải. Đây là danh sách việc của giai đoạn 0. Dùng phiên bản phát hành chính thức, không dùng bản build từ commit.

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   type CanActivate,
   type ExecutionContext,
@@ -21,6 +22,7 @@ export class AccessGuard implements CanActivate {
     private readonly verifier: TokenVerifier,
     private readonly accounts: Accounts,
     private readonly tenants: TenantContext,
+    private readonly gatewayKey: string | null,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -32,6 +34,12 @@ export class AccessGuard implements CanActivate {
     if (!rule) throw new ForbiddenException();
 
     const request = context.switchToHttp().getRequest();
+    if (rule === 'gateway') {
+      const given = String(request.headers.authorization ?? '');
+      if (!this.gatewayKey || !same(given, `Bearer ${this.gatewayKey}`)) throw new ForbiddenException();
+      return true;
+    }
+    if (rule === 'anyone' && request.headers.authorization === undefined) return true;
     const token = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/i.exec(request.headers.authorization ?? '')?.[1];
     if (!token) throw new UnauthorizedException();
     const settings = await this.settings.current();
@@ -47,7 +55,7 @@ export class AccessGuard implements CanActivate {
       person: account.state === 'member' ? { id: account.id, fullName: account.fullName } : null,
       roles: account.state === 'member' ? account.roles : [],
     };
-    if (rule !== 'signed_in' && !principal.person) throw new ForbiddenException();
+    if (rule !== 'signed_in' && rule !== 'anyone' && !principal.person) throw new ForbiddenException();
     if (typeof rule === 'object') {
       const allowed = principal.app === 'admin' && principal.roles.some(({ role }) => rule.roles.includes(role));
       if (!allowed) throw new ForbiddenException();
@@ -56,4 +64,10 @@ export class AccessGuard implements CanActivate {
     request[PRINCIPAL] = principal;
     return true;
   }
+}
+
+/** So hai chuỗi trong thời gian không phụ thuộc nội dung. */
+function same(a: string, b: string): boolean {
+  const digest = (text: string) => createHash('sha256').update(text).digest();
+  return timingSafeEqual(digest(a), digest(b));
 }

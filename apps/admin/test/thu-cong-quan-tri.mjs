@@ -1,6 +1,6 @@
 // Chạy bản build của ứng dụng thủ thư với API thật, Valkey thật và máy chủ định danh giả: ai vào được,
 // phiên có tách khỏi cổng bạn đọc không, tạo và công bố một cuốn sách tới khi bạn đọc tìm thấy.
-// Do scripts/thu-chay.sh gọi.
+// Cuối cùng là trọn luồng từ thủ thư tới bạn đọc (tron-luong.mjs). Do scripts/thu-chay.sh gọi.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -10,12 +10,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
+import { tronLuong } from './tron-luong.mjs';
 
-const PORT = 3997;
+const PORT = 3996;
 const WEB = ['lib.truong3.example', 'lib.truong4.example'];
 const [A, B] = WEB.map((host) => `admin.${host}`);
 const slugs = [process.env.MA_3, process.env.MA_4];
-const idp = await TestIdp.start({ 'admin-1': 'bi-mat-1', 'admin-2': 'bi-mat-2' });
+const idp = await TestIdp.start({ 'admin-1': 'bi-mat-1', 'admin-2': 'bi-mat-2', 'web-1': 'bi-mat-web' });
 const secrets = mkdtempSync(join(tmpdir(), 'unilib-'));
 const sql = (text) =>
   execFileSync('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.TEST_DB, '-c', text], { encoding: 'utf8' });
@@ -78,6 +79,10 @@ const write = (host, jar, method, path, body, headers = {}) =>
     body: JSON.stringify(body),
   });
 
+// Hồ sơ gắn với tài khoản đăng nhập đầu tiên, nên mỗi người giữ một tài khoản.
+const staff = { sub: randomUUID(), code: 'TT-1', amr: ['totp'] };
+const borrower = { sub: randomUUID(), code: 'SV-1' };
+
 try {
   for (let i = 0; ; i++) {
     try {
@@ -97,13 +102,13 @@ try {
   assert.equal((await open(A, '/api/bien-muc/records', weak.jar)).status, 401);
   console.log('Quản trị: thiếu bước xác thực thứ hai thì không vào được');
 
-  const reader = await login(A, { code: 'SV-1', amr: ['totp'] });
+  const reader = await login(A, { ...borrower, amr: ['totp'] });
   assert.equal((await open(A, '/bien-muc', reader.jar)).location, '/');
   assert.match((await open(A, '/', reader.jar)).text, /chưa được phân quyền biên mục/);
   assert.equal((await open(A, '/api/bien-muc/records', reader.jar)).status, 403);
   console.log('Quản trị: bạn đọc không có vai trò biên mục thì bị từ chối');
 
-  const [a, b] = [await login(A, { code: 'TT-1', amr: ['totp'] }), await login(B, { code: 'TT-1', amr: ['totp'] })];
+  const [a, b] = [await login(A, staff), await login(B, { code: 'TT-1', amr: ['totp'] })];
   assert.equal(a.end.location, `http://${A}/bien-muc`);
   assert.match((await open(A, '/bien-muc', a.jar)).text, /Thủ thư trường 1/);
   assert.equal((await open(B, '/api/bien-muc/records', a.jar)).status, 401);
@@ -140,6 +145,8 @@ try {
   }
   assert.equal(await find(WEB[1]), false);
   console.log('Quản trị: nháp thì bạn đọc không thấy, công bố xong thì tìm thấy, trường khác không thấy');
+
+  await tronLuong({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
 } finally {
   server.kill();
   rmSync(secrets, { recursive: true });

@@ -85,7 +85,7 @@ flowchart TB
 | Thành phần tách riêng | Điều kiện | Ghi chú |
 |---|---|---|
 | **Xử lý tệp** (Python: OCRmyPDF, ClamAV, FFmpeg) | 1, 2, 3 | Tệp do người ngoài nộp là đầu vào nguy hiểm nhất. Container không có mạng, giới hạn CPU/RAM, dùng một lần cho mỗi tệp. Worker lấy tệp từ kho, đưa vào thư mục tạm và nhận kết quả ra |
-| **Media Gateway** (NestJS + Fastify) | 1, 2 | Luồng tải dài và băng thông lớn, không được làm nghẽn API. Chỉ có quyền đọc bucket phục vụ |
+| **Media Gateway** (Fastify) | 1, 2 | Luồng tải dài và băng thông lớn, không được làm nghẽn API. Chỉ có quyền đọc bucket phục vụ |
 | **Cầu nối SIP2** (Node.js) | 1 | SIP2 là giao thức TCP không mã hoá, chỉ được sống trong mạng nội bộ của thiết bị |
 
 `worker` không phải dịch vụ riêng: cùng mã nguồn và cùng ảnh container với `api`, chỉ khác lệnh khởi động.
@@ -144,7 +144,7 @@ Luật ranh giới, được CI kiểm tra bằng `dependency-cruiser`:
 
 ### Cấu trúc mã nguồn
 
-Đích đến như dưới đây. Hiện mới có `apps/api` ở mức khung thử ([README](../README.md#chạy-thử-khung-api)); phần truy cập CSDL dùng thẳng `pg`, vì ORM còn chờ quy ước của Quản lý đào tạo.
+Đích đến như dưới đây. Phần đã có liệt kê ở [README](../README.md#chạy-thử); phần truy cập CSDL dùng thẳng `pg`, vì ORM còn chờ quy ước của Quản lý đào tạo.
 
 ```text
 apps/
