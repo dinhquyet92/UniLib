@@ -62,7 +62,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       ingest(slugs[0], 'Bài giảng tải được', '--muc', 'authenticated', '--tai-ve'),
     ]);
     assert.equal(open.soTrang, 12);
-    await assert.rejects(ingest(slugs[1], 'Thiếu số người', '--muc', 'controlled_loan'), /Mức controlled_loan cần --so-nguoi/);
+    await assert.rejects(ingest(slugs[1], 'Thiếu số người', '--muc', 'controlled_loan'), /--so-nguoi: Hãy nhập số người/);
     console.log('Nạp tệp bằng lệnh: 5 tài liệu đã quét virus và cất vào kho');
 
     /** Một người với trình duyệt riêng. */

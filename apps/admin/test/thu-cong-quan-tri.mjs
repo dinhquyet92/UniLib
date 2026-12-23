@@ -4,9 +4,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
@@ -17,7 +16,7 @@ const WEB = ['lib.truong3.example', 'lib.truong4.example'];
 const [A, B] = WEB.map((host) => `admin.${host}`);
 const slugs = [process.env.MA_3, process.env.MA_4];
 const idp = await TestIdp.start({ 'admin-1': 'bi-mat-1', 'admin-2': 'bi-mat-2', 'web-1': 'bi-mat-web' });
-const secrets = mkdtempSync(join(tmpdir(), 'unilib-'));
+const secrets = process.env.SECRETS_DIR; // chung với API và worker mà thu-chay.sh đang chạy
 const sql = (text) =>
   execFileSync('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.TEST_DB, '-c', text], { encoding: 'utf8' });
 for (const n of [1, 2]) {
@@ -122,6 +121,9 @@ try {
   };
   assert.equal((await write(A, a.jar, 'POST', 'records', { form }, { origin: 'http://xau.example' })).status, 403);
   assert.equal((await write(A, a.jar, 'POST', 'records', { form }, { 'x-unilib': '' })).status, 403);
+  for (const [method, path] of [['PUT', `uploads/${randomUUID()}/parts/1`], ['POST', `digital-objects/${randomUUID()}/close`], ['PUT', `digital-objects/${randomUUID()}/policy`]]) {
+    assert.equal((await write(A, a.jar, method, path, {}, { origin: 'http://xau.example' })).status, 403);
+  }
   assert.equal((await open(A, '/api/bien-muc/..%2f..%2fme', a.jar)).status, 404);
   console.log('Quản trị: trang khác gửi hộ yêu cầu ghi thì bị chặn');
 
@@ -152,6 +154,5 @@ try {
   await tronLuong({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
 } finally {
   server.kill();
-  rmSync(secrets, { recursive: true });
   await idp.stop();
 }

@@ -162,6 +162,16 @@ SELECT pg_temp.must_be('Trang đang đọc dở: chỉ chủ nhân thấy và gh
 INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
   ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
 
+-- Tải tệp lên --------------------------------------------------------------
+INSERT INTO repository.upload (id, instance_id, digital_object_id, is_new, file_name, byte_size, part_size, state, version)
+VALUES ('00000000-0000-0000-0000-000000000a01', '00000000-0000-0000-0000-0000000000b1',
+        '00000000-0000-0000-0000-0000000000d1', false, 'a.pdf', 1, 1, 'storing', 9);
+SELECT pg_temp.must_fail('Hai lượt tải lên không giữ chung một số phiên bản', $q$
+  INSERT INTO repository.upload (instance_id, digital_object_id, is_new, file_name, byte_size, part_size, state, version)
+  VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000d1', false, 'b.pdf', 1, 1, 'storing', 9) $q$, '23505');
+SELECT pg_temp.must_fail('Chưa giữ số phiên bản thì chưa được cất vào kho', $q$
+  UPDATE repository.upload SET version = NULL WHERE id = '00000000-0000-0000-0000-000000000a01' $q$, '23514');
+
 -- Nộp tài liệu ----------------------------------------------------------
 INSERT INTO catalog.collection (id, code, name) VALUES
   ('00000000-0000-0000-0000-000000000c01', 'thesis', '{"vi":"Luận văn"}');

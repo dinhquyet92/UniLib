@@ -12,12 +12,10 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import type {} from '../../api/test/global-setup.js'; // kiểu của inject()
 import { createApp } from '../../api/src/app.js';
-import { Database } from '../../api/src/database/database.js';
 import { ReadSessions } from '../../api/src/modules/access/public.js';
-import { Ingestion, RejectedFileError } from '../../api/src/modules/repository/ingestion.js';
-import { VirusScanner } from '../../api/src/modules/repository/virus-scanner.js';
+import { Ingestion, Uploads } from '../../api/src/modules/repository/public.js';
 import { TenantContext } from '../../api/src/tenancy/tenant-context.js';
-import { EICAR, makePdf } from '../../api/test/pdf.mjs';
+import { makePdf } from '../../api/test/pdf.mjs';
 import { createSchool, type School } from '../../api/test/schools.js';
 import { createGateway } from '../src/app.js';
 import { parseRange } from '../src/range.js';
@@ -37,7 +35,6 @@ let gatewayPort: number;
 let idp: TestIdp;
 let a: School;
 let b: School;
-let ingestion: Ingestion;
 
 interface Person { id: string; token: string }
 async function person(school: School, kinds: string[] = ['undergraduate']): Promise<Person> {
@@ -130,6 +127,7 @@ beforeAll(async () => {
   }
   Object.assign(process.env, {
     DATABASE_URL: inject('appUrl'), DATABASE_POOL_MAX: '10', ALLOW_HTTP: '1', MEDIA_GATEWAY_KEY: KEY, READ_PAGES_PER_HOUR: '20', TRUSTED_PROXIES: '127.0.0.1',
+    S3_ENDPOINT: S3, SECRETS_DIR: secretsDir,
   });
   app = await createApp();
   await app.listen(0, '127.0.0.1');
@@ -138,8 +136,6 @@ beforeAll(async () => {
   await gateway.listen({ port: 0, host: '127.0.0.1' });
   gatewayPort = (gateway.server.address() as AddressInfo).port;
   worker = new ObjectStorage(S3, secretsDir, 'worker');
-  ingestion = new Ingestion(app.get(Database), app.get(TenantContext),
-    { upload: new ObjectStorage(S3, secretsDir, 'upload'), worker }, new VirusScanner('127.0.0.1', 3310));
 });
 afterAll(async () => {
   await gateway?.close();
@@ -162,16 +158,21 @@ describe('Dải byte', () => {
   });
 });
 
+// Tệp xấu, máy quét hỏng, đứt giữa chừng: xem apps/api/test/upload.test.ts.
 describe('Nạp tệp', () => {
-  const store = (content: Buffer) => inSchool(a, () => ingestion.store(content, null));
+  const ingest = (target: { instanceId: string } | { objectId: string }, content: Buffer) => inSchool(a, async () => {
+    const uploads = app.get(Uploads, { strict: false });
+    const policy = { level: 'open', basis: 'open_licence', licenceName: 'x' };
+    const { id, objectId } = await uploads.begin(target, { fileName: 'x.pdf', size: content.length, label: 'Toàn văn', policy }, null);
+    await uploads.receive(id, 1, content, null);
+    await uploads.finish(id, null);
+    await app.get(Ingestion, { strict: false }).next(new AbortController().signal, id);
+    expect((await uploads.get(id, null)).state).toBe('done');
+    return { objectId };
+  });
 
-  it('Tệp sạch: tính băm, đếm trang, có bản gốc và bản đọc, đọc lại đúng từng byte qua cổng phát tệp', async () => {
-    const file = await store(pdf);
-    expect(file).toMatchObject({ version: 1, pages: PAGES, size: pdf.length, hasText: true });
-    await inSchool(a, () => ingestion.record(file, { instanceId: a.instanceId, label: 'Toàn văn' }));
-    await admin.query(
-      `WITH l AS (INSERT INTO access.licence (tenant_id, name, basis, valid) VALUES ($1, 'x', 'open_licence', '[2020-01-01,)') RETURNING id)
-       INSERT INTO access.policy (tenant_id, digital_object_id, licence_id, level) SELECT $1, $2, id, 'open' FROM l`, [a.id, file.objectId]);
+  it('Tệp sạch: đọc lại đúng từng byte qua cổng phát tệp; thêm phiên bản thì người đang đọc giữ tệp cũ', async () => {
+    const file = await ingest({ instanceId: a.instanceId }, pdf);
     const reader = await read(a, file.objectId);
     const parts: Buffer[] = [];
     for (let at = 0; at < pdf.length; at += 65_536) {
@@ -181,32 +182,10 @@ describe('Nạp tệp', () => {
     }
     expect(Buffer.concat(parts).equals(pdf)).toBe(true);
 
-    // Thêm phiên bản: người đang đọc vẫn giữ tệp cũ, người mở sau thấy tệp mới.
     const newer = makePdf({ pages: 2 });
-    const second = await inSchool(a, () => ingestion.store(newer, file.objectId));
-    expect(second.version).toBe(2);
-    await inSchool(a, () => ingestion.record(second, null));
+    await ingest(file, newer);
     expect((await reader.get('bytes=0-9')).headers['content-range']).toBe(`bytes 0-9/${pdf.length}`);
     expect((await (await read(a, file.objectId)).get('bytes=0-9')).headers['content-range']).toBe(`bytes 0-9/${newer.length}`);
-  });
-
-  it('Từ chối: nhiễm virus, có JavaScript, có tệp đính kèm, không phải PDF, hỏng. Không để lại tài liệu nào', async () => {
-    const count = async () => (await admin.query('SELECT count(*)::int AS n FROM repository.file')).rows[0].n;
-    const before = await count();
-    await expect(store(makePdf({ attachment: EICAR }))).rejects.toThrow(/mã độc.*Eicar/i);
-    await expect(store(makePdf({ javascript: true }))).rejects.toThrow(/JavaScript/);
-    await expect(store(makePdf({ attachment: 'xin chao' }))).rejects.toThrow(/đính kèm/);
-    await expect(store(Buffer.from('xin chào'))).rejects.toThrow(RejectedFileError);
-    await expect(store(Buffer.from('%PDF-1.7 rác'))).rejects.toThrow(/hỏng/);
-    expect(await count()).toBe(before);
-    const { rows } = await admin.query(`SELECT detail FROM platform.audit_log WHERE tenant_id = $1 AND action = 'repository.file.infected'`, [a.id]);
-    expect(rows).toHaveLength(1);
-  });
-
-  it('Máy quét virus hỏng thì không nhận tệp', async () => {
-    const broken = new Ingestion(app.get(Database), app.get(TenantContext),
-      { upload: new ObjectStorage(S3, secretsDir, 'upload'), worker }, new VirusScanner('127.0.0.1', 1));
-    await expect(inSchool(a, () => broken.store(pdf, null))).rejects.toThrow(/ECONNREFUSED/);
   });
 
   it('Khoá của cổng phát tệp chỉ đọc được bản đọc của đúng trường mình', async () => {

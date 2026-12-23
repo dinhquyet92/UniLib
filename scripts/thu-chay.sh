@@ -12,9 +12,11 @@ q() { psql -Xq -v ON_ERROR_STOP=1 "$@"; }
 export OPENSEARCH_URL="${OPENSEARCH_URL:-http://127.0.0.1:9200}"
 ma1=thu$$a ma2=thu$$b ma3=thu$$c ma4=thu$$d
 api= worker=
+export SECRETS_DIR=$(mktemp -d)
 cleanup() {
   for pid in $worker $api; do kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true; done
   for ma in $ma1 $ma2 $ma3 $ma4; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1" || true; done
+  rm -rf "$SECRETS_DIR"
   q -d postgres -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "DROP ROLE IF EXISTS $db, ${db}_w"
 }
 trap cleanup EXIT

@@ -1,15 +1,16 @@
 import 'reflect-metadata';
-import { readFile, stat } from 'node:fs/promises';
+import { type FileHandle, open } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Module } from '@nestjs/common';
+import { HttpException, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Database } from './database/database.js';
-import { AccessModule, type Level, Policies, today } from './modules/access/public.js';
-import { Ingestion, RejectedFileError, RepositoryModule } from './modules/repository/public.js';
+import { sql } from './database/sql.js';
+import { Ingestion, PART_BYTES, RepositoryModule, Uploads, type UploadView } from './modules/repository/public.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
-// Lệnh nạp một PDF cho nhân viên, tạm dùng tới khi có màn hình quản trị.
+// Lệnh nạp một PDF, cho kỹ thuật viên. Đi đúng một đường với màn hình thủ thư: cùng Uploads, cùng Ingestion.
 const HELP = `Nạp một tệp PDF và đặt quyền đọc.
 
   node dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi> --tep <tệp.pdf> --muc <mức> --can-cu <căn cứ> --giay-phep <tên>
@@ -26,13 +27,16 @@ const HELP = `Nạp một tệp PDF và đặt quyền đọc.
   --nhom        Chỉ các nhóm này, ví dụ lecturer,postgraduate
   --tai-cho     Chỉ đọc trong mạng thư viện
 `;
-const LEVELS = ['open', 'authenticated', 'read_online', 'controlled_loan', 'closed'];
-const BASES = ['open_licence', 'public_domain', 'author_grant', 'publisher_contract', 'statutory_exception'];
-const GROUPS = ['undergraduate', 'postgraduate', 'lecturer', 'staff', 'alumni', 'guest'];
+/** Mục nào của quyền đọc ứng với tham số nào, để báo lỗi đúng chỗ. */
+const FLAGS: Record<string, string> = {
+  level: 'muc', basis: 'can-cu', licenceName: 'giay-phep', label: 'nhan', validFrom: 'tu', validUntil: 'den', embargoUntil: 'embargo',
+  concurrentLimit: 'so-nguoi', allowDownload: 'tai-ve', affiliations: 'nhom', onsiteOnly: 'tai-cho', file: 'tep',
+};
 
 class UsageError extends Error {}
+class RejectedError extends Error {}
 
-@Module({ imports: [TenancyModule, RepositoryModule, AccessModule] })
+@Module({ imports: [TenancyModule, RepositoryModule] })
 class IngestModule {}
 
 function read(args: string[]) {
@@ -50,81 +54,85 @@ function read(args: string[]) {
     if (!value) throw new UsageError(`Thiếu --${name}`);
     return value;
   };
-  const oneOf = (name: 'muc' | 'can-cu', allowed: string[]) => {
-    const value = need(name);
-    if (!allowed.includes(value)) throw new UsageError(`--${name} phải là một trong: ${allowed.join(', ')}`);
-    return value;
-  };
   const uuid = (value: string) => {
     if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) throw new UsageError(`Mã không đúng dạng: ${value}`);
     return value;
   };
-  const day = (value: string | undefined) => {
-    if (value === undefined) return null;
-    if (!/^\d{4}-\d\d-\d\d$/.test(value) || Number.isNaN(Date.parse(value))) throw new UsageError(`Ngày sai: ${value}`);
-    return value;
-  };
   const base = { slug: need('truong'), path: need('tep') };
-  if (values['phien-ban-moi-cua']) return { ...base, objectId: uuid(values['phien-ban-moi-cua']), target: null, policy: null };
-
-  const level = oneOf('muc', LEVELS) as Level;
-  const limit = values['so-nguoi'] === undefined ? null : Number(values['so-nguoi']);
-  if (limit !== null && (!Number.isInteger(limit) || limit < 1)) throw new UsageError('--so-nguoi phải là số nguyên dương');
-  if (level === 'controlled_loan' && limit === null) throw new UsageError('Mức controlled_loan cần --so-nguoi');
-  if (level !== 'controlled_loan' && limit !== null) throw new UsageError('--so-nguoi chỉ dùng với mức controlled_loan');
-  const affiliations = values.nhom?.split(',').map((item) => item.trim()) ?? null;
-  if (affiliations?.some((item) => !GROUPS.includes(item))) throw new UsageError(`--nhom chỉ nhận: ${GROUPS.join(', ')}`);
-  const [from, until] = [day(values.tu) ?? today(), day(values.den)];
-  if (until !== null && until <= from) throw new UsageError('--den phải sau --tu');
+  if (values['phien-ban-moi-cua']) return { ...base, target: { objectId: uuid(values['phien-ban-moi-cua']) }, label: undefined, policy: undefined };
   return {
     ...base,
-    objectId: null,
-    target: { instanceId: uuid(need('bieu-ghi')), label: values.nhan?.trim() || 'Toàn văn' },
+    target: { instanceId: uuid(need('bieu-ghi')) },
+    label: values.nhan?.trim() || 'Toàn văn',
     policy: {
-      level,
-      licence: {
-        name: need('giay-phep'), basis: oneOf('can-cu', BASES), allowDownload: values['tai-ve'] ?? false,
-        concurrentLimit: limit, from, until,
-      },
-      affiliations,
-      onsiteOnly: values['tai-cho'] ?? false,
-      embargoUntil: day(values.embargo),
+      level: need('muc'), basis: need('can-cu'), licenceName: need('giay-phep'), allowDownload: values['tai-ve'] ?? false,
+      concurrentLimit: values['so-nguoi'] === undefined ? null : Number(values['so-nguoi']), validFrom: values.tu, validUntil: values.den,
+      affiliations: values.nhom?.split(',').map((item) => item.trim()) ?? null, onsiteOnly: values['tai-cho'] ?? false, embargoUntil: values.embargo,
     },
   };
 }
 
 async function main(): Promise<void> {
   const order = read(process.argv.slice(2));
-  if (!(await stat(order.path).catch(() => null))?.isFile()) throw new UsageError(`Không đọc được tệp ${order.path}`);
+  const file = await open(order.path).catch(() => null);
+  const size = file ? await file.stat() : null;
+  if (!file || !size?.isFile()) throw new UsageError(`Không đọc được tệp ${order.path}`);
   const app = await NestFactory.createApplicationContext(IngestModule, { logger: ['error', 'warn'], abortOnError: false });
   try {
     let found = false;
     const failures = await app.get(TenantRunner).forEach(async ({ slug }) => {
       if (slug !== order.slug) return;
       found = true;
-      const [ingestion, policies] = [app.get(Ingestion, { strict: false }), app.get(Policies, { strict: false })];
-      const file = await ingestion.store(await readFile(order.path), order.objectId);
-      await app.get(Database).transaction(async () => {
-        await ingestion.record(file, order.target);
-        if (order.policy) await policies.create(file.objectId, order.policy);
-      });
-      console.log(JSON.stringify({ taiLieuSo: file.objectId, phienBan: file.version, soTrang: file.pages, sha256: file.sha256.toString('hex') }));
-      if (!file.hasText) console.error('Lưu ý: tệp không có lớp văn bản. Trình đọc màn hình không đọc được và không tìm được trong tài liệu; cần OCR.');
+      const [uploads, ingestion] = [app.get(Uploads, { strict: false }), app.get(Ingestion, { strict: false })];
+      const { target, label, policy } = order;
+      const upload = await uploads.begin(target, { fileName: basename(order.path), size: size.size, label, policy }, null);
+      const done = await send(file, upload, uploads, ingestion);
+      if (done.state !== 'done') throw new RejectedError(done.problem ?? 'Lượt nạp đã bị huỷ');
+      const [info] = await app.get(Database).transaction((tx) =>
+        tx.query<{ version: number; pages: number; sha256: string; hasText: boolean }>(sql`
+          SELECT f.version, f.page_count AS pages, encode(f.sha256, 'hex') AS sha256, f.has_text AS "hasText"
+            FROM repository.upload u JOIN repository.file f
+              ON (f.tenant_id, f.digital_object_id, f.version, f.role) = (u.tenant_id, u.digital_object_id, u.version, 'reading')
+           WHERE u.id = ${done.id}`));
+      if (!info) throw new Error('Không thấy tệp vừa nạp');
+      console.log(JSON.stringify({ taiLieuSo: done.objectId, phienBan: info.version, soTrang: info.pages, sha256: info.sha256 }));
+      if (!info.hasText) console.error('Lưu ý: tệp không có lớp văn bản. Trình đọc màn hình không đọc được và không tìm được trong tài liệu; cần OCR.');
     });
     if (!found) throw new UsageError(`Không có trường đang hoạt động nào mã "${order.slug}"`);
     for (const { error } of failures) throw error;
   } finally {
+    await file.close();
     await app.close();
   }
+}
+
+/** Gửi từng phần như trình duyệt, rồi tự quét ngay thay vì chờ worker. Worker nhận trước thì chờ nó làm xong. */
+async function send(file: FileHandle, upload: UploadView, uploads: Uploads, ingestion: Ingestion): Promise<UploadView> {
+  let now = upload;
+  for (let n = 1; (n - 1) * PART_BYTES < upload.size && now.state === 'receiving'; n++) {
+    const at = (n - 1) * PART_BYTES;
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(Math.min(PART_BYTES, upload.size - at)), 0, undefined, at);
+    now = await uploads.receive(upload.id, n, buffer.subarray(0, bytesRead), null);
+  }
+  if (now.state === 'receiving') now = await uploads.finish(upload.id, null);
+  let told = '';
+  while (now.state === 'queued' || now.state === 'scanning' || now.state === 'storing') {
+    if (!(await ingestion.next(new AbortController().signal, upload.id))) await new Promise((resolve) => setTimeout(resolve, 500));
+    now = await uploads.get(upload.id, null);
+    if (now.problem && now.problem !== told && now.state === 'queued') console.error((told = now.problem));
+  }
+  return now;
 }
 
 try {
   await main();
 } catch (error) {
   const { code } = error as { code?: string };
+  const reply = error instanceof HttpException ? (error.getResponse() as { message?: string; fields?: Record<string, string> }) : null;
   if (error instanceof UsageError || code?.startsWith('ERR_PARSE_ARGS')) console.error(`${(error as Error).message}\n\n${HELP}`);
-  else if (error instanceof RejectedFileError) console.error(`Không nhận tệp: ${error.message}`);
-  else if (code === '23503') console.error('Trường này không có biểu ghi đó');
-  else console.error(error);
+  else if (error instanceof RejectedError) console.error(`Không nhận tệp: ${error.message}`);
+  else if (reply?.fields) console.error(Object.entries(reply.fields).map(([name, text]) => `--${FLAGS[name] ?? name}: ${text}`).join('\n') + `\n\n${HELP}`);
+  else if (error instanceof HttpException && error.getStatus() === 404) console.error('Trường này không có biểu ghi hay tài liệu số đó');
+  else console.error(reply?.message ?? error);
   process.exitCode = 1;
 }

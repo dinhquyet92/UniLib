@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Chưa có mượn trả bản in và màn hình tải tệp lên, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Chưa có mượn trả bản in, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -52,7 +52,8 @@ Ngoài API và cổng web, phần đọc online cần kho tệp SeaweedFS, máy 
 
 1. Thêm tên miền phát tệp vào `tenancy.domain` với `app = 'media'`. Tên này phải cùng tên miền gốc với cổng web (`lib.truong.edu.vn` và `media.lib.truong.edu.vn`), nếu không trình duyệt sẽ chặn cookie.
 2. Tạo bucket và khoá riêng của trường: `node scripts/tao-kho-tep.mjs <mã trường>`.
-3. Nạp tệp, tạm bằng lệnh cho tới khi có màn hình quản trị. Chạy không tham số để xem hướng dẫn:
+3. Chạy API và `apps/api/dist/worker.js` với `S3_ENDPOINT`, `SECRETS_DIR`; worker cần thêm địa chỉ ClamAV. Thiếu worker thì tệp tải lên nằm chờ quét mãi.
+4. Thủ thư tải tệp ở mục “Bản đọc online” của trang sửa biểu ghi. Kỹ thuật viên có thể nạp bằng lệnh, đi cùng một đường xử lý; chạy không tham số để xem hướng dẫn:
 
 ```bash
 node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi> --tep sach.pdf --muc read_online --can-cu publisher_contract --giay-phep "Hợp đồng 12/2026"
@@ -62,9 +63,9 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 |---|---|---|
 | `DATABASE_URL` | API, worker, các lệnh | API dùng tài khoản thuộc `unilib_app`. Worker, lệnh nạp tệp và lệnh xuất dữ liệu dùng tài khoản thuộc `unilib_worker` |
 | `MEDIA_GATEWAY_KEY` | API, media-gateway | Khoá chung, ít nhất 32 ký tự |
-| `S3_ENDPOINT`, `SECRETS_DIR` | media-gateway, lệnh nạp tệp | Kho tệp và thư mục khoá `<mã trường>/s3-*` |
+| `S3_ENDPOINT`, `SECRETS_DIR` | API, worker, media-gateway, lệnh nạp tệp | Kho tệp và thư mục khoá `<mã trường>/s3-*`. API chỉ cần `s3-upload`, worker chỉ cần `s3-worker`, media-gateway chỉ cần `s3-media`; lệnh nạp tệp cần hai khoá đầu |
 | `API_URL` | media-gateway, cổng web | Địa chỉ API trong mạng nội bộ |
-| `CLAMD_HOST`, `CLAMD_PORT` | lệnh nạp tệp | Máy quét virus |
+| `CLAMD_HOST`, `CLAMD_PORT` | worker, lệnh nạp tệp | Máy quét virus |
 | `TRUSTED_PROXIES` | API | Địa chỉ proxy và cổng web. Thiếu thì tài liệu "chỉ đọc tại thư viện" không nhận ra mạng thư viện |
 | `READ_PAGES_PER_HOUR` | API | Nhịp đọc, mặc định 1000 trang mỗi giờ |
 | `MEDIA_PORT`, `ALLOW_HTTP=1` | API, media-gateway, cổng web | Chỉ cho máy phát triển |
@@ -75,12 +76,13 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
 | `apps/api/src/auth/` | Kiểm token, nối tài khoản với hồ sơ, chặn mặc định mọi endpoint chưa khai báo quyền |
 | `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; mượn trả mới có phần đọc |
-| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn, tạo trước phân vùng nhật ký. Phải luôn có một worker chạy. Cần `OPENSEARCH_URL` |
-| `apps/api/src/ingest.ts` | Lệnh nạp PDF: quét virus, kiểm PDF, băm, cất vào kho, đặt quyền đọc |
+| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn, quét và cất tệp tải lên, tạo trước phân vùng nhật ký. Phải luôn có một worker chạy. Cần `OPENSEARCH_URL` |
+| `apps/api/src/ingest.ts` | Lệnh nạp PDF cho kỹ thuật viên, dùng chung đường xử lý với màn hình tải tệp |
 | `apps/api/src/export.ts` | Lệnh xuất sổ phí phạt và nhật ký của một trường đang rời đi ([quy trình](docs/09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) |
+| `apps/api/src/modules/repository/` | Nhận tệp từng phần, quét virus, kiểm PDF, băm, cất vào kho; màn hình bản đọc online |
 | `apps/api/test/` | Bài thử gọi chéo trường, đăng nhập, tìm kiếm |
 | `apps/api/src/modules/catalog/` | Biên mục: biểu ghi, bản in, cảnh báo trùng, nhật ký, MARC 21, lấy biểu ghi qua SRU |
-| `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
+| `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, bản đọc online, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
 | `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, trình đọc PDF, tài khoản, đăng nhập |
 | `apps/media-gateway/` | Phát tệp theo dải từ tên miền riêng, hỏi quyền API trước mỗi dải |
 | `packages/storage/` | Cửa duy nhất tới SeaweedFS, tạo bucket và khoá cho từng trường |

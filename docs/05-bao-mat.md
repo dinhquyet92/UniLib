@@ -72,14 +72,16 @@ này [2]. Phán quyết đó không ràng buộc Việt Nam, nhưng cho thấy r
 
 ## 5.4. Xử lý tệp nộp
 
-1. Tải lên bằng URL ký sẵn vào bucket cách ly `unilib-quarantine` trên SeaweedFS, giới hạn dung lượng và loại tệp, kiểm chữ ký nhị phân thay vì đuôi tệp.
+1. Trình duyệt gửi tệp qua API, từng phần 8 MB, vào bucket cách ly `unilib-quarantine`. API duyệt cỡ tệp trước khi nhận, từ chối phần thừa hay thiếu, kiểm chữ ký nhị phân thay vì đuôi tệp. Trình duyệt không bao giờ nhận địa chỉ, khoá hay URL ký sẵn của SeaweedFS.
 2. Container dùng một lần: không mạng, không quyền root, hệ tệp chỉ đọc, giới hạn CPU, RAM, thời gian.
 3. Quét virus; loại JavaScript, tệp đính kèm, hành động tự chạy trong PDF; dựng lại thành bản đọc.
 4. Bản đọc sang `unilib-serving`. Bản gốc sang `unilib-originals` (khoá chống xoá), chỉ thủ thư tải được, kèm cảnh báo.
 5. Nội dung phát từ **tên miền riêng**, `Content-Disposition` và CSP chặt, để tệp độc không chạy trong ngữ cảnh của cổng thư viện.
 
-**Hiện có** lệnh nạp PDF cho nhân viên: kiểm chữ ký tệp, quét ClamAV, tính SHA-256, đọc thử PDF trong tiến trình con bị cắt quyền và giới hạn bộ nhớ, thời gian. PDF có JavaScript, tệp đính kèm hay hành động tự chạy bị **từ chối**, chưa tự làm sạch và dựng lại.
-Chưa có container không mạng, tải lên từ trình duyệt và OCR; tệp quét không có lớp văn bản vẫn nhận nhưng có cảnh báo.
+**Hiện có** màn hình tải PDF cho thủ thư và lệnh cho kỹ thuật viên, cùng một đường xử lý. API chỉ có khoá ghi vào khu cách ly; worker mới đọc được khu cách ly và ghi vào kho. Worker kiểm chữ ký tệp, quét ClamAV, tính SHA-256, đọc thử PDF trong tiến trình con bị cắt quyền và giới hạn bộ nhớ, thời gian. PDF có JavaScript, tệp đính kèm hay hành động tự chạy bị **từ chối**, chưa tự làm sạch và dựng lại.
+Mỗi lần đọc lại tệp từ khu cách ly đều băm lại và so với bản đã quét. Chỉ khi cất xong mới ghi CSDL, trong một giao dịch, nên tệp chưa sạch không có đường nào tới bạn đọc. Worker giữ việc theo hạn 60 giây: chết giữa chừng thì worker khác làm lại, không sinh hai phiên bản.
+Lượt gửi dở quá 1 giờ tự huỷ và được dọn; tệp nhiễm giữ ở khu cách ly 7 ngày để xem lại.
+Chưa có container không mạng và OCR; tệp quét không có lớp văn bản vẫn nhận nhưng có cảnh báo.
 
 ## 5.5. Hạ tầng và phát triển an toàn
 

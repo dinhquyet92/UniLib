@@ -5,7 +5,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     database: { url: env.DATABASE_URL, max: positive('DATABASE_POOL_MAX', env.DATABASE_POOL_MAX, 20) },
     /** Không đặt: tìm kiếm chạy ở chế độ đơn giản trên PostgreSQL. */
     openSearchUrl: env.OPENSEARCH_URL || null,
-    /** Kho tệp và máy quét virus: chỉ lệnh nạp tệp dùng, API không chạm tới. */
+    /** API chỉ ghi vào khu cách ly (khoá s3-upload); worker quét rồi cất vào kho (khoá s3-worker, clamd). */
     s3Endpoint: env.S3_ENDPOINT || 'http://127.0.0.1:8333',
     secretsDir: env.SECRETS_DIR || '/run/secrets/unilib',
     clamd: { host: env.CLAMD_HOST || '127.0.0.1', port: positive('CLAMD_PORT', env.CLAMD_PORT, 3310) },
