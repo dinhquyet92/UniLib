@@ -143,11 +143,16 @@ Màn hình quản trị nền tảng dùng tài khoản `unilib_platform`, chỉ
 | Vai trò | Làm được | Không làm được |
 |---|---|---|
 | Quản trị nền tảng | Tạo, tạm dừng trường; tên miền, hạn mức | Xem bạn đọc, tài liệu, lịch sử mượn của trường |
-| Quản trị trường | Nhận diện, đăng nhập, LMS, quy chế, phân quyền trong trường | Thấy trường khác |
+| Quản trị trường | Nhận diện, đăng nhập, LMS, quy chế, phân quyền trong trường | Xem dữ liệu nghiệp vụ khi chưa có vai trò của việc đó; thấy trường khác |
 
-Khi cần hỗ trợ, người của trường duyệt một quyền truy cập **có lý do, tối đa 4 giờ**, ghi vào `tenancy.support_access`. Bảng này chỉ thêm, không sửa, không xoá.
+**Quản trị không xem dữ liệu nghiệp vụ.** Vai trò quản trị, ở nền tảng hay ở trường, không kèm quyền xem bạn đọc, lượt mượn, lịch sử đọc hay biểu ghi. Ai cần xem phải được trường cấp đúng vai trò của việc đó (ví dụ `cataloger`) trong `iam.role_grant`.
 
-> **Chưa có:** bảng trên mới là sổ ghi. Chưa có cơ chế nào cho người vận hành vào dữ liệu của trường trong thời hạn đó; quy trình đang chờ quyết định ([mục 11.6](11-ra-soat-schema.md#116-cần-người-dùng-quyết)).
+**Hỗ trợ kỹ thuật** cũng đi đường đó, không có lối vào riêng: trường tạo hồ sơ cho người hỗ trợ, cấp vai trò cần thiết và đặt `expires_at`. Hết hạn là mất quyền ngay ở yêu cầu kế tiếp.
+
+CSDL giữ quy tắc này: `unilib_platform` chỉ chạm được `tenancy.tenant` và `tenancy.domain`. Nó không sửa được cấu hình đăng nhập, vì đổi được máy chủ định danh là giả được mọi tài khoản của trường.
+
+> **Giới hạn cần biết.** Người giữ tài khoản superuser của PostgreSQL, mật khẩu của `unilib_app`, `unilib_worker` hay máy chủ vẫn đọc được dữ liệu. Các mật khẩu này chỉ để trong Vault cho tiến trình dùng, không giao cho quản trị viên; mỗi lần lấy ra phải có hai người và để lại nhật ký.
+> **Chưa có** màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, nên hiện hai việc này vẫn phải chạy lệnh SQL lúc cài đặt.
 
 ## 9.6. Thêm, khôi phục và gỡ một trường
 
@@ -172,7 +177,7 @@ Xoá nhầm trong ứng dụng thường xử lý được bằng trạng thái 
    node apps/api/dist/export.js --truong <mã trường> --thu-muc <thư mục mới>
    ```
 
-   Lệnh ghi `so-phi-phat.csv`, `nhat-ky.jsonl` và `tom-tat.json` (số dòng, số dư, SHA-256), rồi mới ghi `exported_at`. Hỏng giữa chừng thì trường vẫn coi là chưa xuất. Tệp có họ tên và mã sinh viên: chuyển cho trường qua kênh mã hoá rồi xoá bản tạm.
+   Lệnh ghi `so-phi-phat.csv`, `nhat-ky.jsonl` và `tom-tat.json` (số dòng, số dư, SHA-256), rồi mới ghi `exported_at`. Hỏng giữa chừng thì trường vẫn coi là chưa xuất. Tệp có họ tên và mã sinh viên và **chưa được mã hoá**: để đúng quy tắc ở [mục 9.5](#95-ai-quản-lý), người của trường phải là người chạy lệnh hoặc có mặt và nhận tệp trực tiếp.
 4. **Bàn giao:** trường đối chiếu số dư và SHA-256, ký nhận. Sổ phí phạt phải lưu theo quy định kế toán của trường.
 5. **Sau 30 ngày kể từ bước 2,** superuser gọi `SELECT tenancy.purge_tenant('<mã trường>')`. Hàm này xoá dòng của trường ở mọi bảng có `tenant_id`, kể cả bảng thêm về sau. Nó từ chối khi chưa xuất, khi bản xuất có từ trước lúc đóng, hoặc khi có dòng sổ phí phạt hay nhật ký ghi sau lần xuất.
 6. **Xoá phần ngoài CSDL bằng tay:** ba bucket và danh tính S3, chỉ mục OpenSearch, bí mật trong Vault, bản ghi DNS và chứng chỉ. Chưa có lệnh gộp.
@@ -186,7 +191,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **91/91 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **92/92 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;

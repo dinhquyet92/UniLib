@@ -68,18 +68,8 @@ CREATE TABLE tenancy.integration (
     '$.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "^(client_secret|secret|password|private_key|token)$")'))
 );
 
--- Hỗ trợ kỹ thuật vào dữ liệu của trường: trường duyệt, có hạn, để lại dấu vết.
-CREATE TABLE tenancy.support_access (
-  id           uuid PRIMARY KEY DEFAULT uuidv7(),
-  tenant_id    uuid NOT NULL REFERENCES tenancy.tenant,
-  operator     text NOT NULL,
-  approved_by  text NOT NULL,                     -- người của trường
-  reason       text NOT NULL CHECK (length(reason) >= 10),
-  granted_at   timestamptz NOT NULL DEFAULT now(),
-  expires_at   timestamptz NOT NULL,
-  CHECK (approved_by <> operator),
-  CHECK (expires_at > granted_at AND expires_at <= granted_at + interval '4 hours')
-);
+-- Không có lối vào riêng cho người vận hành. Ai cần xem dữ liệu nghiệp vụ, kể cả để hỗ trợ kỹ thuật,
+-- phải có hồ sơ trong trường và được cấp đúng vai trò ở iam.role_grant, có expires_at nếu chỉ tạm thời.
 
 -- Ứng dụng không đọc được các bảng trên, chỉ gọi các lối vào hẹp dưới đây.
 -- Tên miền lạ, chưa xác minh hoặc trường không hoạt động: không có dòng nào, trả 404.
@@ -892,8 +882,6 @@ CREATE TRIGGER audit_append_only  BEFORE UPDATE OR DELETE ON platform.audit_log
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
 CREATE TRIGGER ledger_append_only BEFORE UPDATE OR DELETE ON circulation.ledger
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
-CREATE TRIGGER support_append_only BEFORE UPDATE OR DELETE ON tenancy.support_access
-  FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
 
 -- ============================================================ DISCOVERY (tìm kiếm)
 CREATE SCHEMA discovery;
@@ -1086,9 +1074,10 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA iam, catalog, repository, access, circulation
   engagement, platform, discovery GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO unilib_app;
 GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration, tenancy.my_domain TO unilib_app;
 GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
-GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,
-  tenancy.support_access TO unilib_platform;
-GRANT DELETE ON tenancy.domain, tenancy.integration TO unilib_platform;
+-- Không có tenancy.integration: ai đổi được máy chủ định danh của trường thì giả được mọi tài khoản của
+-- trường đó, tức xem được dữ liệu nghiệp vụ. Cấu hình đăng nhập là việc của quản trị trường.
+GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain TO unilib_platform;
+GRANT DELETE ON tenancy.domain TO unilib_platform;
 REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants(), tenancy.closing_tenant(text),
   tenancy.mark_exported(), platform.ensure_audit_partitions() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION tenancy.resolve(text) TO unilib_app;
