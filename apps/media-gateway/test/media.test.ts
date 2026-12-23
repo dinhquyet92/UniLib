@@ -119,7 +119,8 @@ beforeAll(async () => {
   idp = await TestIdp.start({});
   [a, b] = [await createSchool(admin, 'ma'), await createSchool(admin, 'mb')];
   for (const school of [a, b]) {
-    await admin.query(`INSERT INTO tenancy.domain VALUES ($1, $2, 'media', true, now())`, [`media.${school.host}`, school.id]);
+    for (const name of ['media', 'repo'])
+      await admin.query('INSERT INTO tenancy.domain VALUES ($1, $2, $3, true, now())', [`${name}.${school.host}`, school.id, name]);
     await admin.query(`INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES ($1, 'oidc', $2)`,
       [school.id, { issuer: idp.issuer, web_client_id: `web-${school.slug}`, code_claim: 'student_code' }]);
     await provisionTenant(school.slug, { endpoint: S3, admin: S3_ADMIN, secretsDir, retentionDays: 1 });
@@ -375,6 +376,72 @@ describe('Quyền đọc', () => {
     expect((await api(b, `/v1/instances/${rows[0].id}/readings`)).body).toEqual([]);
     await admin.query(`UPDATE access.policy SET level = 'closed' WHERE digital_object_id = $1`, [object]);
     expect(await list()).toEqual([]);
+  });
+});
+
+describe('Tệp mở ở tên miền kho, cho LMS', () => {
+  const content = (school: School, id: string, headers: Record<string, string> = {}, method = 'GET') => new Promise<Reply>((resolve, reject) => {
+    httpRequest({ port: gatewayPort, host: '127.0.0.1', path: `/server/api/core/bitstreams/${id}/content`, method, headers: { host: `repo.${school.host}`, ...headers } }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (c: Buffer) => chunks.push(c)).on('error', reject)
+        .on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) }));
+    }).on('error', reject).end();
+  });
+
+  it('Không cần vé hay Origin: cả tệp, hoặc đúng dải đã xin', async () => {
+    const id = await document(a, { level: 'open' });
+    const whole = await content(a, id);
+    expect(whole.status).toBe(200);
+    expect(whole.body.equals(pdf)).toBe(true);
+    expect(whole.headers).toMatchObject({ 'content-type': 'application/pdf', 'accept-ranges': 'bytes', 'content-length': String(pdf.length), 'x-content-type-options': 'nosniff' });
+    expect(whole.headers['content-disposition']).toMatch(/^attachment; filename="Dai so nang cao - Toan van\.pdf"/);
+    expect(JSON.stringify(whole.headers)).not.toMatch(/8333|serving/);
+    const etag = String(whole.headers.etag);
+
+    const range = async (value: string, more = {}) => {
+      const { status, headers, body } = await content(a, id, { range: value, ...more });
+      return [status, headers['content-range'], body.length];
+    };
+    const size = pdf.length;
+    expect(await range('bytes=0-0')).toEqual([206, `bytes 0-0/${size}`, 1]); // cách dự phòng của LMS
+    expect(await range('bytes=100-')).toEqual([206, `bytes 100-${size - 1}/${size}`, size - 100]);
+    expect(await range('bytes=-7')).toEqual([206, `bytes ${size - 7}-${size - 1}/${size}`, 7]);
+    expect((await range(`bytes=${size}-`)).slice(0, 2)).toEqual([416, `bytes */${size}`]);
+    expect(await range('bytes=0-1,5-6')).toEqual([200, undefined, size]);
+    expect(await range('bytes=0-0', { 'if-range': etag })).toEqual([206, `bytes 0-0/${size}`, 1]);
+    expect(await range('bytes=0-0', { 'if-range': '"cu"' })).toEqual([200, undefined, size]);
+
+    const head = await content(a, id, {}, 'HEAD');
+    expect([head.status, head.headers['content-length'], head.body.length]).toEqual([200, String(size), 0]);
+    expect((await content(a, id, { range: 'bytes=0-0' }, 'HEAD')).status).toBe(206);
+    expect((await content(a, id, {}, 'POST')).status).toBe(403); // chỉ GET và HEAD được miễn Origin
+  });
+
+  it('Tệp hạn chế: 401. Không có, đã đóng, đã gỡ, của trường khác: 404. Không phát byte nào', async () => {
+    for (const policy of [{ level: 'authenticated' }, { level: 'read_online' }, { level: 'open', embargo: '2099-01-01' }, { level: 'open', valid: '[2020-01-01,2021-01-01)' }, { level: 'open', onsite: true }]) {
+      for (const headers of [{}, { range: 'bytes=0-0' }] as Record<string, string>[]) {
+        const reply = await content(a, await document(a, policy), headers);
+        expect([reply.status, reply.body.toString()], JSON.stringify(policy)).toEqual([401, '{"reason":"restricted"}']);
+      }
+    }
+    const open = await document(a, { level: 'open' });
+    for (const [school, id] of [[b, open], [a, randomUUID()], [a, 'x'], [a, await document(a, { level: 'closed' })]] as const) {
+      const reply = await content(school, id);
+      expect([reply.status, reply.body.toString()], id).toEqual([404, '{"reason":"not_found"}']);
+    }
+    expect((await content(a, open)).status).toBe(200);
+    await admin.query(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = (SELECT instance_id FROM repository.digital_object WHERE id = $1)`, [open]);
+    expect((await content(a, open)).status).toBe(404);
+  });
+
+  it('Địa chỉ tải thẳng chỉ có khi ai cũng tải được', async () => {
+    const urlOf = async (policy: Policy) => {
+      const id = await document(a, policy);
+      return [(await inSchool(a, () => app.get(ReadSessions).object(id, { principal: null, ip: null })))?.openUrl, `http://repo.${a.host}/server/api/core/bitstreams/${id}/content`];
+    };
+    const [given, expected] = await urlOf({ level: 'open' });
+    expect(given).toBe(expected);
+    for (const policy of [{ level: 'authenticated' }, { level: 'open', embargo: '2099-01-01' }, { level: 'closed' }]) expect((await urlOf(policy))[0]).toBeNull();
   });
 });
 

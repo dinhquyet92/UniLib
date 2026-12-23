@@ -186,7 +186,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **93/93 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **96/96 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
@@ -223,6 +223,8 @@ Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn
 - vé của trường này không dùng được ở tên miền phát tệp của trường khác; vé của người khác, vé hết hạn, vé chép sang trình duyệt khác đều bị từ chối;
 - embargo, giấy phép hết hạn, sai nhóm, ngoài mạng thư viện: từ chối kèm lý do; gỡ tài liệu khi đang đọc thì dải kế tiếp đã bị chặn;
 - tài liệu giới hạn N người không bao giờ có quá N lượt đọc cùng lúc; mỗi trường chỉ có khoá S3 của mình.
+
+**Giao diện cho LMS**, [DSpace và OAI-PMH](../apps/api/test/dspace.test.ts) và [đóng vai LMS với bản build thật](../apps/web/test/lms.mjs): mã tài liệu, mã tệp, handle và định danh OAI của trường này mang sang tên miền trường khác đều như không tồn tại; tệp hạn chế không phát byte nào; địa chỉ lạ gửi vào ô hỏi quyền không được gọi tới.
 
 **Trọn luồng**, [bằng trình duyệt thật](../apps/admin/test/tron-luong.mjs): thủ thư nhập sách và bản in, công bố, nạp PDF; bạn đọc tìm không dấu, thấy bản in, đăng nhập và đọc; thủ thư gỡ thì trình đọc dừng và kết quả tìm biến mất.
 

@@ -46,7 +46,7 @@ TEST_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres pnpm test
 PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
 ```
 
-Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3996 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
+Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3995 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
 
 ## Git
 

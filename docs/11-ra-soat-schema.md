@@ -94,7 +94,7 @@ Nhánh `claude/sua-luoc-do` xếp trên PR số 4 rồi PR số 5, và đã gộ
 |---|---|---|
 | 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT. Worker gọi `platform.ensure_audit_partitions()` lúc khởi động và mỗi 6 giờ, giữ sẵn 3 tháng tới, báo lỗi khi thiếu ([mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân)). Hàm không có tham số, ranh giới tháng theo UTC, chạy cùng lúc được và không chặn người đang ghi. **Chưa có** việc tự gỡ phân vùng quá 24 tháng |
 | 2. `purge_tenant` và sổ phí phạt | Đã sửa | Phải xuất sau khi đóng trường, và không có dòng nào ghi sau lần xuất. Lệnh `dist/export.js` xuất sổ phí phạt, nhật ký rồi ghi `exported_at`; quy trình ở [mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường). Đã kiểm với các bảng của Biên mục và Trình đọc |
-| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Chưa có mã nào cấp handle, nên chưa cần đổi |
+| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Công bố từng cuốn và cấp bù (mỗi lần 200 cuốn) đều là giao dịch ngắn, nên chưa cần đổi. Nhập hàng loạt sau này cũng phải chia lô như vậy |
 | 4. `active_tenants()` | Đã sửa | Vai trò `unilib_worker` riêng cho worker và lệnh vận hành. API không còn quyền này |
 | 5. Quyền bảng tạo sau | Đã sửa | `ALTER DEFAULT PRIVILEGES`, áp dụng khi migration chạy bằng cùng tài khoản đã nạp `schema.sql` |
 | 6. `support_access` | Chờ quyết định | Xem [mục 11.6](#116-cần-người-dùng-quyết). Mục 9.5 đã ghi rõ là chưa có |

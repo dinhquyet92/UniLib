@@ -35,6 +35,6 @@ const OPENSEARCH = Symbol('OPENSEARCH');
         search && new Indexer(db, tenants, catalog, online, search),
     },
   ],
-  exports: [Indexer],
+  exports: [Indexer, SearchService],
 })
 export class DiscoveryModule {}

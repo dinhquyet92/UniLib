@@ -14,6 +14,8 @@ export interface Subject {
   readonly courseIds: readonly string[];
 }
 
+export const ANONYMOUS: Subject = { signedIn: false, personId: null, affiliations: [], courseIds: [] };
+
 export interface Resource {
   readonly published: boolean;
   /** null: chưa có chính sách, nghĩa là không ai đọc. */

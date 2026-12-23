@@ -27,7 +27,7 @@ CREATE TABLE tenancy.tenant (
   id              uuid PRIMARY KEY DEFAULT uuidv7(),
   slug            text NOT NULL UNIQUE CHECK (slug ~ '^[a-z][a-z0-9]{1,20}$'),
   name            text NOT NULL,
-  handle_prefix   text UNIQUE,                    -- '20.500.12345', của riêng từng trường
+  handle_prefix   text UNIQUE CHECK (handle_prefix ~ '^[0-9]+(\.[0-9]+)*$'),  -- '20.500.12345', của riêng từng trường
   status          text NOT NULL DEFAULT 'provisioning'
                   CHECK (status IN ('provisioning','active','suspended','closing')),
   closing_at      timestamptz,                    -- bắt đầu rời đi; xoá được sau 30 ngày
@@ -52,7 +52,7 @@ CREATE TABLE tenancy.domain (
   domain       text PRIMARY KEY                   -- một tên miền chỉ thuộc một trường
                CHECK (domain ~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$'),
   tenant_id    uuid NOT NULL REFERENCES tenancy.tenant,
-  app          text NOT NULL CHECK (app IN ('web','admin','media')),
+  app          text NOT NULL CHECK (app IN ('web','admin','media','repo')),  -- repo: giao diện DSpace và OAI-PMH
   is_primary   boolean NOT NULL DEFAULT false,    -- dùng cho URL chuẩn, sitemap, email
   verified_at  timestamptz                        -- đã chứng minh sở hữu qua bản ghi DNS
 );
@@ -224,6 +224,8 @@ CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ ng�
 CREATE INDEX ON catalog.instance (tenant_id, work_id);
 CREATE INDEX instance_harvest ON catalog.instance (tenant_id, updated_at, id)  -- OAI-PMH
   WHERE first_public_at IS NOT NULL;
+CREATE INDEX instance_newest ON catalog.instance (tenant_id, first_public_at DESC, id DESC)
+  WHERE visibility = 'public';               -- LMS bấm Tìm với ô trống
 
 CREATE INDEX instance_recent ON catalog.instance (tenant_id, updated_at DESC, id DESC);
 CREATE INDEX ON catalog.instance (tenant_id, title_key);
@@ -289,6 +291,8 @@ CREATE TABLE catalog.identifier (
 CREATE INDEX ON catalog.identifier (tenant_id, instance_id);
 CREATE UNIQUE INDEX one_target_per_handle     -- liên kết cố định chỉ trỏ một nơi
   ON catalog.identifier (tenant_id, value) WHERE scheme = 'handle';
+CREATE UNIQUE INDEX one_handle_per_instance   -- và mỗi tài liệu giữ mãi một liên kết
+  ON catalog.identifier (tenant_id, instance_id) WHERE scheme = 'handle';
 CREATE TABLE catalog.handle_counter (        -- mỗi trường một dãy số, không dùng lại
   tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   last_value  bigint NOT NULL,
@@ -976,14 +980,15 @@ LANGUAGE sql AS $$
   ON CONFLICT (tenant_id, instance_id) DO UPDATE SET token = EXCLUDED.token
 $$;
 
--- Tham số thứ nhất: thay đổi ở bảng này kéo theo những biểu ghi nào.
+-- Tham số thứ nhất: thay đổi ở bảng này kéo theo những biểu ghi nào. Cũng ghi updated_at của biểu ghi,
+-- để bên thu thập OAI-PMH thấy cả khi chỉ đổi tác giả, chủ đề, tệp hay quyền đọc.
 CREATE FUNCTION discovery.touch() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE r jsonb; t uuid; k uuid;
+DECLARE r jsonb; t uuid; k uuid; ids uuid[];
 BEGIN
   FOR r IN SELECT x FROM unnest(ARRAY[to_jsonb(OLD), to_jsonb(NEW)]) x WHERE x IS NOT NULL LOOP
     t := (r->>'tenant_id')::uuid;
     k := (r->>TG_ARGV[1])::uuid;
-    PERFORM discovery.enqueue(t, CASE TG_ARGV[0]
+    ids := CASE TG_ARGV[0]
       WHEN 'instance' THEN ARRAY[k]
       WHEN 'object' THEN ARRAY(
         SELECT instance_id FROM repository.digital_object WHERE tenant_id = t AND id = k)
@@ -994,7 +999,15 @@ BEGIN
       WHEN 'authority' THEN ARRAY(
         SELECT instance_id FROM catalog.contribution WHERE tenant_id = t AND authority_id = k
         UNION SELECT instance_id FROM catalog.instance_subject WHERE tenant_id = t AND authority_id = k)
-    END);
+    END;
+    -- Biểu ghi trước, hàng đợi sau: cùng thứ tự khoá với người đang sửa biểu ghi.
+    IF TG_TABLE_NAME <> 'instance' THEN
+      UPDATE catalog.instance i SET updated_at = now()
+        FROM (SELECT id FROM catalog.instance WHERE tenant_id = t AND id = ANY (ids) AND updated_at < now()
+               ORDER BY id FOR NO KEY UPDATE) x
+       WHERE i.tenant_id = t AND i.id = x.id;
+    END IF;
+    PERFORM discovery.enqueue(t, ids);
   END LOOP;
   RETURN NULL;
 END $$;
@@ -1006,9 +1019,12 @@ CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.instance_
   FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
 CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.identifier
   FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.instance_collection
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
 CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON repository.digital_object
   FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
-CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON repository.file
+-- Chỉ các cột đổi nội dung bạn đọc nhận được: kiểm toàn vẹn định kỳ không được làm cả kho thành "vừa sửa".
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OF digital_object_id, version, role, media_type, byte_size, scan_status OR DELETE ON repository.file
   FOR EACH ROW EXECUTE FUNCTION discovery.touch('object', 'digital_object_id');
 CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON access.policy
   FOR EACH ROW EXECUTE FUNCTION discovery.touch('object', 'digital_object_id');

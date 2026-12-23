@@ -38,6 +38,13 @@ export class Api {
     return reply.body as Grant;
   }
 
+  /** Tệp mở, không cần vé. */
+  async publicFile(host: string, objectId: string): Promise<Grant> {
+    const reply = await this.call(host, '/v1/media/public', { objectId });
+    if (reply.status !== 200) throw new Error(`API trả về ${reply.status} khi hỏi tệp mở`);
+    return reply.body as Grant;
+  }
+
   /** Tên miền của các cổng được gọi sang đây. null: tên miền này không thuộc trường nào. */
   webHosts(host: string): Promise<string[] | null> {
     const cached = this.origins.get(host);

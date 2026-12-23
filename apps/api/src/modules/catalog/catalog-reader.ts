@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import type { Scope } from './public-records.js';
 
 export type InstanceKind =
   | 'book' | 'textbook' | 'thesis' | 'article' | 'journal' | 'dataset' | 'audio' | 'video' | 'map' | 'learning_object' | 'learning_resource' | 'other';
@@ -20,6 +21,7 @@ export interface IndexableInstance extends InstanceCard {
   readonly subjects: string[];
   readonly identifiers: string[];
   readonly publicSince: string;
+  readonly collections: string[];
 }
 
 /** Đọc danh mục. Không câu nào nhắc tới tenant_id: RLS lọc theo trường của giao dịch. */
@@ -57,7 +59,9 @@ export class CatalogReader {
                        unnest(a.label || a.variants) n
                       WHERE s.tenant_id = i.tenant_id AND s.instance_id = i.id) AS subjects,
                ARRAY(SELECT value FROM catalog.identifier d
-                      WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id) AS identifiers
+                      WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id) AS identifiers,
+               ARRAY(SELECT collection_id::text FROM catalog.instance_collection m
+                      WHERE m.tenant_id = i.tenant_id AND m.instance_id = i.id) AS collections
           FROM catalog.instance i WHERE id = ANY(${ids}::uuid[]) AND visibility = 'public'`),
     );
   }
@@ -76,13 +80,15 @@ export class CatalogReader {
    * Tìm đơn giản khi OpenSearch hỏng: đủ mọi từ, không dấu, trong nhan đề hoặc tác giả;
    * hoặc đúng ISBN, DOI, handle. words đã bỏ dấu và chỉ gồm chữ, số.
    */
-  async simpleSearch(words: readonly string[], identifiers: readonly string[], limit: number, offset: number) {
+  async simpleSearch(words: readonly string[], identifiers: readonly string[], { collection, digital }: Scope, limit: number, offset: number) {
     const patterns = words.map((word) => `%${word}%`);
     const rows = await this.db.transaction(async (tx) => {
       await tx.query(sql`SELECT set_config('statement_timeout', '3000', true)`);
       return tx.query<{ id: string; total: string }>(sql`
         SELECT id, count(*) OVER () AS total FROM catalog.instance i
          WHERE visibility = 'public'
+           AND (${collection}::uuid IS NULL OR i.id IN (SELECT instance_id FROM catalog.instance_collection WHERE collection_id = ${collection}))
+           AND (NOT ${digital}::boolean OR i.id IN (SELECT instance_id FROM access.online_object))
            AND (lower(public.unaccent(title)) LIKE ALL (${patterns})
                 OR id IN (SELECT instance_id FROM catalog.identifier WHERE value = ANY (${identifiers}))
                 OR id IN (SELECT instance_id FROM catalog.contribution

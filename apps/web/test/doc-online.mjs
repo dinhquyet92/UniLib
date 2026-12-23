@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, devices } from 'playwright-core';
+import { lms, startRepo } from './lms.mjs';
 import { provisionTenant } from '../../../packages/storage/dist/index.js';
 
 const run = promisify(execFile);
@@ -35,13 +36,15 @@ export const launch = () =>
 
 export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port, signIn }) {
   const { env, media } = await startMedia(slugs, secrets);
+  const repo = await startRepo();
   const browser = await launch();
   const shot = async (page, name) => {
     if (process.env.SHOTS_DIR) await page.screenshot({ path: join(process.env.SHOTS_DIR, `${name}.png`) });
   };
   try {
     const file = join(secrets, 'thu.pdf');
-    writeFileSync(file, await makeBook(browser));
+    const pdf = await makeBook(browser);
+    writeFileSync(file, pdf);
     const url = (host, path) => `http://${host}:${port}${path}`;
     const instance = (slug, title) => sql(
       `INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
@@ -107,6 +110,11 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     await shot(guest, 'chua-mo');
     assert.equal((await guest.goto(url(B, `/vi/doc/${open.taiLieuSo}`))).status(), 404);
     console.log('Khách: đọc được sách mở; tài liệu khác nói rõ lý do; mở chéo trường: 404');
+
+    // Tài liệu ở đây chèn thẳng vào CSDL nên chưa có handle; công bố qua ứng dụng thủ thư thì có ngay.
+    sql(`INSERT INTO catalog.identifier (tenant_id, instance_id, scheme, value)
+         SELECT tenant_id, id, 'handle', '20.500.99999/900001' FROM catalog.instance WHERE id = '${open.instanceId}'`);
+    await lms({ hosts: [A, B], port, pdf, open, read, embargo, visitor, idp, signIn });
 
     // Bạn đọc trên máy tính: phím, tìm, mục lục, phóng to
     const desk = await visitor('SV-1');
@@ -232,6 +240,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
   } finally {
     await browser.close();
     media.kill();
+    repo.close();
   }
 }
 

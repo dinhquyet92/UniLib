@@ -139,11 +139,13 @@ export async function banDocOnline({ staff, online, secrets, sql, shot }) {
   await staff.keyboard.press('Enter');
   await staff.getByRole('dialog').waitFor();
   await staff.keyboard.press('Escape');
-  await staff.getByRole('dialog').waitFor({ state: 'detached' });
+  // Theo thẻ chứ không theo vai trò: hộp thoại vừa ẩn thì đã hết vai trò, nhưng React chưa gỡ xong và sẽ nuốt lần Enter kế tiếp.
+  await staff.locator('dialog').waitFor({ state: 'detached' });
   assert.match(await staff.evaluate(() => document.activeElement.getAttribute('aria-label') ?? ''), /Tải phiên bản mới của Toàn văn/);
   await staff.keyboard.press('Enter');
   const chooser = staff.waitForEvent('filechooser');
-  await staff.getByLabel('Tệp PDF').last().focus();
+  // Tìm trong hộp thoại: biểu mẫu thêm tệp ở phía sau cũng có ô cùng tên, và hộp thoại có thể chưa kịp mở.
+  await staff.getByRole('dialog').getByLabel('Tệp PDF').focus();
   await staff.keyboard.press('Enter');
   await (await chooser).setFiles({ name: 'ban-2.pdf', mimeType: 'application/pdf', buffer: makePdf({ pages: 7 }) });
   await staff.getByRole('dialog').getByText('Đã chọn').waitFor();

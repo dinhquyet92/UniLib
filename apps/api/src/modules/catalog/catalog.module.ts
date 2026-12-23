@@ -7,8 +7,10 @@ import { CirculationModule, ItemStates } from '../circulation/public.js';
 import { CatalogReader } from './catalog-reader.js';
 import { CatalogingController } from './cataloging.controller.js';
 import { CatalogingService } from './cataloging.service.js';
+import { Handles } from './handles.js';
 import { ItemEditor } from './item-editor.js';
 import { MarcImporter } from './marc-importer.js';
+import { PublicRecords } from './public-records.js';
 import { SruClient } from './sru-client.js';
 
 @Controller('v1/instances')
@@ -52,10 +54,28 @@ class InstanceController {
   }
 }
 
+@Controller('v1/handles')
+class HandleController {
+  constructor(@Inject(PublicRecords) private readonly records: PublicRecords) {}
+
+  /** Cổng web hỏi khi có người mở liên kết cố định. */
+  @Get(':prefix/:suffix')
+  @Access('public')
+  async find(@Param('prefix') prefix: string, @Param('suffix') suffix: string) {
+    const found = await this.records.byHandle(`${prefix}/${suffix}`);
+    if (!found) throw new NotFoundException();
+    return found;
+  }
+}
+
 @Module({
   imports: [AccessModule, CirculationModule],
-  controllers: [InstanceController, CatalogingController],
-  providers: [CatalogReader, CatalogingService, ItemEditor, MarcImporter, SruClient],
-  exports: [CatalogReader],
+  controllers: [InstanceController, HandleController, CatalogingController],
+  providers: [
+    CatalogReader, CatalogingService, ItemEditor, MarcImporter, SruClient,
+    { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
+    { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
+  ],
+  exports: [CatalogReader, Handles, PublicRecords],
 })
 export class CatalogModule {}

@@ -1,4 +1,4 @@
-import type { InstanceKind } from '../catalog/public.js';
+import type { InstanceKind, Scope } from '../catalog/public.js';
 import { identifierForms, words } from './text.js';
 
 export const KINDS = {
@@ -25,6 +25,9 @@ export interface SearchRequest {
   readonly ready: boolean;
   readonly sort: 'relevance' | 'newest';
   readonly page: number;
+  /** Mặc định PAGE_SIZE. */
+  readonly pageSize?: number;
+  readonly scope?: Scope;
 }
 export const PAGE_SIZE = 20;
 export const MAX_PAGE = 50;
@@ -74,16 +77,19 @@ export function buildQuery(request: SearchRequest, day: string, loose = false): 
       : [],
     languages: request.languages.length ? [{ terms: { language: request.languages } }] : [],
     ready: request.ready ? [{ term: { ready: day } }] : [],
+    collection: request.scope?.collection ? [{ term: { collections: request.scope.collection } }] : [],
+    digital: request.scope?.digital ? [{ term: { digital: true } }] : [],
   };
   // Số bên cạnh mỗi lựa chọn tính theo các bộ lọc KHÁC, để biết chọn thêm thì được bao nhiêu.
   const facet = (own: string, count: object) => ({
     filter: { bool: { filter: Object.entries(filters).flatMap(([name, clauses]) => (name === own ? [] : clauses)) } },
     aggs: { count },
   });
+  const pageSize = request.pageSize ?? PAGE_SIZE;
   const newest = request.sort === 'newest' || words(q).length === 0;
   return {
-    size: PAGE_SIZE,
-    from: (request.page - 1) * PAGE_SIZE,
+    size: pageSize,
+    from: (request.page - 1) * pageSize,
     track_total_hits: true,
     stored_fields: '_none_',
     docvalue_fields: ['id'],

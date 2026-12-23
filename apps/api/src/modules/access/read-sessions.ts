@@ -3,9 +3,10 @@ import { NotImplementedException, ServiceUnavailableException } from '@nestjs/co
 import type { Principal } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import type { Addresses } from '../../tenancy/addresses.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
 import { type DigitalObject, isOnsite, loadMember, loadObjects } from './access-facts.js';
-import { type Action, type Decision, decide, type Subject } from './decide.js';
+import { type Action, ANONYMOUS, type Decision, decide, type Subject } from './decide.js';
 import { today } from './online-access.js';
 
 const TICKET_MINUTES = 5;
@@ -13,7 +14,6 @@ const TICKET_MINUTES = 5;
 const LOAN_MINUTES = 15;
 const SESSION_HOURS = 12;
 const SLOW_MS = 1_500;
-const ANONYMOUS: Subject = { signedIn: false, personId: null, affiliations: [], courseIds: [] };
 
 export interface Reader {
   readonly principal: Principal | null;
@@ -55,7 +55,7 @@ export type Grant =
       readonly fileName: string;
       readonly delayMs: number;
     }
-  | { readonly ok: false; readonly status: 401 | 403 | 429; readonly reason: string; readonly retryAfter?: number };
+  | { readonly ok: false; readonly status: 401 | 403 | 404 | 429; readonly reason: string; readonly retryAfter?: number };
 
 export interface GrantRequest {
   readonly ticket: string;
@@ -86,7 +86,8 @@ export class ReadSessions {
   constructor(
     private readonly db: Database,
     private readonly tenants: TenantContext,
-    private readonly settings: { readonly pagesPerHour: number; readonly allowHttp: boolean; readonly mediaPort: number | null },
+    private readonly addresses: Addresses,
+    private readonly settings: { readonly pagesPerHour: number },
   ) {}
 
   /** Các bản đọc online của một tài liệu, kèm trạng thái đúng cho người đang xem. */
@@ -107,7 +108,12 @@ export class ReadSessions {
       const [object] = await loadObjects(tx, { objectId }, person(reader));
       if (!object || object.visibility === 'staff') return null;
       const option = this.describe(object, await this.subject(tx, reader), await isOnsite(tx, reader.ip));
-      return { ...option, instanceId: object.instanceId, title: object.published ? object.title : null };
+      // Ai cũng tải được thì cho luôn địa chỉ tệp, để liên kết từ LMS mở thẳng (docs/08 mục 8.5).
+      const repo = this.decide(object, ANONYMOUS, 'download', false).allow ? await this.addresses.of('repo') : null;
+      return {
+        ...option, instanceId: object.instanceId, title: object.published ? object.title : null,
+        openUrl: repo && contentUrl(repo, object.id),
+      };
     });
   }
 
@@ -132,7 +138,7 @@ export class ReadSessions {
          WHERE digital_object_id = ${objectId} AND role = 'reading' AND scan_status = 'clean'
            AND media_type = 'application/pdf'
          ORDER BY version DESC LIMIT 1`);
-      const mediaUrl = await this.mediaUrl(tx);
+      const mediaUrl = await this.addresses.of('media');
       if (!file) throw new NotImplementedException('Trình đọc hiện chỉ mở được PDF');
       if (!mediaUrl) throw new ServiceUnavailableException('Trường chưa có tên miền phát tệp');
 
@@ -324,15 +330,9 @@ export class ReadSessions {
       ON CONFLICT (tenant_id, person_id, digital_object_id, slot) DO UPDATE SET pages = u.pages + EXCLUDED.pages`);
     return total;
   }
-
-  private async mediaUrl(tx: Tx): Promise<string | null> {
-    const [row] = await tx.query<{ domain: string }>(sql`
-      SELECT domain FROM tenancy.my_domain WHERE app = 'media' ORDER BY is_primary DESC, domain LIMIT 1`);
-    const { allowHttp, mediaPort } = this.settings;
-    return row ? `${allowHttp ? 'http' : 'https'}://${row.domain}${mediaPort ? `:${mediaPort}` : ''}` : null;
-  }
 }
 
+export const contentUrl = (repo: string, objectId: string) => `${repo}/server/api/core/bitstreams/${objectId}/content`;
 const newTicket = () => randomBytes(32).toString('base64url');
 const person = ({ principal }: Reader) => principal?.person?.id ?? null;
 const refuse = (status: 401 | 403, reason: string): Grant => ({ ok: false, status, reason });

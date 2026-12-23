@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Chưa có mượn trả bản in, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Chưa có mượn trả bản in, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -69,7 +69,14 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `CLAMD_HOST`, `CLAMD_PORT` | worker, lệnh nạp tệp | Máy quét virus |
 | `TRUSTED_PROXIES` | API | Địa chỉ proxy và cổng web. Thiếu thì tài liệu "chỉ đọc tại thư viện" không nhận ra mạng thư viện |
 | `READ_PAGES_PER_HOUR` | API | Nhịp đọc, mặc định 1000 trang mỗi giờ |
-| `MEDIA_PORT`, `ALLOW_HTTP=1` | API, media-gateway, cổng web | Chỉ cho máy phát triển |
+| `WEB_PORT`, `MEDIA_PORT`, `REPO_PORT`, `ALLOW_HTTP=1` | API; `ALLOW_HTTP` thêm ở media-gateway, cổng web | Chỉ cho máy phát triển |
+
+## Kết nối LMS
+
+1. Thêm tên miền kho vào `tenancy.domain` với `app = 'repo'` (lệnh tạo trường đầu tiên đã thêm `kho.<tên miền>`), và cho proxy chia đường theo [mục 8.2](docs/08-tuong-thich-dspace.md#82-địa-chỉ-và-cấu-hình).
+2. Khi có tiền tố handle đã đăng ký thì đặt `tenancy.tenant.handle_prefix`; worker tự cấp handle cho tài liệu đã công bố. Chưa có tiền tố thì LMS vẫn dùng được, chỉ OAI-PMH là trống. Đừng tự nghĩ ra tiền tố, vì handle đã phát đi thì không đổi được.
+3. Phía LMS đặt ba địa chỉ ở cùng mục 8.2.
+
 
 | Nơi | Nội dung |
 |---|---|
@@ -81,11 +88,12 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/api/src/ingest.ts` | Lệnh nạp PDF cho kỹ thuật viên, dùng chung đường xử lý với màn hình tải tệp |
 | `apps/api/src/export.ts` | Lệnh xuất sổ phí phạt và nhật ký của một trường đang rời đi ([quy trình](docs/09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) |
 | `apps/api/src/modules/repository/` | Nhận tệp từng phần, quét virus, kiểm PDF, băm, cất vào kho; màn hình bản đọc online |
-| `apps/api/test/` | Bài thử gọi chéo trường, đăng nhập, tìm kiếm |
+| `apps/api/src/modules/integration/` | Cho hệ thống khác: REST kiểu DSpace, OAI-PMH, `/.well-known/unilib` |
+| `apps/api/test/` | Bài thử gọi chéo trường, đăng nhập, tìm kiếm, hợp đồng với LMS |
 | `apps/api/src/modules/catalog/` | Biên mục: biểu ghi, bản in, cảnh báo trùng, nhật ký, MARC 21, lấy biểu ghi qua SRU |
 | `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, bản đọc online, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
 | `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, trình đọc PDF, tài khoản, đăng nhập |
-| `apps/media-gateway/` | Phát tệp theo dải từ tên miền riêng, hỏi quyền API trước mỗi dải |
+| `apps/media-gateway/` | Phát tệp theo dải từ tên miền riêng, hỏi quyền API trước mỗi dải; phát tệp mở ở tên miền kho |
 | `packages/storage/` | Cửa duy nhất tới SeaweedFS, tạo bucket và khoá cho từng trường |
 | `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng thủ thư |
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
