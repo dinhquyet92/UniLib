@@ -169,7 +169,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **53/53 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **67/67 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
@@ -189,13 +189,15 @@ Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn
 - giao dịch lỗi, kết nối đứt giữa chừng, mã quên `await` hay đặt trường cho cả phiên đều không lây sang yêu cầu sau;
 - API từ chối khởi động nếu tài khoản CSDL bỏ qua được RLS.
 
-**Đăng nhập**, [ở API](../apps/api/test/auth.test.ts), [ở phần phiên](../packages/auth/test/login.test.ts) và [qua bản build của cổng web](../apps/web/test/thu-dang-nhap.mjs):
+**Đăng nhập**, [ở API](../apps/api/test/auth.test.ts), [ở phần phiên](../packages/auth/test/login.test.ts) và [qua bản build của cổng web](../apps/web/test/thu-cong-web.mjs):
 
 - token của trường này bị từ chối ở trường khác, kể cả khi hai trường dùng chung một máy chủ định danh;
 - chép cookie sang tên miền trường khác, hoặc bắt đầu đăng nhập ở trường này rồi kết thúc ở trường kia, đều không vào được;
 - cùng một mã sinh viên ở hai trường là hai người khác nhau; đăng xuất từ xa ở một trường không đụng tới trường kia;
 - 200 trang xen kẽ của hai trường trên cổng web, không trang nào lẫn nhận diện hay người dùng.
 
-**Chưa kiểm:** PgBouncer, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
+**Tìm kiếm**, [với OpenSearch thật](../apps/api/test/search.test.ts): 300 lượt tìm xen kẽ hai trường không lẫn kết quả hay số đếm; cố tình đặt tài liệu của trường B vào chỉ mục trường A thì nội dung vẫn không hiện; mở mã tài liệu của trường khác qua cổng web nhận 404.
+
+**Chưa kiểm:** PgBouncer, SeaweedFS theo trường, phân quyền tài khoản OpenSearch, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

@@ -68,6 +68,47 @@ SELECT pg_temp.must_fail('Một cuốn không cho hai người mượn cùng lú
 SELECT pg_temp.must_fail('Không ẩn danh hoá lượt mượn chưa trả', $q$
   UPDATE circulation.loan SET person_id = NULL $q$, '23514');
 
+-- Tìm kiếm -------------------------------------------------------------
+CREATE FUNCTION pg_temp.queued(change text) RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE before uuid; after uuid;
+BEGIN
+  SELECT token INTO before FROM discovery.index_queue WHERE instance_id = '00000000-0000-0000-0000-0000000000b1';
+  EXECUTE change;
+  SELECT token INTO after FROM discovery.index_queue WHERE instance_id = '00000000-0000-0000-0000-0000000000b1';
+  RETURN after IS NOT NULL AND after IS DISTINCT FROM before;
+END $$;
+SAVEPOINT tim_kiem;
+DELETE FROM discovery.index_queue;
+INSERT INTO catalog.authority (id, kind, label) VALUES ('00000000-0000-0000-0000-0000000000f1', 'person', 'Tác giả');
+SELECT pg_temp.must_be('Mọi thay đổi ảnh hưởng kết quả tìm kiếm đều vào hàng đợi: ' || label, pg_temp.queued(change))
+  FROM (VALUES
+    ('biểu ghi', $q$ UPDATE catalog.instance SET title = 'Giải tích 2' $q$),
+    ('tác giả', $q$ INSERT INTO catalog.contribution (instance_id, position, authority_id, display_name)
+                    VALUES ('00000000-0000-0000-0000-0000000000b1', 1, '00000000-0000-0000-0000-0000000000f1', 'Tác giả') $q$),
+    ('chủ đề', $q$ INSERT INTO catalog.instance_subject (instance_id, authority_id)
+                   VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000f1') $q$),
+    ('tên kiểm soát', $q$ UPDATE catalog.authority SET label = 'Tên khác' $q$),
+    ('định danh', $q$ INSERT INTO catalog.identifier (instance_id, scheme, value)
+                      VALUES ('00000000-0000-0000-0000-0000000000b1', 'isbn', '9780000000002') $q$),
+    ('tệp', $q$ INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status)
+                VALUES ('00000000-0000-0000-0000-0000000000d1', 1, 'reading', 'k', 'application/pdf', 1, sha256('x'), 'clean') $q$),
+    ('quyền đọc', $q$ UPDATE access.policy SET embargo_until = '2030-01-01' $q$),
+    ('giấy phép', $q$ UPDATE access.licence SET valid = '[2020-01-01,2031-01-01)' $q$),
+    ('tệp số', $q$ DELETE FROM repository.digital_object WHERE label = 'Chưa có quyền' $q$)
+  ) v(label, change);
+SELECT pg_temp.must_be('Khoảng đọc được là giao của giấy phép và ngày hết embargo, mượn số là loại hạn chế',
+  (SELECT access = 'restricted' AND ready = '[2030-01-01,2031-01-01)' FROM access.online_object));
+UPDATE access.policy SET level = 'open';
+SELECT pg_temp.must_be('Tài liệu mở được nhận ra', (SELECT access = 'open' FROM access.online_object));
+UPDATE repository.file SET scan_status = 'infected';
+SELECT pg_temp.must_be('Tệp chưa sạch virus thì không coi là đọc được', NOT EXISTS (SELECT FROM access.online_object));
+UPDATE repository.file SET scan_status = 'clean';
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy tài liệu số hay hàng đợi của trường 1',
+  NOT EXISTS (SELECT FROM access.online_object) AND NOT EXISTS (SELECT FROM discovery.index_queue));
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+ROLLBACK TO tim_kiem;
+
 -- Mượn số --------------------------------------------------------------
 CREATE TEMP TABLE got AS
   SELECT n, access.borrow_digital('00000000-0000-0000-0000-0000000000d1',
@@ -269,6 +310,8 @@ SELECT pg_temp.must_be('Trường tạm dừng không được phục vụ',
 
 SELECT pg_temp.must_be('Không bảng nào thiếu bảo vệ',
   NOT EXISTS (SELECT FROM tenancy.unprotected_table));
+SELECT pg_temp.must_be('Không view nghiệp vụ nào chạy bằng quyền chủ sở hữu, tức bỏ qua RLS',
+  NOT EXISTS (SELECT FROM tenancy.unsafe_view));
 SELECT pg_temp.must_be('Vai trò ứng dụng không bỏ qua được RLS và không sở hữu bảng nào',
   (SELECT NOT rolsuper AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'unilib_app')
   AND NOT EXISTS (SELECT FROM pg_class WHERE relowner = 'unilib_app'::regrole AND relpersistence = 'p'));

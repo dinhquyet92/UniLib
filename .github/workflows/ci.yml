@@ -26,6 +26,16 @@ jobs:
         ports: ["6379:6379"]
         options: >-
           --health-cmd "valkey-cli ping" --health-interval 2s --health-retries 30
+      opensearch:
+        image: opensearchproject/opensearch:3.5.0
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: "true"
+          DISABLE_INSTALL_DEMO_CONFIG: "true"
+          OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -sf http://127.0.0.1:9200/_cluster/health" --health-interval 2s --health-retries 60
     env:
       PGHOST: 127.0.0.1
       PGUSER: postgres
@@ -42,8 +52,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - name: Bài thử gọi chéo trường và đăng nhập
+      - name: Bài thử gọi chéo trường, đăng nhập, tìm kiếm
         run: pnpm test
       - run: pnpm build
-      - name: Chạy bản build, đăng nhập qua cổng web
+      - name: Chạy bản build, đăng nhập và tìm qua cổng web
         run: scripts/thu-chay.sh

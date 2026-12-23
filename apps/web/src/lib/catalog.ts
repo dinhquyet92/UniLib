@@ -1,0 +1,81 @@
+import 'server-only';
+import { cache } from 'react';
+import { ApiError, callApi } from './api';
+import { currentHost } from './auth';
+
+export interface Segment {
+  readonly text: string;
+  readonly match: boolean;
+}
+export type Online = 'open' | 'signed_in' | 'restricted';
+
+export interface SearchResult {
+  readonly id: string;
+  readonly kind: string;
+  readonly language: string;
+  readonly publishedYear: number | null;
+  readonly title: Segment[];
+  readonly subtitle: string | null;
+  readonly authors: string[];
+  readonly summary: Segment[] | null;
+  readonly online: Online | null;
+  readonly copies: { total: number; onShelf: number; shelf: string | null };
+}
+export interface SearchPage {
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly mode: 'full' | 'loose' | 'simple';
+  readonly accented: string | null;
+  readonly facets: {
+    readonly kinds: { key: string; count: number }[];
+    readonly periods: { key: string; count: number; from?: number; to?: number }[];
+    readonly languages: { key: string; count: number }[];
+  } | null;
+  readonly results: SearchResult[];
+}
+
+export interface Instance {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly subtitle: string | null;
+  readonly language: string;
+  readonly publisher: string | null;
+  readonly publishedYear: number | null;
+  readonly abstract: Record<string, string> | null;
+  readonly contributors: { name: string; role: string }[];
+  readonly subjects: string[];
+  readonly identifiers: { scheme: string; value: string }[];
+  readonly online: { label: string; access: Online }[];
+  readonly copies: {
+    barcode: string;
+    library: Record<string, string>;
+    shelf: string | null;
+    callNumber: string | null;
+    loanType: string;
+    state: 'on_shelf' | 'on_loan' | 'reserved';
+    dueAt: string | null;
+  }[];
+}
+
+/** 'invalid': địa chỉ sai tham số. 'busy': tìm kiếm tạm thời không chạy được. */
+export async function search(query: URLSearchParams): Promise<SearchPage | 'invalid' | 'busy'> {
+  try {
+    return await callApi<SearchPage>(await currentHost(), `/v1/search?${query}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) return 'invalid';
+    console.error('Tìm kiếm lỗi:', (error as Error).message);
+    return 'busy';
+  }
+}
+
+export const instance = cache(async (id: string): Promise<Instance | null> => {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
+  try {
+    return await callApi<Instance>(await currentHost(), `/v1/instances/${id}`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+});

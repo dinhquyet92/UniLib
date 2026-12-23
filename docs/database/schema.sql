@@ -12,6 +12,7 @@
 
 BEGIN;
 
+CREATE EXTENSION IF NOT EXISTS unaccent;     -- tìm không dấu khi OpenSearch hỏng
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- ràng buộc chống trùng lịch phòng
 
 -- ============================================================ TENANCY (danh bạ các trường)
@@ -774,6 +775,87 @@ CREATE TRIGGER ledger_append_only BEFORE UPDATE OR DELETE ON circulation.ledger
 CREATE TRIGGER support_append_only BEFORE UPDATE OR DELETE ON tenancy.support_access
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
 
+-- ============================================================ DISCOVERY (tìm kiếm)
+CREATE SCHEMA discovery;
+
+-- Tài liệu số nào đọc online được, trong khoảng ngày nào. security_invoker: view chạy bằng
+-- quyền người gọi nên vẫn qua RLS; thiếu tuỳ chọn này là thấy dữ liệu của mọi trường.
+CREATE VIEW access.online_object WITH (security_invoker = true) AS
+  SELECT o.tenant_id, o.instance_id, o.id AS digital_object_id, o.label,
+         CASE WHEN p.level = 'controlled_loan' OR p.onsite_only
+                OR p.affiliations IS NOT NULL OR p.course_ids IS NOT NULL THEN 'restricted'
+              WHEN p.level = 'open' THEN 'open'
+              ELSE 'signed_in' END AS access,
+         l.valid * daterange(p.embargo_until, NULL) AS ready
+    FROM repository.digital_object o
+    JOIN access.policy  p ON (p.tenant_id, p.digital_object_id) = (o.tenant_id, o.id)
+    JOIN access.licence l ON (l.tenant_id, l.id) = (p.tenant_id, p.licence_id)
+   WHERE p.level <> 'closed'
+     AND NOT isempty(l.valid * daterange(p.embargo_until, NULL))
+     AND EXISTS (SELECT FROM repository.file f
+                  WHERE (f.tenant_id, f.digital_object_id) = (o.tenant_id, o.id)
+                    AND f.role IN ('original','reading','hls') AND f.scan_status = 'clean');
+
+-- Biểu ghi cần cập nhật lại trong OpenSearch. Trigger ghi cùng giao dịch với thay đổi, nên
+-- mã mới hay lệnh SQL chạy tay đều không quên được. token đổi mỗi lần ghi: worker chỉ xoá
+-- dòng nếu token còn nguyên, thay đổi đến giữa chừng sẽ được làm lại.
+CREATE TABLE discovery.index_queue (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  instance_id uuid NOT NULL,
+  token       uuid NOT NULL DEFAULT uuidv7(),
+  PRIMARY KEY (tenant_id, instance_id)
+);
+CREATE INDEX index_queue_order ON discovery.index_queue (tenant_id, token);
+
+CREATE FUNCTION discovery.enqueue(p_tenant uuid, p_instances uuid[]) RETURNS void
+LANGUAGE sql AS $$
+  INSERT INTO discovery.index_queue (tenant_id, instance_id)
+  SELECT p_tenant, id FROM (SELECT DISTINCT unnest(p_instances) AS id) x WHERE id IS NOT NULL
+   ORDER BY id                               -- cùng thứ tự để hai giao dịch không khoá chéo
+  ON CONFLICT (tenant_id, instance_id) DO UPDATE SET token = EXCLUDED.token
+$$;
+
+-- Tham số thứ nhất: thay đổi ở bảng này kéo theo những biểu ghi nào.
+CREATE FUNCTION discovery.touch() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r jsonb; t uuid; k uuid;
+BEGIN
+  FOR r IN SELECT x FROM unnest(ARRAY[to_jsonb(OLD), to_jsonb(NEW)]) x WHERE x IS NOT NULL LOOP
+    t := (r->>'tenant_id')::uuid;
+    k := (r->>TG_ARGV[1])::uuid;
+    PERFORM discovery.enqueue(t, CASE TG_ARGV[0]
+      WHEN 'instance' THEN ARRAY[k]
+      WHEN 'object' THEN ARRAY(
+        SELECT instance_id FROM repository.digital_object WHERE tenant_id = t AND id = k)
+      WHEN 'licence' THEN ARRAY(
+        SELECT o.instance_id FROM access.policy p
+          JOIN repository.digital_object o ON (o.tenant_id, o.id) = (p.tenant_id, p.digital_object_id)
+         WHERE p.tenant_id = t AND p.licence_id = k)
+      WHEN 'authority' THEN ARRAY(
+        SELECT instance_id FROM catalog.contribution WHERE tenant_id = t AND authority_id = k
+        UNION SELECT instance_id FROM catalog.instance_subject WHERE tenant_id = t AND authority_id = k)
+    END);
+  END LOOP;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.instance
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.contribution
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.instance_subject
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.identifier
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON repository.digital_object
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON repository.file
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('object', 'digital_object_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON access.policy
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('object', 'digital_object_id');
+CREATE TRIGGER touch_index AFTER UPDATE ON access.licence
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('licence', 'id');
+CREATE TRIGGER touch_index AFTER UPDATE ON catalog.authority
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('authority', 'id');
+
 -- ============================================================ RANH GIỚI GIỮA CÁC TRƯỜNG
 -- Bật cho mọi bảng nghiệp vụ, kể cả phân vùng (truy vấn thẳng phân vùng không dùng
 -- policy của bảng cha). Policy RESTRICTIVE nên luôn là điều kiện VÀ: policy khác thêm
@@ -803,6 +885,13 @@ CREATE VIEW tenancy.unprotected_table AS
           AND p.polname = 'tenant_boundary' AND NOT p.polpermissive));
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 
+-- Cũng phải rỗng: view không có security_invoker chạy bằng quyền chủ sở hữu, bỏ qua RLS.
+CREATE VIEW tenancy.unsafe_view AS
+  SELECT c.oid::regclass AS view_ref FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.relkind IN ('v','m')
+     AND n.nspname NOT IN ('tenancy','public','information_schema') AND n.nspname !~ '^pg_'
+     AND NOT coalesce('security_invoker=true' = ANY (c.reloptions), false);
+
 -- Lưu ý về tốc độ: dưới RLS, PostgreSQL chỉ đẩy điều kiện xuống chỉ mục nếu toán tử là
 -- LEAKPROOF. So sánh text, uuid, thời gian thì được; citext thì không, nên email lưu
 -- chữ thường trong cột text.
@@ -817,9 +906,9 @@ DO $$ BEGIN
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA iam, catalog, repository, access, circulation, course, space,
-  engagement, platform, tenancy TO unilib_app;
+  engagement, platform, discovery, tenancy TO unilib_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, catalog, repository,
-  access, circulation, course, space, engagement, platform TO unilib_app;
+  access, circulation, course, space, engagement, platform, discovery TO unilib_app;
 GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration TO unilib_app;
 GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,

@@ -8,7 +8,9 @@ import { brand } from '../lib/brand';
 
 export async function generateMetadata(): Promise<Metadata> {
   const { schoolName, libraryName } = await brand();
-  return { title: `${libraryName.vi} · ${schoolName.vi}` };
+  return {
+    title: { default: `${libraryName.vi} · ${schoolName.vi}`, template: `%s · ${libraryName.vi}` },
+  };
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
@@ -23,12 +25,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="vi" style={theme}>
       <body>
         <header>
-          <a className="brand" href="/">
-            <small>{look.schoolName.vi}</small>
-            {look.libraryName.vi}
-          </a>
-          <nav aria-label="Tài khoản">
-            {user ? (
+          <div className="wide">
+            <a className="brand" href="/">
+              <svg width="44" height="50" viewBox="0 0 44 50" aria-hidden="true">
+                <path d="M2 2 H42 V28 Q42 42 22 48 Q2 42 2 28 Z" fill="var(--primary)" />
+                <path d="M9 16 Q16 12 22 17 Q28 12 35 16 V31 Q28 27 22 32 Q16 27 9 31 Z" fill="#fff" />
+                <path d="M22 17 V32" stroke="var(--primary)" strokeWidth="2" />
+              </svg>
+              <span>
+                {look.libraryName.vi}
+                <small>{look.schoolName.vi}</small>
+              </span>
+            </a>
+            <nav aria-label="Chính">
+              <a href="/vi/tim-kiem">Tìm tài liệu</a>
+              {user ? (
               <>
                 <a href="/tai-khoan">{user.name ?? 'Khách'}</a>
                 <form action="/api/auth/logout" method="post">
@@ -40,9 +51,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 Đăng nhập
               </a>
             )}
-          </nav>
+            </nav>
+          </div>
         </header>
-        <main>{children}</main>
+        {children}
+        <footer>
+          <div className="wide">{look.libraryName.vi}, {look.schoolName.vi}</div>
+        </footer>
       </body>
     </html>
   );

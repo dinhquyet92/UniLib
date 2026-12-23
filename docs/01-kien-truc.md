@@ -237,6 +237,18 @@ Kết quả từ khoá và ngữ nghĩa được trộn bằng Reciprocal Rank F
 phải giữ hoặc tăng nDCG@10 trên bộ này. OpenSearch là dữ liệu dẫn xuất, dựng lại được hoàn toàn từ PostgreSQL và kho tệp;
 việc đổi mapping làm bằng chỉ mục mới và chuyển alias, không gián đoạn.
 
+**Đã có trong mã** (`apps/api/src/modules/discovery/`), cho chỉ mục `instances`, chưa có vector:
+
+- **Chỉ mục chỉ trả về mã tài liệu.** Mọi chữ hiện ra được đọc lại từ PostgreSQL, qua RLS và chỉ lấy tài liệu đang công bố. Chỉ mục còn cũ hay bị trỏ nhầm sang trường khác thì nội dung cũng không lộ. Tài liệu vừa gỡ biến mất ngay; riêng tổng số kết quả có thể lệch cho tới khi chỉ mục cập nhật.
+- **Đồng bộ bằng trigger.** Mọi thay đổi ảnh hưởng tới tìm kiếm ghi một dòng vào `discovery.index_queue` ngay trong giao dịch đó, nên không đường ghi nào quên được. `node dist/worker.js` lấy dần từng trường. Dựng lại cả chỉ mục: `node dist/worker.js --reindex <mã trường>`; bạn đọc vẫn tìm được trong lúc dựng.
+- **Số bản trên kệ** luôn lấy từ PostgreSQL, không nằm trong chỉ mục.
+- **"Đọc được ngay"** gồm tài liệu mở và tài liệu chỉ cần đăng nhập, đã trừ embargo và giấy phép hết hạn tính theo ngày Việt Nam.
+- **OpenSearch hỏng:** chuyển sang tìm nhan đề, tác giả, ISBN trên PostgreSQL và nói rõ trên trang. Chế độ này chậm (1–2 giây với 500.000 biểu ghi) nên chỉ nhận 4 câu cùng lúc, còn lại trả 503 để không kéo sập CSDL chung.
+
+**Đo thử** trên 500.000 biểu ghi sinh ngẫu nhiên, mọi thành phần chung một máy 4 vCPU, qua API: 4 người tìm liên tục p95 133 ms, 16 người p95 390 ms. Dựng lại toàn bộ chỉ mục mất 81 giây. Dữ liệu sinh ra có vốn từ hẹp nên con số này chỉ để tham khảo, phải đo lại với danh mục thật.
+
+**Chưa có:** toàn văn theo trang, tìm theo nghĩa, gợi ý khi gõ, lọc theo khoa, sắp theo lượt mượn, nhật ký tìm kiếm, sitemap. Bộ 200 truy vấn cần thủ thư gán nhãn; hiện chỉ có 14 câu mẫu trong [bài thử](../apps/api/test/search.test.ts).
+
 **Nguồn mua ngoài** (ScienceDirect, IEEE...): giai đoạn đầu liên kết sâu bằng OpenURL và danh mục KBART. Tìm kiếm hợp nhất
 bài báo cần chỉ mục trung tâm của nhà cung cấp (EBSCO, Ex Libris) hoặc nguồn mở như OpenAlex, Crossref; không tự cào dữ liệu.
 

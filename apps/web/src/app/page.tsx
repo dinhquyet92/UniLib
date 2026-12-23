@@ -1,3 +1,4 @@
+import { SearchBox } from '../components/search-box';
 import { brand } from '../lib/brand';
 
 const NOTICES: Record<string, string> = {
@@ -13,14 +14,23 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const code = String(query['dang-nhap']);
   const notice = Object.hasOwn(NOTICES, code) ? NOTICES[code] : null;
   return (
-    <>
-      {notice && (
-        <p className="notice" role="status">
-          {notice}
+    <main>
+      <section className="band home">
+        <div className="wide">
+          <h1>Tìm sách, luận văn và học liệu của trường</h1>
+          <SearchBox />
+        </div>
+      </section>
+      <div className="wide">
+        {notice && (
+          <p className="notice" role="status">
+            {notice}
+          </p>
+        )}
+        <p>
+          <a href="/vi/tim-kiem?sort=newest">Xem tài liệu mới nhất của {look.libraryName.vi}</a>
         </p>
-      )}
-      <h1>{look.libraryName.vi}</h1>
-      <p>Phần tìm kiếm và đọc tài liệu đang được xây dựng.</p>
-    </>
+      </div>
+    </main>
   );
 }

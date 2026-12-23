@@ -1,5 +1,5 @@
 // Chạy bản build của cổng web với API thật, Valkey thật và máy chủ định danh giả:
-// đăng nhập ở hai trường, dùng chéo cookie, đăng xuất. Do scripts/thu-chay.sh gọi.
+// đăng nhập ở hai trường, dùng chéo cookie, đăng xuất, tìm tài liệu. Do scripts/thu-chay.sh gọi.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -14,17 +14,22 @@ const PORT = 3998;
 const A = 'lib.truong1.example';
 const B = 'lib.truong2.example';
 const idp = await TestIdp.start({ 'web-1': 'bi-mat-1', 'web-2': 'bi-mat-2' });
+const slugs = [process.env.MA_1, process.env.MA_2];
 const secrets = mkdtempSync(join(tmpdir(), 'unilib-'));
 const sql = (text) =>
   execFileSync('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.TEST_DB, '-c', text], { encoding: 'utf8' });
 for (const n of [1, 2]) {
+  const slug = slugs[n - 1];
   const config = { issuer: idp.issuer, web_client_id: `web-${n}`, code_claim: 'student_code' };
   sql(`INSERT INTO tenancy.integration (tenant_id, kind, config)
-       SELECT id, 'oidc', '${JSON.stringify(config)}' FROM tenancy.tenant WHERE slug = 'truong${n}'`);
+       SELECT id, 'oidc', '${JSON.stringify(config)}' FROM tenancy.tenant WHERE slug = '${slug}'`);
   sql(`INSERT INTO iam.person (tenant_id, external_id, full_name)
-       SELECT id, 'SV-1', 'Bạn đọc trường ${n}' FROM tenancy.tenant WHERE slug = 'truong${n}'`);
-  mkdirSync(join(secrets, `truong${n}`));
-  writeFileSync(join(secrets, `truong${n}`, 'oidc-web'), `bi-mat-${n}\n`);
+       SELECT id, 'SV-1', 'Bạn đọc trường ${n}' FROM tenancy.tenant WHERE slug = '${slug}'`);
+  mkdirSync(join(secrets, slug));
+  // Worker đang chạy phải tự đưa tài liệu này vào chỉ mục.
+  sql(`INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
+       SELECT id, 'book', 'Giải tích của trường ${n}', 'public', now() FROM tenancy.tenant WHERE slug = '${slug}'`);
+  writeFileSync(join(secrets, slug, 'oidc-web'), `bi-mat-${n}\n`);
 }
 
 const web = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT), '-H', '127.0.0.1'], {
@@ -110,6 +115,22 @@ try {
   assert.equal((await open(A, '/tai-khoan', old)).status, 307);
   assert.equal((await open(B, '/tai-khoan', jarB)).status, 200);
   console.log('Đăng xuất: mất phiên ở trường 1, trường 2 không bị ảnh hưởng');
+
+  const find = async (host) => {
+    for (let i = 0; i < 60; i++) {
+      const { text } = await open(host, '/vi/tim-kiem?q=giai+tich');
+      if (text.includes('Bộ lọc') && text.includes('/vi/tai-lieu/')) return text;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error(`Worker không đưa tài liệu của ${host} vào chỉ mục`);
+  };
+  const [inA, inB] = [await find(A), await find(B)];
+  assert.ok(!inA.includes('của trường 2') && !inB.includes('của trường 1'));
+  const link = /\/vi\/tai-lieu\/[0-9a-z/-]+/.exec(inA)[0];
+  assert.match((await open(A, link)).text, /application\/ld\+json/);
+  assert.equal((await open(B, link)).status, 404);
+  assert.equal((await open(A, link.replace(/[^/]+$/, 'nhan-de-cu'))).status, 308);
+  console.log('Tìm không dấu qua cổng web: đúng tài liệu từng trường; mở chéo trường: 404');
 } finally {
   web.kill();
   rmSync(secrets, { recursive: true });

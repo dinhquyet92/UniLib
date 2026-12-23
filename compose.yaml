@@ -16,3 +16,16 @@ services:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 2s
       retries: 30
+  # Không bật bảo mật: chỉ mở trong máy này. Môi trường thật phải có TLS và tài khoản.
+  opensearch:
+    image: opensearchproject/opensearch:3.5.0
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+    ports: ["127.0.0.1:9200:9200"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9200/_cluster/health"]
+      interval: 2s
+      retries: 60

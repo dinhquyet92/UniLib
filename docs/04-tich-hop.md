@@ -213,7 +213,7 @@ Nhóm tài nguyên chính: `/instances`, `/search`, `/digital-objects`, `/readin
 | Quản lý đào tạo | Mọi thứ, dùng dữ liệu đồng bộ gần nhất |
 | LMS | Vào thẳng cổng thư viện |
 | WSO2 | Phiên đang mở tiếp tục tới khi token cần làm mới; tìm kiếm và tài liệu mở vẫn chạy; quầy dùng chế độ ngoại tuyến |
-| OpenSearch | Tìm theo nhan đề, tác giả, ISBN trên PostgreSQL |
+| OpenSearch | Tìm theo nhan đề, tác giả, ISBN trên PostgreSQL, không có bộ lọc, giới hạn số câu cùng lúc |
 | Nhà cung cấp AI | Tắt trợ lý; tìm kiếm quay về từ khoá |
 | Tài chính | Ghi nợ bình thường, đẩy lại sau |
 

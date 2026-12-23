@@ -6,7 +6,8 @@ import type { FastifyInstance } from 'fastify';
 import { AuthModule } from './auth/auth.module.js';
 import { Access } from './auth/public.js';
 import { BrandModule } from './modules/brand/brand.module.js';
-import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { CatalogModule } from './modules/catalog/public.js';
+import { DiscoveryModule } from './modules/discovery/public.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { TenantContext } from './tenancy/tenant-context.js';
 import { TenantDirectory } from './tenancy/tenant-directory.js';
@@ -21,7 +22,7 @@ class HealthController {
   }
 }
 
-@Module({ imports: [TenancyModule, AuthModule, BrandModule, CatalogModule], controllers: [HealthController] })
+@Module({ imports: [TenancyModule, AuthModule, BrandModule, CatalogModule, DiscoveryModule], controllers: [HealthController] })
 export class AppModule {}
 
 /** Dùng chung cho main.ts và bài thử, để bài thử chạy đúng cấu hình thật. */
