@@ -1,5 +1,9 @@
 name: CI
-on: push
+on:
+  push:
+    branches: [claude/confident-sagan-g6r923, main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -59,3 +63,46 @@ jobs:
       - run: pnpm build
       - name: Chạy bản build, đăng nhập, tìm và đọc qua cổng web
         run: scripts/thu-chay.sh
+
+  schema:
+    name: Lược đồ CSDL (PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: unilib }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: unilib
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Nạp schema.sql
+        run: psql -v ON_ERROR_STOP=1 -f docs/database/schema.sql
+      - name: Chạy verify.sql
+        run: psql -v ON_ERROR_STOP=1 -f docs/database/verify.sql
+
+  links:
+    name: Liên kết trong tài liệu
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Kiểm tra liên kết tương đối trong Markdown
+        run: |
+          while IFS= read -r f; do
+            d=$(dirname "$f")
+            grep -oE '\]\(([^)#:]+)(#[^)]*)?\)' "$f" | sed -E 's/^\]\(([^)#]+).*/\1/' | while IFS= read -r l; do
+              [ -e "$d/$l" ] || { echo "::error file=$f::liên kết hỏng: $l"; echo x > /tmp/fail; }
+            done
+          done < <(git ls-files '*.md')
+          [ ! -e /tmp/fail ]
