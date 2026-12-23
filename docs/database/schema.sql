@@ -180,7 +180,7 @@ CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ ng�
   work_id        uuid,
   kind           text NOT NULL CHECK (kind IN
                  ('book','textbook','thesis','article','journal','dataset',
-                  'audio','video','map','other')),
+                  'audio','video','map','learning_object','learning_resource','other')),
   title          text NOT NULL,
   subtitle       text,
   language       text NOT NULL DEFAULT 'vi',
