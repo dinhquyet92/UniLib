@@ -1,7 +1,7 @@
 # 11. Rà soát lược đồ CSDL và đề xuất chỉnh
 
 Ngày rà: 23/12/2026. Đối tượng: `schema.sql` và `verify.sql` ở nhánh `claude/khung-du-an-nhieu-truong` (bản mới hơn nhánh mặc định), cùng phần lõi của `apps/api`.
-Tài liệu này chỉ ghi đề xuất; chưa sửa `schema.sql` hay mã nguồn. Người phụ trách nhánh đó quyết định áp dụng.
+Mục 11.2 là đề xuất; cột **Trạng thái** ở 11.5 cho biết điểm nào đã sửa trong `schema.sql` và `verify.sql`.
 
 ## 11.1. Đã kiểm tra những gì
 
@@ -87,3 +87,16 @@ Biên mục, mượn trả, trình đọc, `apps/admin`, `media-gateway`, `file-
 ## 11.4. Phối hợp nhánh
 
 Nhánh code chưa vào nhánh mặc định và cùng sửa `README.md`, `.github/workflows/ci.yml` với PR #1. Cần chốt thứ tự merge trước khi sửa tiếp hai tệp này.
+
+## 11.5. Trạng thái xử lý
+
+| Điểm | Trạng thái | Ghi chú |
+|---|---|---|
+| 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT; `platform.ensure_audit_partitions()` tạo trước tháng này và 3 tháng tới, worker gọi hằng ngày. Có kiểm tra trong `verify.sql` |
+| 2. `purge_tenant` và sổ phí phạt | Đã sửa | Cột `tenancy.tenant.exported_at`; chưa xuất thì không xoá. Quy trình xuất vẫn cần viết ở mục 9.6 |
+| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Đổi sang sequence theo trường nếu nhập hàng loạt gặp nghẽn |
+| 4. `active_tenants()` | Chưa sửa | Mã hiện tra danh sách trường bằng cùng tài khoản ứng dụng; cần tách tài khoản worker trước |
+| 5. Quyền bảng tạo sau | Đã sửa | `ALTER DEFAULT PRIVILEGES` |
+| 6. `support_access` | Chưa sửa | Cần quyết định quy trình, không phải lỗi mã |
+| 7. CHECK `integration`, `loan` | Đã sửa | Khoá bí mật ở mọi cấp; `returned_at >= checked_out_at`, `renewals >= 0`. Có kiểm tra |
+| 7. `hold`, `worker_slots`, backoff JWKS | Chưa sửa | Backoff JWKS mâu thuẫn bài thử "máy chủ định danh sống lại thì chạy tiếp"; làm khi có cấu hình thời gian |
