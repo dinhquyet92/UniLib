@@ -32,6 +32,8 @@ export async function createApp(root: Type = AppModule): Promise<NestFastifyAppl
     new FastifyAdapter({ trustProxy: false }), // không tin X-Forwarded-Host
     { logger: ['error', 'warn'], abortOnError: false },
   );
+  // Tệp MARC gửi thẳng trong thân yêu cầu (modules/catalog). JSON vẫn giữ trần 1 MB mặc định.
+  app.useBodyParser('application/octet-stream', { bodyLimit: 10 * 1024 * 1024 });
   registerTenantHooks(
     app.getHttpAdapter().getInstance() as unknown as FastifyInstance,
     app.get(TenantDirectory),

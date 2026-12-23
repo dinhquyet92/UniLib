@@ -5,6 +5,11 @@ import { sql } from '../../database/sql.js';
 import { AccessModule, OnlineAccess } from '../access/public.js';
 import { CirculationModule, ItemStates } from '../circulation/public.js';
 import { CatalogReader } from './catalog-reader.js';
+import { CatalogingController } from './cataloging.controller.js';
+import { CatalogingService } from './cataloging.service.js';
+import { ItemEditor } from './item-editor.js';
+import { MarcImporter } from './marc-importer.js';
+import { SruClient } from './sru-client.js';
 
 @Controller('v1/instances')
 class InstanceController {
@@ -49,8 +54,8 @@ class InstanceController {
 
 @Module({
   imports: [AccessModule, CirculationModule],
-  controllers: [InstanceController],
-  providers: [CatalogReader],
+  controllers: [InstanceController, CatalogingController],
+  providers: [CatalogReader, CatalogingService, ItemEditor, MarcImporter, SruClient],
   exports: [CatalogReader],
 })
 export class CatalogModule {}

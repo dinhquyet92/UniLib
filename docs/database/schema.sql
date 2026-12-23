@@ -59,7 +59,7 @@ CREATE UNIQUE INDEX one_primary_domain ON tenancy.domain (tenant_id, app) WHERE 
 
 CREATE TABLE tenancy.integration (
   tenant_id   uuid NOT NULL REFERENCES tenancy.tenant,
-  kind        text NOT NULL CHECK (kind IN ('oidc','lms','sis','smtp')),
+  kind        text NOT NULL CHECK (kind IN ('oidc','lms','sis','smtp','sru')),
   config      jsonb NOT NULL DEFAULT '{}',        -- {"issuer": "...", "client_id": "..."}
   secret_ref  text CHECK (secret_ref LIKE 'vault:%'),  -- chỉ là đường dẫn tới Vault
   PRIMARY KEY (tenant_id, kind),
@@ -186,6 +186,10 @@ CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ ng�
   published_year smallint CHECK (published_year BETWEEN 1000 AND 2200),
   abstract       jsonb,                      -- song ngữ
   marc           jsonb,                      -- MARC21 dạng JSON, giữ nguyên không mất mát
+  import_id      uuid,                       -- lần nhập tệp MARC đã tạo ra biểu ghi này
+  import_key     bytea,                      -- băm biểu ghi gốc: nhập lại cùng tệp không sinh bản trùng
+  title_key      text COLLATE "C",           -- nhan đề rút gọn để dò trùng, trigger tự ghi
+  title_tail     text COLLATE "C",           -- title_key viết ngược, dò khi phần đầu khác nhau
   extra          jsonb NOT NULL DEFAULT '{}',
   visibility     text NOT NULL DEFAULT 'staff'   -- công bố là hành động chủ động
                  CHECK (visibility IN ('public','staff','withdrawn')),
@@ -200,6 +204,38 @@ CREATE TABLE catalog.instance (              -- ấn bản cụ thể: thứ ng�
 CREATE INDEX ON catalog.instance (tenant_id, work_id);
 CREATE INDEX instance_harvest ON catalog.instance (tenant_id, updated_at, id)  -- OAI-PMH
   WHERE first_public_at IS NOT NULL;
+
+CREATE INDEX instance_recent ON catalog.instance (tenant_id, updated_at DESC, id DESC);
+CREATE INDEX ON catalog.instance (tenant_id, title_key);
+CREATE INDEX ON catalog.instance (tenant_id, title_tail);
+CREATE UNIQUE INDEX one_instance_per_import ON catalog.instance (tenant_id, import_key);
+
+-- Bỏ dấu, dấu câu và chữ hoa: hai cách ghi một nhan đề ra cùng một khoá.
+CREATE FUNCTION catalog.title_key(p_title text) RETURNS text LANGUAGE sql STABLE AS $$
+  SELECT left(trim(regexp_replace(
+    lower(public.unaccent(normalize(p_title, NFC))), '[^[:alnum:]]+', ' ', 'g')), 200)
+$$;
+CREATE FUNCTION catalog.set_title_key() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.title_key  := catalog.title_key(NEW.title);
+  NEW.title_tail := reverse(NEW.title_key);
+  RETURN NEW;
+END $$;
+CREATE TRIGGER title_key BEFORE INSERT OR UPDATE OF title, title_key, title_tail ON catalog.instance
+  FOR EACH ROW EXECUTE FUNCTION catalog.set_title_key();
+
+CREATE TABLE catalog.marc_import (           -- mỗi lần nhập một tệp MARC, để hoàn tác theo lô
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  file_name   text NOT NULL,
+  created_by  uuid NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  undone_at   timestamptz,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
+);
+ALTER TABLE catalog.instance ADD FOREIGN KEY (tenant_id, import_id) REFERENCES catalog.marc_import;
+CREATE INDEX ON catalog.instance (tenant_id, import_id);
 
 CREATE TABLE catalog.collection (            -- bộ sưu tập: "scope" của REST, "set" của OAI
   tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
@@ -257,6 +293,8 @@ CREATE TABLE catalog.authority (             -- tên tác giả, đề mục đ�
   FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person
 );
 
+CREATE INDEX ON catalog.authority (tenant_id, kind, label);
+
 CREATE TABLE catalog.contribution (
   tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   instance_id  uuid NOT NULL,
@@ -291,6 +329,7 @@ CREATE TABLE catalog.item (                  -- bản in vật lý
   loan_type    text NOT NULL DEFAULT 'standard',  -- standard, short, reference
   condition    text NOT NULL DEFAULT 'normal'
                CHECK (condition IN ('normal','repair','lost','withdrawn')),
+  version      integer NOT NULL DEFAULT 1,      -- khoá lạc quan, như instance
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance,
   FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library,
@@ -760,6 +799,7 @@ CREATE TABLE platform.audit_log (
   detail      jsonb NOT NULL DEFAULT '{}',   -- không chứa nội dung đọc của bạn đọc
   PRIMARY KEY (tenant_id, at, id)
 ) PARTITION BY RANGE (at);
+CREATE INDEX ON platform.audit_log (tenant_id, resource, at);  -- "ai đã sửa biểu ghi này"
 CREATE TABLE platform.audit_log_default PARTITION OF platform.audit_log DEFAULT;
 
 -- Chỉ thêm: chặn sửa/xoá. Tài khoản ứng dụng không phải chủ sở hữu bảng nên

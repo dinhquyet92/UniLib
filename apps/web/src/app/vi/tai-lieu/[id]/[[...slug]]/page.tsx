@@ -12,7 +12,7 @@ const SCHEMA_TYPE: Record<string, string> = {
   book: 'Book', textbook: 'Book', thesis: 'Thesis', article: 'ScholarlyArticle', journal: 'Periodical',
   dataset: 'Dataset', audio: 'AudioObject', video: 'VideoObject', map: 'Map',
 };
-const ROLE: Record<string, string> = { advisor: 'Người hướng dẫn', editor: 'Chủ biên', translator: 'Người dịch' };
+const ROLE: Record<string, string> = { advisor: 'Người hướng dẫn', editor: 'Chủ biên', translator: 'Người dịch', contributor: 'Cộng tác' };
 const STATE = { on_shelf: 'Trên kệ', on_loan: 'Đang mượn', reserved: 'Đang giữ cho người khác' };
 const date = new Intl.DateTimeFormat('vi', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
 
