@@ -12,6 +12,7 @@
 
 BEGIN;
 
+CREATE EXTENSION IF NOT EXISTS unaccent;     -- tìm không dấu khi OpenSearch hỏng
 CREATE EXTENSION IF NOT EXISTS btree_gist;   -- ràng buộc chống trùng lịch phòng
 
 -- ============================================================ TENANCY (danh bạ các trường)
@@ -30,6 +31,7 @@ CREATE TABLE tenancy.tenant (
   status          text NOT NULL DEFAULT 'provisioning'
                   CHECK (status IN ('provisioning','active','suspended','closing')),
   closing_at      timestamptz,                    -- bắt đầu rời đi; xoá được sau 30 ngày
+  exported_at     timestamptz,                    -- đã xuất dữ liệu giao cho trường (sổ phí phạt, nhật ký, tệp gốc)
   storage_bytes   bigint  NOT NULL DEFAULT 1099511627776 CHECK (storage_bytes > 0),
   requests_per_s  integer NOT NULL DEFAULT 100 CHECK (requests_per_s > 0),
   worker_slots    integer NOT NULL DEFAULT 2   CHECK (worker_slots > 0),
@@ -62,7 +64,8 @@ CREATE TABLE tenancy.integration (
   config      jsonb NOT NULL DEFAULT '{}',        -- {"issuer": "...", "client_id": "..."}
   secret_ref  text CHECK (secret_ref LIKE 'vault:%'),  -- chỉ là đường dẫn tới Vault
   PRIMARY KEY (tenant_id, kind),
-  CHECK (NOT config ?| ARRAY['client_secret','secret','password','private_key','token'])
+  CHECK (NOT jsonb_path_exists(config,   -- ở mọi cấp, không chỉ cấp 1
+    '$.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "^(client_secret|secret|password|private_key|token)$")'))
 );
 
 -- Hỗ trợ kỹ thuật vào dữ liệu của trường: trường duyệt, có hạn, để lại dấu vết.
@@ -237,6 +240,8 @@ CREATE TABLE catalog.handle_counter (        -- mỗi trường một dãy số,
   last_value  bigint NOT NULL,
   PRIMARY KEY (tenant_id)
 );
+-- Giữ khoá dòng đếm của trường đến hết giao dịch gọi nó: gọi trong giao dịch ngắn riêng,
+-- không gọi giữa một lô nhập dài, nếu không mọi lần cấp handle khác của trường sẽ chờ.
 CREATE FUNCTION catalog.next_handle_suffix() RETURNS bigint LANGUAGE sql AS $$
   INSERT INTO catalog.handle_counter AS c (last_value) VALUES (1)
   ON CONFLICT (tenant_id) DO UPDATE SET last_value = c.last_value + 1
@@ -493,6 +498,8 @@ CREATE TABLE circulation.loan (
   renewals       integer NOT NULL DEFAULT 0,
   rule_snapshot  jsonb NOT NULL,              -- luật áp dụng lúc mượn, tránh đổi hồi tố
   CHECK (person_id IS NOT NULL OR returned_at IS NOT NULL),
+  CHECK (returned_at IS NULL OR returned_at >= checked_out_at),
+  CHECK (renewals >= 0),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item,
   FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
@@ -759,7 +766,8 @@ CREATE TABLE platform.audit_log (
   detail      jsonb NOT NULL DEFAULT '{}',   -- không chứa nội dung đọc của bạn đọc
   PRIMARY KEY (tenant_id, at, id)
 ) PARTITION BY RANGE (at);
-CREATE TABLE platform.audit_log_default PARTITION OF platform.audit_log DEFAULT;
+-- Không có phân vùng DEFAULT: dòng nằm trong DEFAULT sẽ chặn việc gắn phân vùng theo tháng
+-- chồng lên khoảng đó. Phân vùng theo tháng do platform.ensure_audit_partitions() tạo (xem dưới).
 
 -- Chỉ thêm: chặn sửa/xoá. Tài khoản ứng dụng không phải chủ sở hữu bảng nên
 -- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE.
@@ -773,6 +781,87 @@ CREATE TRIGGER ledger_append_only BEFORE UPDATE OR DELETE ON circulation.ledger
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
 CREATE TRIGGER support_append_only BEFORE UPDATE OR DELETE ON tenancy.support_access
   FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
+
+-- ============================================================ DISCOVERY (tìm kiếm)
+CREATE SCHEMA discovery;
+
+-- Tài liệu số nào đọc online được, trong khoảng ngày nào. security_invoker: view chạy bằng
+-- quyền người gọi nên vẫn qua RLS; thiếu tuỳ chọn này là thấy dữ liệu của mọi trường.
+CREATE VIEW access.online_object WITH (security_invoker = true) AS
+  SELECT o.tenant_id, o.instance_id, o.id AS digital_object_id, o.label,
+         CASE WHEN p.level = 'controlled_loan' OR p.onsite_only
+                OR p.affiliations IS NOT NULL OR p.course_ids IS NOT NULL THEN 'restricted'
+              WHEN p.level = 'open' THEN 'open'
+              ELSE 'signed_in' END AS access,
+         l.valid * daterange(p.embargo_until, NULL) AS ready
+    FROM repository.digital_object o
+    JOIN access.policy  p ON (p.tenant_id, p.digital_object_id) = (o.tenant_id, o.id)
+    JOIN access.licence l ON (l.tenant_id, l.id) = (p.tenant_id, p.licence_id)
+   WHERE p.level <> 'closed'
+     AND NOT isempty(l.valid * daterange(p.embargo_until, NULL))
+     AND EXISTS (SELECT FROM repository.file f
+                  WHERE (f.tenant_id, f.digital_object_id) = (o.tenant_id, o.id)
+                    AND f.role IN ('original','reading','hls') AND f.scan_status = 'clean');
+
+-- Biểu ghi cần cập nhật lại trong OpenSearch. Trigger ghi cùng giao dịch với thay đổi, nên
+-- mã mới hay lệnh SQL chạy tay đều không quên được. token đổi mỗi lần ghi: worker chỉ xoá
+-- dòng nếu token còn nguyên, thay đổi đến giữa chừng sẽ được làm lại.
+CREATE TABLE discovery.index_queue (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  instance_id uuid NOT NULL,
+  token       uuid NOT NULL DEFAULT uuidv7(),
+  PRIMARY KEY (tenant_id, instance_id)
+);
+CREATE INDEX index_queue_order ON discovery.index_queue (tenant_id, token);
+
+CREATE FUNCTION discovery.enqueue(p_tenant uuid, p_instances uuid[]) RETURNS void
+LANGUAGE sql AS $$
+  INSERT INTO discovery.index_queue (tenant_id, instance_id)
+  SELECT p_tenant, id FROM (SELECT DISTINCT unnest(p_instances) AS id) x WHERE id IS NOT NULL
+   ORDER BY id                               -- cùng thứ tự để hai giao dịch không khoá chéo
+  ON CONFLICT (tenant_id, instance_id) DO UPDATE SET token = EXCLUDED.token
+$$;
+
+-- Tham số thứ nhất: thay đổi ở bảng này kéo theo những biểu ghi nào.
+CREATE FUNCTION discovery.touch() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r jsonb; t uuid; k uuid;
+BEGIN
+  FOR r IN SELECT x FROM unnest(ARRAY[to_jsonb(OLD), to_jsonb(NEW)]) x WHERE x IS NOT NULL LOOP
+    t := (r->>'tenant_id')::uuid;
+    k := (r->>TG_ARGV[1])::uuid;
+    PERFORM discovery.enqueue(t, CASE TG_ARGV[0]
+      WHEN 'instance' THEN ARRAY[k]
+      WHEN 'object' THEN ARRAY(
+        SELECT instance_id FROM repository.digital_object WHERE tenant_id = t AND id = k)
+      WHEN 'licence' THEN ARRAY(
+        SELECT o.instance_id FROM access.policy p
+          JOIN repository.digital_object o ON (o.tenant_id, o.id) = (p.tenant_id, p.digital_object_id)
+         WHERE p.tenant_id = t AND p.licence_id = k)
+      WHEN 'authority' THEN ARRAY(
+        SELECT instance_id FROM catalog.contribution WHERE tenant_id = t AND authority_id = k
+        UNION SELECT instance_id FROM catalog.instance_subject WHERE tenant_id = t AND authority_id = k)
+    END);
+  END LOOP;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.instance
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.contribution
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.instance_subject
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON catalog.identifier
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON repository.digital_object
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('instance', 'instance_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON repository.file
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('object', 'digital_object_id');
+CREATE TRIGGER touch_index AFTER INSERT OR UPDATE OR DELETE ON access.policy
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('object', 'digital_object_id');
+CREATE TRIGGER touch_index AFTER UPDATE ON access.licence
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('licence', 'id');
+CREATE TRIGGER touch_index AFTER UPDATE ON catalog.authority
+  FOR EACH ROW EXECUTE FUNCTION discovery.touch('authority', 'id');
 
 -- ============================================================ RANH GIỚI GIỮA CÁC TRƯỜNG
 -- Bật cho mọi bảng nghiệp vụ, kể cả phân vùng (truy vấn thẳng phân vùng không dùng
@@ -801,7 +890,32 @@ CREATE VIEW tenancy.unprotected_table AS
      AND NOT (c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (
        SELECT FROM pg_policy p WHERE p.polrelid = c.oid
           AND p.polname = 'tenant_boundary' AND NOT p.polpermissive));
+-- Tạo trước phân vùng audit_log theo tháng (tháng này và p_months tháng tới). Worker gọi hằng ngày.
+-- Hết hạn lưu trữ thì DETACH + DROP cả phân vùng, không DELETE. Chạy bằng quyền chủ sở hữu
+-- vì tài khoản ứng dụng không có quyền tạo bảng; phân vùng mới được bảo vệ RLS ngay.
+CREATE FUNCTION platform.ensure_audit_partitions(p_months int DEFAULT 3) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE m date;
+BEGIN
+  FOR i IN 0..p_months LOOP
+    m := date_trunc('month', now() + make_interval(months => i))::date;
+    EXECUTE format('CREATE TABLE IF NOT EXISTS platform.%I PARTITION OF platform.audit_log
+                    FOR VALUES FROM (%L) TO (%L)',
+                   'audit_log_' || to_char(m, 'YYYYMM'), m, (m + interval '1 month')::date);
+  END LOOP;
+  PERFORM tenancy.protect_all();
+END $$;
+REVOKE EXECUTE ON FUNCTION platform.ensure_audit_partitions(int) FROM PUBLIC;
+SELECT platform.ensure_audit_partitions(3);
+
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
+
+-- Cũng phải rỗng: view không có security_invoker chạy bằng quyền chủ sở hữu, bỏ qua RLS.
+CREATE VIEW tenancy.unsafe_view AS
+  SELECT c.oid::regclass AS view_ref FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.relkind IN ('v','m')
+     AND n.nspname NOT IN ('tenancy','public','information_schema') AND n.nspname !~ '^pg_'
+     AND NOT coalesce('security_invoker=true' = ANY (c.reloptions), false);
 
 -- Lưu ý về tốc độ: dưới RLS, PostgreSQL chỉ đẩy điều kiện xuống chỉ mục nếu toán tử là
 -- LEAKPROOF. So sánh text, uuid, thời gian thì được; citext thì không, nên email lưu
@@ -817,9 +931,12 @@ DO $$ BEGIN
   END IF;
 END $$;
 GRANT USAGE ON SCHEMA iam, catalog, repository, access, circulation, course, space,
-  engagement, platform, tenancy TO unilib_app;
+  engagement, platform, discovery, tenancy TO unilib_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA iam, catalog, repository,
-  access, circulation, course, space, engagement, platform TO unilib_app;
+  access, circulation, course, space, engagement, platform, discovery TO unilib_app;
+-- Bảng tạo sau (migration) tự có quyền, không phải cấp tay từng lần.
+ALTER DEFAULT PRIVILEGES IN SCHEMA iam, catalog, repository, access, circulation, course, space,
+  engagement, platform, discovery GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO unilib_app;
 GRANT SELECT ON tenancy.my_tenant, tenancy.my_integration TO unilib_app;
 GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain, tenancy.integration,
@@ -835,6 +952,7 @@ DECLARE v_id uuid; t regclass;
 BEGIN
   SELECT id INTO v_id FROM tenancy.tenant
    WHERE slug = p_slug AND status = 'closing' AND closing_at <= now() - interval '30 days'
+     AND exported_at IS NOT NULL AND exported_at >= closing_at   -- sổ phí phạt phải lưu theo quy định kế toán
      FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'tenant not ready to purge' USING ERRCODE = 'P0001';
@@ -849,5 +967,6 @@ BEGIN
   PERFORM set_config('session_replication_role', 'origin', true);
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION platform.ensure_audit_partitions(int) TO unilib_app;
 
 COMMIT;

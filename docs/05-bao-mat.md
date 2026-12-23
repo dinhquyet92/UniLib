@@ -22,6 +22,9 @@ Chuẩn đích: OWASP ASVS mức 2; các chức năng quản trị và truy cậ
 **Phiên làm việc.** Next.js đóng vai BFF: token OIDC ở phía máy chủ, trình duyệt chỉ giữ cookie `HttpOnly; Secure; SameSite=Lax`. Lỗi XSS không lấy được token.
 `web` và `admin` là hai ứng dụng Next.js với hai cookie phiên tách biệt, nên đăng nhập ở cổng bạn đọc không mở được phần quản trị. Yêu cầu ghi kiểm `Origin` và CSRF token.
 
+Phiên nằm ở Valkey, theo từng trường và từng ứng dụng: hết hạn sau 2 giờ không dùng, tối đa 12 giờ. Valkey chỉ giữ băm của mã phiên và nội dung mã hoá bằng chính mã đó, nên đọc trộm được Valkey cũng không lấy được phiên hay token.
+Tên cookie có tiền tố `__Host-`: trình duyệt không gửi cookie của trường này cho tên miền của trường khác.
+
 **Quyết định quyền** ở một nơi duy nhất, trả về kết quả kèm lý do:
 
 ```ts
@@ -34,7 +37,7 @@ decide(subject, action, resource, context): { allow: boolean; reason: ReasonCode
 
 Hệ thống quan hệ kiểu Google Zanzibar không cần thiết: quan hệ ở đây chỉ sâu hai tầng, truy vấn SQL có chỉ mục là đủ.
 
-**Mặc định từ chối ở tầng framework**: guard toàn cục chặn mọi endpoint chưa khai báo quyền; test liệt kê route và báo lỗi nếu có endpoint thiếu khai báo.
+**Mặc định từ chối ở tầng framework**: guard toàn cục chặn mọi endpoint chưa khai báo `@Access(...)`, và API không khởi động nếu có endpoint quên khai báo.
 
 **Hành động nhạy cảm** (đổi chính sách truy cập hàng loạt, xuất dữ liệu cá nhân, cấp quyền quản trị) cần xác thực lại, và người thứ hai duyệt.
 

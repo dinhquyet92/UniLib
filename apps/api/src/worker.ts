@@ -1,0 +1,58 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.js';
+import { Indexer } from './modules/discovery/public.js';
+import { TenantRunner } from './tenancy/tenant-runner.js';
+
+// Việc nền: cập nhật chỉ mục tìm kiếm. `node dist/worker.js --reindex <mã trường>` dựng lại
+// chỉ mục của một trường rồi thoát.
+const IDLE_MS = 2_000;
+
+const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'], abortOnError: false });
+const runner = app.get(TenantRunner);
+const indexer = app.get<Indexer | null>(Indexer);
+if (!indexer) throw new Error('Thiếu biến môi trường OPENSEARCH_URL');
+
+const at = process.argv.indexOf('--reindex');
+if (at > 0) {
+  const slug = process.argv[at + 1];
+  let found = false;
+  const failures = await runner.forEach(async (tenant) => {
+    if (tenant.slug !== slug) return;
+    found = true;
+    console.log(`Đã dựng lại chỉ mục của ${slug}: ${await indexer.rebuild()} tài liệu`);
+  });
+  for (const { error } of failures) console.error(error);
+  if (!found) console.error(`Không có trường đang hoạt động nào mã "${slug}"`);
+  await app.close();
+  process.exit(found && failures.length === 0 ? 0 : 1);
+}
+
+let stopping = false;
+let wake = () => {};
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    stopping = true;
+    wake();
+  });
+}
+console.log('UniLib worker: đang chạy');
+while (!stopping) {
+  let done = 0;
+  try {
+    // Mỗi lượt một lô cho mỗi trường: trường đang nhập nhiều không bắt trường khác chờ.
+    const failures = await runner.forEach(async () => {
+      if (!stopping) done += await indexer.drain();
+    });
+    for (const { tenant, error } of failures) console.error('Lập chỉ mục lỗi:', tenant.slug, (error as Error).message);
+  } catch (error) {
+    console.error('Worker lỗi:', (error as Error).message);
+  }
+  if (!stopping && done === 0) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, IDLE_MS);
+      wake = () => (clearTimeout(timer), resolve());
+    });
+  }
+}
+await app.close();

@@ -40,7 +40,7 @@ flowchart LR
 | Cần cấu hình trên WSO2 | Giá trị |
 |---|---|
 | Ứng dụng | Hai ứng dụng OIDC riêng: `unilib-web` và `unilib-admin`, loại có máy chủ (confidential client) |
-| Luồng | Authorization Code + PKCE; địa chỉ quay về khai báo chính xác, không dùng ký tự đại diện |
+| Luồng | Authorization Code + PKCE; địa chỉ quay về khai báo chính xác. WSO2 chỉ nhận nhiều địa chỉ qua `regexp=(...)`, nên phải thoát dấu chấm: `lib\.truong\.edu\.vn` |
 | `sub` | Giữ mặc định là mã người dùng (user ID). Không đổi sang email hay tên đăng nhập, vì các giá trị này có thể thay đổi [1] |
 | Thuộc tính chia sẻ | Họ tên, email và **mã sinh viên / mã cán bộ**. Mặc định WSO2 chỉ trả `sub`, phải bật từng thuộc tính [1] |
 | Back-channel logout | `https://lib.truong.edu.vn/api/auth/backchannel-logout` và địa chỉ tương ứng của `admin`. WSO2 phải gọi tới được [2] |
@@ -48,9 +48,21 @@ flowchart LR
 
 **Nối tài khoản.** Lần đăng nhập đầu, UniLib tìm người theo **mã sinh viên/cán bộ** trong dữ liệu đã đồng bộ từ Quản lý đào tạo, rồi ghi `sub` vào `iam.person.idp_subject`. Từ đó chỉ dùng `sub`.
 
-- Người dùng không được tự sửa thuộc tính mã sinh viên trên WSO2, nếu không họ có thể chiếm tài khoản người khác.
+- **Phải chặn việc tự sửa mã sinh viên trước khi chạy thật.** Trên WSO2 7.1 cài mặc định, bất kỳ ai cũng đổi được mã của mình qua `/scim2/Me` và mã mới vào thẳng token, đủ để chiếm hồ sơ của người chưa đăng nhập lần nào.
+  Đặt thuộc tính thành `readOnly` **không** chặn được. Hai cách đã thử và chặn được, chọn một:
+  1. Nếu tên đăng nhập chính là mã sinh viên/cán bộ thì dùng luôn tên đăng nhập (`code_claim`), vì WSO2 không cho tự đổi. Nên chọn cách này.
+  2. Khoá quyền ghi `/scim2/Me` trong `deployment.toml`. Đổi lại, người dùng không tự sửa được hồ sơ (số điện thoại, email) trên WSO2 nữa.
+
+     ```toml
+     [[resource.access_control]]
+     context = "(.*)/scim2/Me"
+     secure = "true"
+     http_method = "PUT, PATCH, DELETE"
+     permissions = ["/permission/admin/manage/identity/usermgt/update"]
+     scopes = ["internal_user_mgt_update"]
+     ```
 - Không tự nối theo email.
-- Không tìm thấy mã: vẫn cho vào với quyền khách và báo thủ thư, không tự tạo hồ sơ sinh viên.
+- Không tìm thấy mã, hoặc mã đã thuộc về tài khoản khác: vẫn cho vào với quyền khách và ghi vào nhật ký, không tự tạo hồ sơ sinh viên. Màn hình để thủ thư xử lý các trường hợp này chưa làm.
 
 **Ai quyết định gì.** WSO2 nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không đưa quyền nghiệp vụ vào token.
 
@@ -59,7 +71,31 @@ không chỉ dựa vào cấu hình phía WSO2.
 
 **Thu hồi quyền.** Đăng xuất ở một nơi thì UniLib kết thúc phiên qua back-channel logout, quan trọng với máy dùng chung trong phòng đọc. Token có hạn 5 phút nên tài khoản bị khoá mất quyền chậm nhất sau chừng đó.
 
-**Phải thử ở giai đoạn 0:** khoá tài khoản trên WSO2 thì làm mới token có bị từ chối không; yêu cầu đăng nhập lại (`prompt=login`, `max_age`) cho hành động nhạy cảm có được tôn trọng không. Tôi chưa tìm thấy tài liệu WSO2 xác nhận hai điểm này.
+**Đã thử với WSO2 Identity Server 7.1.0 thật** (bản Docker, cấu hình bằng [`wso2-dev.mjs`](../scripts/wso2-dev.mjs)), đăng nhập bằng trình duyệt qua cổng web:
+
+| Câu hỏi | Kết quả |
+|---|---|
+| Khoá tài khoản thì làm mới token có bị từ chối không | Có. Phiên UniLib mất ở lần làm mới kế tiếp, tức chậm nhất 5 phút |
+| `prompt=login` và `max_age` có được tôn trọng không | Có, đều bắt đăng nhập lại. Chưa xem token có kèm `auth_time` khi xin `max_age` không, phải biết trước khi làm phần xác thực lại của ứng dụng quản trị |
+| Kết thúc phiên phía WSO2 có đẩy sang UniLib không | Có, phiên UniLib mất trong vài giây |
+| Refresh token | Đổi mới sau mỗi lần dùng, token cũ bị từ chối ngay. UniLib cho một yêu cầu làm mới, các yêu cầu cùng lúc chờ |
+| `amr` | Ghi tên bộ xác thực, ví dụ `BasicAuthenticator`. Giá trị của bước hai chưa thử |
+| Client id có dấu `_` | WSO2 từ chối nếu gửi bí mật bằng header Basic đúng chuẩn, nên UniLib gửi trong thân yêu cầu |
+
+Bản WSO2 của trường có thể khác phiên bản và cấu hình, nên vẫn phải chạy lại các bước này trên môi trường thử của trường.
+
+### Khai báo cho một trường
+
+Dòng `oidc` trong `tenancy.integration`:
+
+| Khoá trong `config` | Ý nghĩa |
+|---|---|
+| `issuer`, `web_client_id`, `admin_client_id` | Máy chủ định danh và hai ứng dụng của trường. Token không đúng cả hai đều bị từ chối |
+| `code_claim` | Claim trong ID token chứa mã sinh viên/cán bộ, trùng `iam.person.external_id` |
+| `scope` | Mặc định `openid profile email`; thêm scope chứa `code_claim` nếu cần |
+| `second_factors` | Giá trị `amr` được coi là bước hai, cho phần quản trị |
+
+Client secret không nằm trong CSDL. Kho bí mật ghi ra tệp `<SECRETS_DIR>/<mã trường>/oidc-web` trên máy chạy cổng web.
 
 Nguồn: [1] [thuộc tính cho ứng dụng OIDC](https://is.docs.wso2.com/en/7.0.0/guides/authentication/user-attributes/enable-attributes-for-oidc-app/), [2] [back-channel logout](https://is.docs.wso2.com/en/7.1.0/guides/authentication/oidc/add-back-channel-logout/),
 [3] [MFA theo vai trò](https://is.docs.wso2.com/en/7.0.0/guides/authentication/conditional-auth/role-based-template/), [ACR](https://is.docs.wso2.com/en/7.0.0/guides/authentication/conditional-auth/acr-based-adaptive-auth/).
@@ -177,7 +213,7 @@ Nhóm tài nguyên chính: `/instances`, `/search`, `/digital-objects`, `/readin
 | Quản lý đào tạo | Mọi thứ, dùng dữ liệu đồng bộ gần nhất |
 | LMS | Vào thẳng cổng thư viện |
 | WSO2 | Phiên đang mở tiếp tục tới khi token cần làm mới; tìm kiếm và tài liệu mở vẫn chạy; quầy dùng chế độ ngoại tuyến |
-| OpenSearch | Tìm theo nhan đề, tác giả, ISBN trên PostgreSQL |
+| OpenSearch | Tìm theo nhan đề, tác giả, ISBN trên PostgreSQL, không có bộ lọc, giới hạn số câu cùng lúc |
 | Nhà cung cấp AI | Tắt trợ lý; tìm kiếm quay về từ khoá |
 | Tài chính | Ghi nợ bình thường, đẩy lại sau |
 

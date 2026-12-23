@@ -1,24 +1,70 @@
-# Kiểm tra lược đồ CSDL cho mỗi lần đẩy lên nhánh mặc định và mỗi pull request:
-# nạp schema.sql lên PostgreSQL 18 trống rồi chạy verify.sql (ràng buộc, RLS tách trường).
 name: CI
-
 on:
   push:
     branches: [claude/confident-sagan-g6r923, main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  contents: read
-
 jobs:
+  api:
+    name: Ranh giới giữa các trường
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      valkey:
+        image: valkey/valkey:9
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 2s --health-retries 30
+      opensearch:
+        image: opensearchproject/opensearch:3.5.0
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: "true"
+          DISABLE_INSTALL_DEMO_CONFIG: "true"
+          OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+        ports: ["9200:9200"]
+        options: >-
+          --health-cmd "curl -sf http://127.0.0.1:9200/_cluster/health" --health-interval 2s --health-retries 60
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      TEST_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - name: Bài thử gọi chéo trường, đăng nhập, tìm kiếm
+        run: pnpm test
+      - run: pnpm build
+      - name: Chạy bản build, đăng nhập và tìm qua cổng web
+        run: scripts/thu-chay.sh
+
   schema:
     name: Lược đồ CSDL (PostgreSQL 18)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
       postgres:
@@ -33,9 +79,9 @@ jobs:
       PGPASSWORD: postgres
       PGDATABASE: unilib
     steps:
-      - uses: actions/checkout@v4
-      - name: Cài psql
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Nạp schema.sql
         run: psql -v ON_ERROR_STOP=1 -f docs/database/schema.sql
       - name: Chạy verify.sql
@@ -43,13 +89,14 @@ jobs:
 
   links:
     name: Liên kết trong tài liệu
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Kiểm tra liên kết tương đối trong Markdown
         run: |
-          fail=0
           while IFS= read -r f; do
             d=$(dirname "$f")
             grep -oE '\]\(([^)#:]+)(#[^)]*)?\)' "$f" | sed -E 's/^\]\(([^)#]+).*/\1/' | while IFS= read -r l; do

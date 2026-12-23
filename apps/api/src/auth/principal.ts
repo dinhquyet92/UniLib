@@ -1,0 +1,24 @@
+import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
+
+export interface RoleGrant {
+  readonly role: string;
+  /** null: mọi cơ sở của trường. */
+  readonly libraryId: string | null;
+}
+
+export interface Principal {
+  readonly sub: string;
+  readonly app: 'web' | 'admin';
+  /** null: khách, đã đăng nhập nhưng chưa khớp mã sinh viên/cán bộ nào. */
+  readonly person: { readonly id: string; readonly fullName: string } | null;
+  readonly roles: readonly RoleGrant[];
+}
+
+export const PRINCIPAL = Symbol('principal');
+
+/** Chỉ dùng ở endpoint không phải 'public'. */
+export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionContext): Principal => {
+  const principal = context.switchToHttp().getRequest()[PRINCIPAL] as Principal | undefined;
+  if (!principal) throw new Error('@CurrentUser() dùng ở endpoint chưa yêu cầu đăng nhập');
+  return principal;
+});

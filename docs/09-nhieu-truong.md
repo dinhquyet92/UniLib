@@ -44,11 +44,13 @@ Trường được suy ra **chỉ từ tên miền** mà proxy đã xác nhận.
 4. Phiên đăng nhập gắn với trường. Cookie chỉ thuộc đúng tên miền (không đặt `Domain`); token phải đúng `issuer` và `client_id` của trường đó.
 
 ```ts
-await db.transaction(async (tx) => {
-  await tx.query(`select set_config('app.tenant_id', $1, true)`, [tenant.id]);
-  return handler(tx);          // repository chỉ nhận tx, không có đường nối trực tiếp
-});
+await db.transaction((tx) => tx.query(sql`SELECT title FROM catalog.instance WHERE id = ${id}`));
 ```
+
+`Database` ([mã nguồn](../apps/api/src/database/database.ts)) tự mở giao dịch và đặt trường; mã nghiệp vụ không lấy được kết nối trần. Hai điểm dễ sai khi dùng chung kết nối:
+
+- `tx` bị khoá ngay khi giao dịch xong. Mã quên `await` hoặc giữ `tx` lại sẽ báo lỗi, thay vì chạy trên kết nối đã thuộc về trường khác.
+- Chỉ nhận câu lệnh tạo bằng thẻ `` sql`...` ``, nên giá trị luôn là tham số, không ghép chuỗi được.
 
 Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường. Tác vụ quét chung, như gửi outbox, lấy danh sách từ `tenancy.active_tenants()` rồi đi lần lượt từng trường.
 
@@ -110,6 +112,8 @@ Quản trị của trường tự chỉnh ở **Cấu hình > Nhận diện**, k
 
 **Áp dụng ở mọi nơi bạn đọc thấy:** cổng bạn đọc, ứng dụng thủ thư, trang đăng nhập của UniLib, email, phiếu mượn in, biểu tượng ứng dụng trên điện thoại, ảnh xem trước khi chia sẻ liên kết. Trang đăng nhập của WSO2 do WSO2 quản lý, phải chỉnh ở đó.
 
+**Mặc định của trường đầu tiên** là phong cách A "học thuật, trang trọng": đỏ rượu `#6b1426`, vàng `#e8c987`, tiêu đề có chân, góc vuông. [`seed-truong-dau-tien.sql`](database/seed-truong-dau-tien.sql) ghi bộ này thành phiên bản 1 khi tạo trường; trường chỉnh tiếp trên giao diện.
+
 Quy trình: sửa **bản nháp** → xem thử → **công bố**. Bản cũ được giữ nguyên để quay lại. CSDL tự bảo đảm:
 
 - Mỗi trường có đúng một bản đang dùng và tối đa một bản nháp.
@@ -165,7 +169,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **53/53 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **67/67 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
@@ -178,6 +182,22 @@ Bộ kiểm tra này đã bắt được một lỗi thật khi chuyển lược
 **Tốc độ**, 20 trường, mỗi trường 50.000 cuốn và 30.000 bạn đọc, máy 4 vCPU, 16 kết nối, 25 giây: khoảng **1.500 giao dịch mượn trả/giây**, không lỗi, không cuốn nào có hai lượt mượn mở, không lượt nào lẫn trường.
 Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn đều dùng chỉ mục, dưới 0,1 ms. Đây là phép đo ngắn, chưa thay cho kiểm thử tải.
 
-**Chưa kiểm:** ngữ cảnh trường trong NestJS khi dùng chung bộ kết nối, cache của Next.js, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã; giai đoạn 0 phải có bài thử gọi chéo trường chạy trong CI.
+**Trong NestJS**, [bài thử gọi chéo trường](../apps/api/test/cross-tenant.test.ts) chạy trong CI ở mỗi lần đẩy mã, trên PostgreSQL 18 thật:
+
+- 2.000 yêu cầu xen kẽ của hai trường trên 3 kết nối, không yêu cầu nào nhận nhầm dữ liệu; 200 yêu cầu ghi đều vào đúng trường;
+- giả mạo `X-Forwarded-Host`, mã trường trong header, cookie, tham số hay thân yêu cầu đều vô hiệu;
+- giao dịch lỗi, kết nối đứt giữa chừng, mã quên `await` hay đặt trường cho cả phiên đều không lây sang yêu cầu sau;
+- API từ chối khởi động nếu tài khoản CSDL bỏ qua được RLS.
+
+**Đăng nhập**, [ở API](../apps/api/test/auth.test.ts), [ở phần phiên](../packages/auth/test/login.test.ts) và [qua bản build của cổng web](../apps/web/test/thu-cong-web.mjs):
+
+- token của trường này bị từ chối ở trường khác, kể cả khi hai trường dùng chung một máy chủ định danh;
+- chép cookie sang tên miền trường khác, hoặc bắt đầu đăng nhập ở trường này rồi kết thúc ở trường kia, đều không vào được;
+- cùng một mã sinh viên ở hai trường là hai người khác nhau; đăng xuất từ xa ở một trường không đụng tới trường kia;
+- 200 trang xen kẽ của hai trường trên cổng web, không trang nào lẫn nhận diện hay người dùng.
+
+**Tìm kiếm**, [với OpenSearch thật](../apps/api/test/search.test.ts): 300 lượt tìm xen kẽ hai trường không lẫn kết quả hay số đếm; cố tình đặt tài liệu của trường B vào chỉ mục trường A thì nội dung vẫn không hiện; mở mã tài liệu của trường khác qua cổng web nhận 404.
+
+**Chưa kiểm:** PgBouncer, SeaweedFS theo trường, phân quyền tài khoản OpenSearch, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

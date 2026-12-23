@@ -1,0 +1,15 @@
+{
+  "name": "unilib",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "packages": "pnpm -r --filter './packages/*' build",
+    "typecheck": "pnpm packages && pnpm -r typecheck",
+    "test": "pnpm packages && pnpm -r test"
+  },
+  "packageManager": "pnpm@10.28.0"
+}

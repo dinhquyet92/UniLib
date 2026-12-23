@@ -67,6 +67,51 @@ SELECT pg_temp.must_fail('Một cuốn không cho hai người mượn cùng lú
    '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}') $q$, '23505');
 SELECT pg_temp.must_fail('Không ẩn danh hoá lượt mượn chưa trả', $q$
   UPDATE circulation.loan SET person_id = NULL $q$, '23514');
+SELECT pg_temp.must_fail('Trả sách không thể trước lúc mượn', $q$
+  UPDATE circulation.loan SET returned_at = checked_out_at - interval '1 day' $q$, '23514');
+SELECT pg_temp.must_fail('Số lần gia hạn không âm', $q$
+  UPDATE circulation.loan SET renewals = -1 $q$, '23514');
+
+-- Tìm kiếm -------------------------------------------------------------
+CREATE FUNCTION pg_temp.queued(change text) RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE before uuid; after uuid;
+BEGIN
+  SELECT token INTO before FROM discovery.index_queue WHERE instance_id = '00000000-0000-0000-0000-0000000000b1';
+  EXECUTE change;
+  SELECT token INTO after FROM discovery.index_queue WHERE instance_id = '00000000-0000-0000-0000-0000000000b1';
+  RETURN after IS NOT NULL AND after IS DISTINCT FROM before;
+END $$;
+SAVEPOINT tim_kiem;
+DELETE FROM discovery.index_queue;
+INSERT INTO catalog.authority (id, kind, label) VALUES ('00000000-0000-0000-0000-0000000000f1', 'person', 'Tác giả');
+SELECT pg_temp.must_be('Mọi thay đổi ảnh hưởng kết quả tìm kiếm đều vào hàng đợi: ' || label, pg_temp.queued(change))
+  FROM (VALUES
+    ('biểu ghi', $q$ UPDATE catalog.instance SET title = 'Giải tích 2' $q$),
+    ('tác giả', $q$ INSERT INTO catalog.contribution (instance_id, position, authority_id, display_name)
+                    VALUES ('00000000-0000-0000-0000-0000000000b1', 1, '00000000-0000-0000-0000-0000000000f1', 'Tác giả') $q$),
+    ('chủ đề', $q$ INSERT INTO catalog.instance_subject (instance_id, authority_id)
+                   VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000f1') $q$),
+    ('tên kiểm soát', $q$ UPDATE catalog.authority SET label = 'Tên khác' $q$),
+    ('định danh', $q$ INSERT INTO catalog.identifier (instance_id, scheme, value)
+                      VALUES ('00000000-0000-0000-0000-0000000000b1', 'isbn', '9780000000002') $q$),
+    ('tệp', $q$ INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status)
+                VALUES ('00000000-0000-0000-0000-0000000000d1', 1, 'reading', 'k', 'application/pdf', 1, sha256('x'), 'clean') $q$),
+    ('quyền đọc', $q$ UPDATE access.policy SET embargo_until = '2030-01-01' $q$),
+    ('giấy phép', $q$ UPDATE access.licence SET valid = '[2020-01-01,2031-01-01)' $q$),
+    ('tệp số', $q$ DELETE FROM repository.digital_object WHERE label = 'Chưa có quyền' $q$)
+  ) v(label, change);
+SELECT pg_temp.must_be('Khoảng đọc được là giao của giấy phép và ngày hết embargo, mượn số là loại hạn chế',
+  (SELECT access = 'restricted' AND ready = '[2030-01-01,2031-01-01)' FROM access.online_object));
+UPDATE access.policy SET level = 'open';
+SELECT pg_temp.must_be('Tài liệu mở được nhận ra', (SELECT access = 'open' FROM access.online_object));
+UPDATE repository.file SET scan_status = 'infected';
+SELECT pg_temp.must_be('Tệp chưa sạch virus thì không coi là đọc được', NOT EXISTS (SELECT FROM access.online_object));
+UPDATE repository.file SET scan_status = 'clean';
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy tài liệu số hay hàng đợi của trường 1',
+  NOT EXISTS (SELECT FROM access.online_object) AND NOT EXISTS (SELECT FROM discovery.index_queue));
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+ROLLBACK TO tim_kiem;
 
 -- Mượn số --------------------------------------------------------------
 CREATE TEMP TABLE got AS
@@ -260,6 +305,9 @@ SELECT pg_temp.must_fail('Không đổi được slug',
 SELECT pg_temp.must_fail('Không lưu được mật khẩu trong cấu hình', $q$
   INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
   ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"client_secret":"x"}') $q$, '23514');
+SELECT pg_temp.must_fail('Không lưu được mật khẩu lồng trong cấu hình', $q$
+  INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
+  ('0000000b-0000-0000-0000-000000000000', 'lms', '{"auth":{"basic":[{"password":"x"}]}}') $q$, '23514');
 SELECT pg_temp.must_fail('Quyền hỗ trợ không quá 4 giờ', $q$
   INSERT INTO tenancy.support_access (tenant_id, operator, approved_by, reason, expires_at) VALUES
   ('0000000a-0000-0000-0000-000000000000', 'a', 'b', 'xem lỗi đồng bộ', now() + interval '1 day') $q$, '23514');
@@ -269,6 +317,8 @@ SELECT pg_temp.must_be('Trường tạm dừng không được phục vụ',
 
 SELECT pg_temp.must_be('Không bảng nào thiếu bảo vệ',
   NOT EXISTS (SELECT FROM tenancy.unprotected_table));
+SELECT pg_temp.must_be('Không view nghiệp vụ nào chạy bằng quyền chủ sở hữu, tức bỏ qua RLS',
+  NOT EXISTS (SELECT FROM tenancy.unsafe_view));
 SELECT pg_temp.must_be('Vai trò ứng dụng không bỏ qua được RLS và không sở hữu bảng nào',
   (SELECT NOT rolsuper AND NOT rolbypassrls FROM pg_roles WHERE rolname = 'unilib_app')
   AND NOT EXISTS (SELECT FROM pg_class WHERE relowner = 'unilib_app'::regrole AND relpersistence = 'p'));
@@ -294,10 +344,23 @@ SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vư
   (SELECT count(*) FROM iam.person) = 1);
 RESET ROLE;
 
+-- Nhật ký kiểm toán: phân vùng theo tháng, tạo thêm được kể cả khi đã có dòng ----------------
+SELECT pg_temp.must_be('Nhật ký có phân vùng cho tháng này và 3 tháng tới, đều được bảo vệ RLS',
+  (SELECT count(*) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+    WHERE i.inhparent = 'platform.audit_log'::regclass) >= 4
+  AND NOT EXISTS (SELECT FROM tenancy.unprotected_table));
+SELECT platform.ensure_audit_partitions(6) \g /dev/null
+SELECT pg_temp.must_be('Gọi lại tạo thêm phân vùng được, không lỗi, không trùng',
+  (SELECT count(*) FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) >= 7
+  AND NOT EXISTS (SELECT FROM tenancy.unprotected_table));
+
 -- Rời đi -------------------------------------------------------------------
 SELECT pg_temp.must_fail('Không xoá được trường đang hoạt động',
   $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
 UPDATE tenancy.tenant SET status = 'closing', closing_at = now() - interval '31 days' WHERE slug = 'mau1';
+SELECT pg_temp.must_fail('Chưa xuất dữ liệu cho trường thì không xoá được (sổ phí phạt phải giữ)',
+  $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
+UPDATE tenancy.tenant SET exported_at = now() WHERE slug = 'mau1';
 SELECT tenancy.purge_tenant('mau1') \g /dev/null
 SELECT pg_temp.must_be('Xoá trường 1: trường 2 còn nguyên, không sót dòng nào của trường 1',
   (SELECT count(*) FROM iam.person) = 1 AND (SELECT count(*) FROM catalog.item) = 1
