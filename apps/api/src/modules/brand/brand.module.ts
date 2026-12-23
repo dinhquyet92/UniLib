@@ -1,4 +1,5 @@
 import { Controller, Get, Inject, Module, NotFoundException } from '@nestjs/common';
+import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 
@@ -8,6 +9,7 @@ class BrandController {
 
   /** Nhận diện đang dùng của trường. Công khai: trang chủ cần trước khi đăng nhập. */
   @Get()
+  @Access('public')
   async published() {
     const [brand] = await this.db.transaction((tx) =>
       tx.query(sql`

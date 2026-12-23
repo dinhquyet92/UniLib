@@ -3,6 +3,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
     port: positive('PORT', env.PORT, 3000),
     database: { url: env.DATABASE_URL, max: positive('DATABASE_POOL_MAX', env.DATABASE_POOL_MAX, 20) },
+    /** Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. */
+    allowHttp: env.ALLOW_HTTP === '1',
   };
 }
 

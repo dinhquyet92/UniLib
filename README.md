@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế. Mã hiện có là khung API để thử ranh giới giữa các trường, chưa có đăng nhập và chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang thiết kế. Mã hiện có gồm khung API và khung cổng web, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1) và bài thử ranh giới giữa các trường. Chưa có chức năng thư viện, chưa có ứng dụng quản trị, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -22,7 +22,7 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
 
-## Chạy thử khung API
+## Chạy thử
 
 Cần Node.js 22 trở lên, pnpm, Docker và `psql`.
 
@@ -38,7 +38,7 @@ docker compose up -d --wait
 pnpm test
 ```
 
-Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật với trường đầu tiên và nhận diện mặc định:
+Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API và cổng web, đăng nhập ở hai trường với máy chủ định danh giả:
 
 ```bash
 pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
@@ -48,6 +48,11 @@ pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-c
 |---|---|
 | `apps/api/src/database/` | Cửa duy nhất tới CSDL: giao dịch gắn trường, SQL có tham số |
 | `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
+| `apps/api/src/auth/` | Kiểm token, nối tài khoản với hồ sơ, chặn mặc định mọi endpoint chưa khai báo quyền |
 | `apps/api/src/modules/` | Hai module mẫu: nhận diện và danh mục |
-| `apps/api/test/` | Bài thử gọi chéo trường |
+| `apps/api/test/` | Bài thử gọi chéo trường và đăng nhập |
+| `apps/web/` | Cổng bạn đọc (Next.js): mới có trang chủ, tài khoản, đăng nhập, đăng xuất |
+| `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng quản trị sau này |
+| `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
+| `scripts/wso2-dev.mjs` | Cấu hình một WSO2 trống trên máy phát triển |
 | `docs/database/seed-truong-dau-tien.sql` | Tạo trường đầu tiên với phong cách A |

@@ -48,6 +48,7 @@ export class Database {
   /** Lồng nhau thì dùng chung giao dịch ngoài cùng. */
   async transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
     const tenant = this.tenants.require(); // trước khi lấy kết nối
+    const { personId } = this.tenants;
 
     const outer = this.current.getStore();
     if (outer && !outer.closed) {
@@ -62,13 +63,13 @@ export class Database {
     let broken: Error | undefined;
     try {
       await client.query('BEGIN');
-      // Tham số thứ ba là true: giá trị mất khi giao dịch kết thúc. Đặt lại cả hai
-      // biến người dùng để không thừa hưởng gì từ lần dùng kết nối trước.
+      // Tham số thứ ba là true: giá trị mất khi giao dịch kết thúc. Luôn đặt cả ba, kể
+      // cả khi rỗng, để không thừa hưởng gì từ lần dùng kết nối trước.
       await client.query(
         `SELECT set_config('app.tenant_id', $1, true),
-                set_config('app.person_id', '', true),
+                set_config('app.person_id', $2, true),
                 set_config('app.section_ids', '', true)`,
-        [tenant.id],
+        [tenant.id, personId ?? ''],
       );
       const result = await this.current.run(tx, () => fn(tx));
       tx.close();

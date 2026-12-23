@@ -189,6 +189,13 @@ Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn
 - giao dịch lỗi, kết nối đứt giữa chừng, mã quên `await` hay đặt trường cho cả phiên đều không lây sang yêu cầu sau;
 - API từ chối khởi động nếu tài khoản CSDL bỏ qua được RLS.
 
-**Chưa kiểm:** PgBouncer, cache của Next.js, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Khung API cũng chưa có đăng nhập, nên việc token của trường này bị dùng ở trường khác chưa được thử.
+**Đăng nhập**, [ở API](../apps/api/test/auth.test.ts), [ở phần phiên](../packages/auth/test/login.test.ts) và [qua bản build của cổng web](../apps/web/test/thu-dang-nhap.mjs):
+
+- token của trường này bị từ chối ở trường khác, kể cả khi hai trường dùng chung một máy chủ định danh;
+- chép cookie sang tên miền trường khác, hoặc bắt đầu đăng nhập ở trường này rồi kết thúc ở trường kia, đều không vào được;
+- cùng một mã sinh viên ở hai trường là hai người khác nhau; đăng xuất từ xa ở một trường không đụng tới trường kia;
+- 200 trang xen kẽ của hai trường trên cổng web, không trang nào lẫn nhận diện hay người dùng.
+
+**Chưa kiểm:** PgBouncer, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Dựng một CSDL trống từ schema.sql, chạy verify.sql, tạo trường đầu tiên, rồi chạy
-# bản build của API và gọi thử. Cần: psql, curl, và đã chạy `pnpm build`.
+# bản build của API và cổng web rồi gọi thử, gồm cả đăng nhập với máy chủ định danh giả.
+# Cần: psql, curl, Valkey (VALKEY_URL, mặc định 127.0.0.1:6379), và đã chạy `pnpm build`.
 # Kết nối quản trị lấy từ PGHOST, PGPORT, PGUSER, PGPASSWORD như psql.
 set -euo pipefail
 cd "$(dirname "$0")/../docs/database"
@@ -22,7 +23,7 @@ q -d "$db" -v ma=truong1 -v ten='Trường Đại học [TÊN TRƯỜNG]' -v ten
 
 pw=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 q -d "$db" -c "CREATE ROLE $db LOGIN PASSWORD '$pw' IN ROLE unilib_app"
-PORT=3999 DATABASE_URL="postgres://$db:$pw@${PGHOST:-127.0.0.1}:${PGPORT:-5432}/$db" \
+PORT=3999 ALLOW_HTTP=1 DATABASE_URL="postgres://$db:$pw@${PGHOST:-127.0.0.1}:${PGPORT:-5432}/$db" \
   node ../../apps/api/dist/main.js &
 api=$!
 curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3999/healthz >/dev/null
@@ -32,3 +33,6 @@ grep -q '"primaryColor":"#6b1426"' <<<"$brand"
 grep -q '"accentColor":"#e8c987"' <<<"$brand"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: la.example' http://127.0.0.1:3999/v1/brand)" = 404 ]
 echo "Tên miền lạ: 404"
+
+q -d "$db" -v ma=truong2 -v ten='Trường thứ hai' -v ten_mien=lib.truong2.example -f seed-truong-dau-tien.sql
+TEST_DB=$db API_URL=http://127.0.0.1:3999 node ../../apps/web/test/thu-dang-nhap.mjs

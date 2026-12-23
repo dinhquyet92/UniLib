@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { AppModule, createApp } from '../src/app.js';
+import { Access } from '../src/auth/public.js';
 import { Database, Tx } from '../src/database/database.js';
 import { assertSafeRole, createPool } from '../src/database/pool.js';
 import { sql } from '../src/database/sql.js';
@@ -21,6 +22,7 @@ class WriteController {
   constructor(@Inject(Database) private readonly db: Database) {}
 
   @Post()
+  @Access('public')
   create(@Body() body: { code: string }) {
     return this.db.transaction(async (tx) => {
       await tx.query(sql`INSERT INTO iam.person (external_id, full_name) VALUES (${body.code}, 'x')`);

@@ -1,4 +1,5 @@
 import { Controller, Get, Inject, Module, NotFoundException, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 
@@ -8,6 +9,7 @@ class InstanceController {
 
   // Không câu nào nhắc tới tenant_id: RLS lọc theo trường của giao dịch.
   @Get()
+  @Access('public')
   list() {
     return this.db.transaction((tx) =>
       tx.query(sql`
@@ -17,6 +19,7 @@ class InstanceController {
   }
 
   @Get(':id')
+  @Access('public')
   async get(@Param('id', ParseUUIDPipe) id: string) {
     const [instance] = await this.db.transaction((tx) =>
       tx.query(sql`

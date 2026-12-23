@@ -21,6 +21,11 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      valkey:
+        image: valkey/valkey:9
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 2s --health-retries 30
     env:
       PGHOST: 127.0.0.1
       PGUSER: postgres
@@ -37,8 +42,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - name: Bài thử gọi chéo trường
+      - name: Bài thử gọi chéo trường và đăng nhập
         run: pnpm test
       - run: pnpm build
-      - name: Lược đồ, nhận diện mặc định và bản chạy thật
+      - name: Chạy bản build, đăng nhập qua cổng web
         run: scripts/thu-chay.sh
