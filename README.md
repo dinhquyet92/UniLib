@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế, chưa có mã ứng dụng. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang thiết kế. Mã hiện có là khung API để thử ranh giới giữa các trường, chưa có đăng nhập và chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -21,3 +21,33 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [9. Nhiều trường](docs/09-nhieu-truong.md) | Tách dữ liệu theo trường, nhận diện thương hiệu, thêm và gỡ một trường | Lãnh đạo, backend, DevOps |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
+
+## Chạy thử khung API
+
+Cần Node.js 22 trở lên, pnpm, Docker và `psql`.
+
+```bash
+pnpm install
+```
+
+```bash
+docker compose up -d --wait
+```
+
+```bash
+pnpm test
+```
+
+Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật với trường đầu tiên và nhận diện mặc định:
+
+```bash
+pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
+```
+
+| Nơi | Nội dung |
+|---|---|
+| `apps/api/src/database/` | Cửa duy nhất tới CSDL: giao dịch gắn trường, SQL có tham số |
+| `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
+| `apps/api/src/modules/` | Hai module mẫu: nhận diện và danh mục |
+| `apps/api/test/` | Bài thử gọi chéo trường |
+| `docs/database/seed-truong-dau-tien.sql` | Tạo trường đầu tiên với phong cách A |

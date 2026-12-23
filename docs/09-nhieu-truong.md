@@ -44,11 +44,13 @@ Trường được suy ra **chỉ từ tên miền** mà proxy đã xác nhận.
 4. Phiên đăng nhập gắn với trường. Cookie chỉ thuộc đúng tên miền (không đặt `Domain`); token phải đúng `issuer` và `client_id` của trường đó.
 
 ```ts
-await db.transaction(async (tx) => {
-  await tx.query(`select set_config('app.tenant_id', $1, true)`, [tenant.id]);
-  return handler(tx);          // repository chỉ nhận tx, không có đường nối trực tiếp
-});
+await db.transaction((tx) => tx.query(sql`SELECT title FROM catalog.instance WHERE id = ${id}`));
 ```
+
+`Database` ([mã nguồn](../apps/api/src/database/database.ts)) tự mở giao dịch và đặt trường; mã nghiệp vụ không lấy được kết nối trần. Hai điểm dễ sai khi dùng chung kết nối:
+
+- `tx` bị khoá ngay khi giao dịch xong. Mã quên `await` hoặc giữ `tx` lại sẽ báo lỗi, thay vì chạy trên kết nối đã thuộc về trường khác.
+- Chỉ nhận câu lệnh tạo bằng thẻ `` sql`...` ``, nên giá trị luôn là tham số, không ghép chuỗi được.
 
 Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường. Tác vụ quét chung, như gửi outbox, lấy danh sách từ `tenancy.active_tenants()` rồi đi lần lượt từng trường.
 
@@ -109,6 +111,8 @@ Quản trị của trường tự chỉnh ở **Cấu hình > Nhận diện**, k
 **Không cho đổi:** bố cục, cỡ chữ, màu trạng thái và cảnh báo, chú thích trợ năng. Không cho nhập CSS hay HTML tự do: vừa là lỗ hổng bảo mật, vừa làm mỗi lần nâng cấp thành một lần sửa tay cho từng trường.
 
 **Áp dụng ở mọi nơi bạn đọc thấy:** cổng bạn đọc, ứng dụng thủ thư, trang đăng nhập của UniLib, email, phiếu mượn in, biểu tượng ứng dụng trên điện thoại, ảnh xem trước khi chia sẻ liên kết. Trang đăng nhập của WSO2 do WSO2 quản lý, phải chỉnh ở đó.
+
+**Mặc định của trường đầu tiên** là phong cách A "học thuật, trang trọng": đỏ rượu `#6b1426`, vàng `#e8c987`, tiêu đề có chân, góc vuông. [`seed-truong-dau-tien.sql`](database/seed-truong-dau-tien.sql) ghi bộ này thành phiên bản 1 khi tạo trường; trường chỉnh tiếp trên giao diện.
 
 Quy trình: sửa **bản nháp** → xem thử → **công bố**. Bản cũ được giữ nguyên để quay lại. CSDL tự bảo đảm:
 
@@ -178,6 +182,13 @@ Bộ kiểm tra này đã bắt được một lỗi thật khi chuyển lược
 **Tốc độ**, 20 trường, mỗi trường 50.000 cuốn và 30.000 bạn đọc, máy 4 vCPU, 16 kết nối, 25 giây: khoảng **1.500 giao dịch mượn trả/giây**, không lỗi, không cuốn nào có hai lượt mượn mở, không lượt nào lẫn trường.
 Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn đều dùng chỉ mục, dưới 0,1 ms. Đây là phép đo ngắn, chưa thay cho kiểm thử tải.
 
-**Chưa kiểm:** ngữ cảnh trường trong NestJS khi dùng chung bộ kết nối, cache của Next.js, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã; giai đoạn 0 phải có bài thử gọi chéo trường chạy trong CI.
+**Trong NestJS**, [bài thử gọi chéo trường](../apps/api/test/cross-tenant.test.ts) chạy trong CI ở mỗi lần đẩy mã, trên PostgreSQL 18 thật:
+
+- 2.000 yêu cầu xen kẽ của hai trường trên 3 kết nối, không yêu cầu nào nhận nhầm dữ liệu; 200 yêu cầu ghi đều vào đúng trường;
+- giả mạo `X-Forwarded-Host`, mã trường trong header, cookie, tham số hay thân yêu cầu đều vô hiệu;
+- giao dịch lỗi, kết nối đứt giữa chừng, mã quên `await` hay đặt trường cho cả phiên đều không lây sang yêu cầu sau;
+- API từ chối khởi động nếu tài khoản CSDL bỏ qua được RLS.
+
+**Chưa kiểm:** PgBouncer, cache của Next.js, SeaweedFS và OpenSearch theo trường, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Khung API cũng chưa có đăng nhập, nên việc token của trường này bị dùng ở trường khác chưa được thử.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

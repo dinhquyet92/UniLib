@@ -144,6 +144,8 @@ Luật ranh giới, được CI kiểm tra bằng `dependency-cruiser`:
 
 ### Cấu trúc mã nguồn
 
+Đích đến như dưới đây. Hiện mới có `apps/api` ở mức khung thử ([README](../README.md#chạy-thử-khung-api)); phần truy cập CSDL dùng thẳng `pg`, vì ORM còn chờ quy ước của Quản lý đào tạo.
+
 ```text
 apps/
   web/            Next.js: cổng công khai, trang cá nhân, trình đọc

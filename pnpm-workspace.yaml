@@ -1,0 +1,4 @@
+packages:
+  - apps/*
+# Chờ 7 ngày trước khi nhận bản mới của gói phụ thuộc (docs/05-bao-mat.md)
+minimumReleaseAge: 10080

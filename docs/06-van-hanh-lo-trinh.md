@@ -124,7 +124,7 @@ Xếp theo mức ảnh hưởng tới thiết kế:
 2. Ai quản trị WSO2, và có môi trường thử để đăng ký hai ứng dụng UniLib không? Tài khoản WSO2 đã có mã sinh viên/cán bộ chưa? *(Trường đã chốt dùng WSO2.)*
 3. Quy mô thật: người học, số cuốn sách in, số tệp số hoá, số cơ sở?
 4. Danh mục sách hiện ghi ở đâu: Excel, sổ giấy hay chưa có? Sách đã có mã vạch chưa? *(Quyết định khối lượng nhập liệu.)*
-5. IP máy chủ LMS khi chạy thật? Gửi riêng cho nhóm hạ tầng, không ghi vào kho mã nguồn. Các điểm khác với LMS [đã chốt](08-tuong-thich-dspace.md#89-kết-quả-xác-nhận-với-nhóm-lms).
+5. IP máy chủ LMS: nhà trường gửi khi LMS chạy thật, không chặn việc phát triển. Gửi riêng cho nhóm hạ tầng, không ghi vào kho mã nguồn. Các điểm khác với LMS [đã chốt](08-tuong-thich-dspace.md#89-kết-quả-xác-nhận-với-nhóm-lms).
 6. Máy chủ tại trường hay cloud trong nước? Đã có Kubernetes chưa?
 7. Tài liệu số hiện có dựa trên căn cứ bản quyền nào?
 8. Dự kiến bao nhiêu trường dùng chung, và đơn vị nào vận hành, ký hợp đồng xử lý dữ liệu với các trường?
