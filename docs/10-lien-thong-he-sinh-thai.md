@@ -2,7 +2,7 @@
 
 Tài liệu này là **tư vấn thiết kế liên thông** khi nối UniLib với LMS và các hệ thống quanh nó. Nó dựa trên tài liệu 1 đến 9 của UniLib và trên mã, tài liệu của repo `lms` (đọc ngày 23/12/2026). Chưa chạy thử đầu-cuối giữa hai hệ thống thật; những chỗ chưa kiểm chứng được ghi rõ.
 
-Tài liệu phía LMS tương ứng: [`lms/docs/LIEN-THONG-UNILIB.md`](https://github.com/dinhquyet92/lms/blob/main/docs/LIEN-THONG-UNILIB.md).
+Tài liệu phía LMS tương ứng: [`lms/docs/LIEN-THONG-UNILIB.md`](https://github.com/dinhquyet92/lms/blob/claude/project-thread-hwsfid/docs/LIEN-THONG-UNILIB.md).
 
 ## 10.1. Hiện trạng: cái gì đã nối, cái gì còn hở
 
