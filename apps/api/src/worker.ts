@@ -1,12 +1,17 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.js';
+import { ReadSessions } from './modules/access/public.js';
 import { Indexer } from './modules/discovery/public.js';
+import { UploadWorker } from './modules/repository/public.js';
+import { AuditPartitions } from './tenancy/audit-partitions.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
-// Việc nền: cập nhật chỉ mục tìm kiếm. `node dist/worker.js --reindex <mã trường>` dựng lại
+// Việc nền: cập nhật chỉ mục tìm kiếm, đóng phiên đọc hết hạn, tạo trước phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
 // chỉ mục của một trường rồi thoát.
 const IDLE_MS = 2_000;
+const CLEAN_UP_MS = 10 * 60_000;
+const AUDIT_MS = 6 * 3_600_000;
 
 const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'], abortOnError: false });
 const runner = app.get(TenantRunner);
@@ -37,7 +42,22 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   });
 }
 console.log('UniLib worker: đang chạy');
+app.get(UploadWorker, { strict: false }).start(); // vòng riêng: quét tệp lớn không bắt chỉ mục chờ; app.close() dừng nó
+const sessions = app.get(ReadSessions, { strict: false });
+const audit = app.get(AuditPartitions);
+let cleanUpAt = 0;
+let auditAt = 0;
 while (!stopping) {
+  if (Date.now() >= auditAt) {
+    const warning = await audit.ensure();
+    if (warning) console.error(warning);
+    auditAt = Date.now() + (warning ? CLEAN_UP_MS : AUDIT_MS); // chưa xong thì thử lại sớm và nhắc lại
+  }
+  if (Date.now() >= cleanUpAt) {
+    cleanUpAt = Date.now() + CLEAN_UP_MS;
+    const failures = await runner.forEach(() => sessions.cleanUp()).catch((error) => [{ tenant: { slug: 'mọi trường' }, error }]);
+    for (const { tenant, error } of failures) console.error('Dọn phiên đọc lỗi:', tenant.slug, (error as Error).message);
+  }
   let done = 0;
   try {
     // Mỗi lượt một lô cho mỗi trường: trường đang nhập nhiều không bắt trường khác chờ.

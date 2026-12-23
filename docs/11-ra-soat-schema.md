@@ -1,7 +1,7 @@
 # 11. Rà soát lược đồ CSDL và đề xuất chỉnh
 
 Ngày rà: 23/12/2026. Đối tượng: `schema.sql` và `verify.sql` ở nhánh `claude/khung-du-an-nhieu-truong` (bản mới hơn nhánh mặc định), cùng phần lõi của `apps/api`.
-Mục 11.2 là đề xuất; cột **Trạng thái** ở 11.5 cho biết điểm nào đã sửa trong `schema.sql` và `verify.sql`.
+Mục 11.1 tới 11.4 ghi lại lần rà đầu, trước khi có Biên mục và Trình đọc. **Hiện trạng nằm ở [mục 11.5](#115-trạng-thái-xử-lý)**; đoạn mã ở 11.2 là đề xuất ban đầu, bản đang dùng nằm trong `schema.sql`.
 
 ## 11.1. Đã kiểm tra những gì
 
@@ -80,23 +80,35 @@ Chưa có cơ chế để người vận hành vào dữ liệu trường (`unil
 - Worker chạy tuần tự từng trường; cột `worker_slots` chưa được dùng.
 - `TokenVerifier`: khi máy chủ định danh hỏng, mỗi yêu cầu lại thử khám phá lại. Thêm backoff 10 đến 30 giây.
 
-## 11.3. Việc chưa có (cần nhìn thấy, không phải lỗi)
+## 11.3. Việc chưa có lúc rà
 
-Biên mục, mượn trả, trình đọc, `apps/admin`, `media-gateway`, `file-processor` và outbox relay chưa có mã. Thứ tự hợp lý: outbox relay (nền cho tìm kiếm, webhook, LMS), rồi nhập tệp và xử lý tệp, rồi biên mục.
+Biên mục, trình đọc, `apps/admin` và `media-gateway` nay đã có mã. Còn thiếu: mượn trả bản in, `file-processor` (OCR, làm sạch PDF) và outbox relay (nền cho webhook và LMS).
 
 ## 11.4. Phối hợp nhánh
 
-Nhánh code chưa vào nhánh mặc định và cùng sửa `README.md`, `.github/workflows/ci.yml` với PR #1. Cần chốt thứ tự merge trước khi sửa tiếp hai tệp này.
+Nhánh `claude/sua-luoc-do` xếp trên PR số 4 rồi PR số 5, và đã gộp Biên mục cùng Trình đọc. Gộp vào nhánh mặc định theo đúng thứ tự: PR 4, PR 5, rồi nhánh này, đều bằng merge commit.
 
 ## 11.5. Trạng thái xử lý
 
 | Điểm | Trạng thái | Ghi chú |
 |---|---|---|
-| 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT; `platform.ensure_audit_partitions()` tạo trước tháng này và 3 tháng tới, worker gọi hằng ngày. Có kiểm tra trong `verify.sql` |
-| 2. `purge_tenant` và sổ phí phạt | Đã sửa | Cột `tenancy.tenant.exported_at`; chưa xuất thì không xoá. Quy trình xuất vẫn cần viết ở mục 9.6 |
-| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Đổi sang sequence theo trường nếu nhập hàng loạt gặp nghẽn |
-| 4. `active_tenants()` | Chưa sửa | Mã hiện tra danh sách trường bằng cùng tài khoản ứng dụng; cần tách tài khoản worker trước |
-| 5. Quyền bảng tạo sau | Đã sửa | `ALTER DEFAULT PRIVILEGES` |
-| 6. `support_access` | Chưa sửa | Cần quyết định quy trình, không phải lỗi mã |
+| 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT. Worker gọi `platform.ensure_audit_partitions()` lúc khởi động và mỗi 6 giờ, giữ sẵn 3 tháng tới, báo lỗi khi thiếu ([mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân)). Hàm không có tham số, ranh giới tháng theo UTC, chạy cùng lúc được và không chặn người đang ghi. **Chưa có** việc tự gỡ phân vùng quá 24 tháng |
+| 2. `purge_tenant` và sổ phí phạt | Đã sửa | Phải xuất sau khi đóng trường, và không có dòng nào ghi sau lần xuất. Lệnh `dist/export.js` xuất sổ phí phạt, nhật ký rồi ghi `exported_at`; quy trình ở [mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường). Đã kiểm với các bảng của Biên mục và Trình đọc |
+| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Chưa có mã nào cấp handle, nên chưa cần đổi |
+| 4. `active_tenants()` | Đã sửa | Vai trò `unilib_worker` riêng cho worker và lệnh vận hành. API không còn quyền này |
+| 5. Quyền bảng tạo sau | Đã sửa | `ALTER DEFAULT PRIVILEGES`, áp dụng khi migration chạy bằng cùng tài khoản đã nạp `schema.sql` |
+| 6. `support_access` | Chờ quyết định | Xem [mục 11.6](#116-cần-người-dùng-quyết). Mục 9.5 đã ghi rõ là chưa có |
 | 7. CHECK `integration`, `loan` | Đã sửa | Khoá bí mật ở mọi cấp; `returned_at >= checked_out_at`, `renewals >= 0`. Có kiểm tra |
-| 7. `hold`, `worker_slots`, backoff JWKS | Chưa sửa | Backoff JWKS mâu thuẫn bài thử "máy chủ định danh sống lại thì chạy tiếp"; làm khi có cấu hình thời gian |
+| 7. Giãn cách khi máy chủ định danh hỏng | Đã sửa | Hỏng lần đầu thì thử lại ngay; hỏng liên tiếp thì nghỉ 1, 2, 4... tới 30 giây và báo 503 luôn. Áp dụng cho cả tài liệu khám phá và bộ khoá ký |
+| 7. `hold` ở trạng thái `ready` | Chưa sửa | Làm cùng mượn trả bản in, vì luật nằm ở luồng mượn |
+| 7. `worker_slots` | Chưa dùng | Worker vẫn đi lần lượt, mỗi trường một lô mỗi lượt. Làm khi có trường nhập nhiều tới mức trường khác phải chờ |
+
+## 11.6. Cần người dùng quyết
+
+**Người vận hành vào dữ liệu của trường khi hỗ trợ kỹ thuật bằng cách nào?** `tenancy.support_access` ghi được ai duyệt, lý do và hạn 4 giờ, nhưng chưa mở được cửa nào.
+
+| Cách | Được | Mất |
+|---|---|---|
+| Hàm trong CSDL, chỉ mở khi có dòng còn hạn | Hết hạn là tự đóng; có dấu vết ngay trong hệ thống | Thêm một hàm bỏ qua được ranh giới trường, phải duyệt kỹ |
+| Tài khoản khẩn cấp lấy từ Vault, ngoài CSDL | Không thêm mã | Phải có Vault; hạn 4 giờ do quy trình giữ, không do CSDL |
+| Không vào dữ liệu; nhân viên của trường chia sẻ màn hình | An toàn nhất, không phải làm gì | Lỗi khó thì xử lý lâu |

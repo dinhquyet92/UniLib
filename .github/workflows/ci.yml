@@ -55,11 +55,13 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - name: Kho tệp và máy quét virus
+        run: docker compose up -d --wait seaweedfs clamav
       - run: pnpm typecheck
       - name: Bài thử gọi chéo trường, đăng nhập, tìm kiếm
         run: pnpm test
       - run: pnpm build
-      - name: Chạy bản build, đăng nhập và tìm qua cổng web
+      - name: Chạy bản build, đăng nhập, tìm và đọc qua cổng web
         run: scripts/thu-chay.sh
 
   schema:

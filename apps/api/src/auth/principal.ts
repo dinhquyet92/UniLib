@@ -16,9 +16,14 @@ export interface Principal {
 
 export const PRINCIPAL = Symbol('principal');
 
-/** Chỉ dùng ở endpoint không phải 'public'. */
+/** Chỉ dùng ở endpoint bắt buộc đăng nhập. */
 export const CurrentUser = createParamDecorator((_: unknown, context: ExecutionContext): Principal => {
   const principal = context.switchToHttp().getRequest()[PRINCIPAL] as Principal | undefined;
   if (!principal) throw new Error('@CurrentUser() dùng ở endpoint chưa yêu cầu đăng nhập');
   return principal;
 });
+
+/** Cho endpoint 'anyone'. null: chưa đăng nhập. */
+export const MaybeUser = createParamDecorator(
+  (_: unknown, context: ExecutionContext): Principal | null => context.switchToHttp().getRequest()[PRINCIPAL] ?? null,
+);

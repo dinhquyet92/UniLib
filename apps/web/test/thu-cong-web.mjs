@@ -3,19 +3,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
+import { docOnline } from './doc-online.mjs';
 
 const PORT = 3998;
 const A = 'lib.truong1.example';
 const B = 'lib.truong2.example';
 const idp = await TestIdp.start({ 'web-1': 'bi-mat-1', 'web-2': 'bi-mat-2' });
 const slugs = [process.env.MA_1, process.env.MA_2];
-const secrets = mkdtempSync(join(tmpdir(), 'unilib-'));
+const secrets = process.env.SECRETS_DIR; // chung với API và worker mà thu-chay.sh đang chạy
 const sql = (text) =>
   execFileSync('psql', ['-XqAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.TEST_DB, '-c', text], { encoding: 'utf8' });
 for (const n of [1, 2]) {
@@ -25,10 +25,14 @@ for (const n of [1, 2]) {
        SELECT id, 'oidc', '${JSON.stringify(config)}' FROM tenancy.tenant WHERE slug = '${slug}'`);
   sql(`INSERT INTO iam.person (tenant_id, external_id, full_name)
        SELECT id, 'SV-1', 'Bạn đọc trường ${n}' FROM tenancy.tenant WHERE slug = '${slug}'`);
+  sql(`INSERT INTO iam.person (tenant_id, external_id, full_name)
+       SELECT id, 'SV-2', 'Bạn đọc thứ hai' FROM tenancy.tenant WHERE slug = '${slug}'`);
   mkdirSync(join(secrets, slug));
   // Worker đang chạy phải tự đưa tài liệu này vào chỉ mục.
   sql(`INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
        SELECT id, 'book', 'Giải tích của trường ${n}', 'public', now() FROM tenancy.tenant WHERE slug = '${slug}'`);
+  sql(`INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
+       SELECT id, 'learning_object', 'Giải tích: bài tập tương tác', 'public', now() FROM tenancy.tenant WHERE slug = '${slug}'`);
   writeFileSync(join(secrets, slug, 'oidc-web'), `bi-mat-${n}\n`);
 }
 
@@ -82,7 +86,8 @@ try {
   assert.equal((await open('la.example', '/')).status, 404);
   assert.equal((await open(A, '/tai-khoan')).status, 307);
 
-  idp.user = { sub: randomUUID(), code: 'SV-1' };
+  const reader = randomUUID();
+  idp.user = { sub: reader, code: 'SV-1' };
   const [jarA, jarB] = [new Map(), new Map()];
   assert.equal((await login(A, jarA)).location, `http://${A}/tai-khoan`);
   await login(B, jarB);
@@ -119,20 +124,29 @@ try {
   const find = async (host) => {
     for (let i = 0; i < 60; i++) {
       const { text } = await open(host, '/vi/tim-kiem?q=giai+tich');
-      if (text.includes('Bộ lọc') && text.includes('/vi/tai-lieu/')) return text;
+      if (text.includes('Bộ lọc') && text.includes('/vi/tai-lieu/') && text.includes('bai-tap-tuong-tac')) return text;
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
     throw new Error(`Worker không đưa tài liệu của ${host} vào chỉ mục`);
   };
   const [inA, inB] = [await find(A), await find(B)];
   assert.ok(!inA.includes('của trường 2') && !inB.includes('của trường 1'));
+  assert.ok(inA.includes('Học liệu điện tử, khoá học') && inA.includes('Học liệu điện tử</'), 'thiếu nhãn loại tài liệu mới');
   const link = /\/vi\/tai-lieu\/[0-9a-z/-]+/.exec(inA)[0];
   assert.match((await open(A, link)).text, /application\/ld\+json/);
   assert.equal((await open(B, link)).status, 404);
   assert.equal((await open(A, link.replace(/[^/]+$/, 'nhan-de-cu'))).status, 308);
   console.log('Tìm không dấu qua cổng web: đúng tài liệu từng trường; mở chéo trường: 404');
+
+  const ask = (origin) => open(A, '/api/doc/open', jarB, { method: 'POST', headers: origin && { origin }, body: JSON.stringify({ objectId: randomUUID() }) });
+  assert.deepEqual([(await ask()).status, (await ask('http://xau.example')).status, (await ask(`http://${A}`)).status], [403, 403, 404]);
+
+  const subjects = {};
+  await docOnline({
+    hosts: [A, B], slugs, secrets, sql, idp, port: PORT,
+    signIn: (code) => ({ sub: (subjects[code] ??= code === 'SV-1' ? reader : randomUUID()), code }),
+  });
 } finally {
   web.kill();
-  rmSync(secrets, { recursive: true });
   await idp.stop();
 }

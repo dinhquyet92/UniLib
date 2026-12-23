@@ -1,0 +1,166 @@
+import { randomBytes } from 'node:crypto';
+import { ObjectMissingError, ObjectStorage } from '@unilib/storage';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { Api, type Grant, type GrantRequest } from './api.js';
+import { parseRange } from './range.js';
+
+export interface GatewayOptions {
+  readonly apiUrl: string;
+  readonly apiKey: string;
+  readonly s3Endpoint: string;
+  readonly secretsDir: string;
+  /** Chỉ cho máy phát triển và bài thử: chạy qua http, cookie không có Secure. */
+  readonly allowHttp: boolean;
+}
+
+/** Trình đọc xin từng dải nhỏ. Lấy một lần cả tệp phải đi đường tải về, có kiểm quyền riêng. */
+const MAX_CHUNK = 4 * 1024 * 1024;
+const DEVICE_SECONDS = 12 * 3600;
+
+/**
+ * Phát nội dung số từ tên miền riêng của từng trường (docs/01 mục 1.8). Trình duyệt chỉ
+ * biết địa chỉ này, không bao giờ thấy địa chỉ hay khoá tệp của SeaweedFS.
+ */
+export function createGateway(options: GatewayOptions): FastifyInstance {
+  const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 4_096 });
+  const api = new Api(options.apiUrl, options.apiKey);
+  const storage = new ObjectStorage(options.s3Endpoint, options.secretsDir, 'media');
+  const cookieName = `${options.allowHttp ? '' : '__Host-'}unilib_media`;
+
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) =>
+    done(null, Object.fromEntries(new URLSearchParams(body as string))),
+  );
+  app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
+    const status = error.statusCode && error.statusCode < 500 ? error.statusCode : 502;
+    if (status === 502) console.error('Phát tệp lỗi:', error.message);
+    void reply.code(status).send({ reason: status === 502 ? 'unavailable' : 'bad_request' });
+  });
+
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url === '/healthz') return;
+    // Tệp độc nếu lọt qua cũng không chạy được gì trong ngữ cảnh này.
+    void reply.headers({
+      'cache-control': 'private, no-store',
+      'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+      'cross-origin-resource-policy': 'same-site',
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+      'x-robots-tag': 'noindex',
+      vary: 'Origin',
+    });
+    const hosts = await api.webHosts(request.headers.host ?? '');
+    if (!hosts) return reply.code(404).send({ reason: 'not_found' });
+    const { origin } = request.headers;
+    if (!origin || !allowed(origin, hosts, options.allowHttp)) return reply.code(403).send({ reason: 'origin' });
+    void reply.headers({
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      'access-control-expose-headers': 'Content-Range, Retry-After',
+    });
+  });
+
+  app.get('/healthz', async () => ({ status: 'ok' }));
+
+  app.options('/v1/*', async (_request, reply) =>
+    reply.code(204).headers({
+      'access-control-allow-methods': 'GET, POST',
+      'access-control-allow-headers': 'authorization, range',
+      'access-control-max-age': '600',
+    }).send(),
+  );
+
+  /** Lần dùng đầu tiên gắn vé với trình duyệt này; từ đó vé chép sang máy khác là vô dụng. */
+  app.post('/v1/open', async (request, reply) => {
+    const device = deviceOf(request, cookieName) ?? randomBytes(32).toString('base64url');
+    const grant = await ask(request, { ticket: bearer(request), device, purpose: 'open', bytes: 0 });
+    if (!grant.ok) return refuse(reply, grant);
+    void reply.header('set-cookie', [
+      `${cookieName}=${device}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${DEVICE_SECONDS}`,
+      ...(options.allowHttp ? [] : ['Secure']),
+    ].join('; '));
+    return { size: grant.size, pages: grant.pages };
+  });
+
+  app.get('/v1/content', async (request, reply) => {
+    // Chưa biết cỡ tệp nên tính số byte xin theo header; dải mở "bytes=0-" coi như xin tối đa.
+    const asked = parseRange(request.headers.range, Number.MAX_SAFE_INTEGER);
+    if (!asked || asked === 'invalid') return reply.code(416).send({ reason: 'range_required' });
+    const bytes = asked[1] - asked[0] + 1;
+    const suffixOrOpen = asked[1] === Number.MAX_SAFE_INTEGER - 1;
+    if (!suffixOrOpen && bytes > MAX_CHUNK) return reply.code(416).send({ reason: 'range_too_large' });
+
+    const grant = await ask(request, {
+      ticket: bearer(request), device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'content', bytes: Math.min(bytes, MAX_CHUNK),
+    });
+    if (!grant.ok) return refuse(reply, grant);
+    const range = parseRange(request.headers.range, grant.size);
+    if (!range || range === 'invalid') {
+      return reply.code(416).header('content-range', `bytes */${grant.size}`).send({ reason: 'range' });
+    }
+    const end = Math.min(range[1], range[0] + MAX_CHUNK - 1); // được phép trả ngắn hơn dải đã xin
+    if (grant.delayMs) await new Promise((resolve) => setTimeout(resolve, grant.delayMs));
+    void reply.code(206).header('content-range', `bytes ${range[0]}-${end}/${grant.size}`);
+    return send(reply, grant, [range[0], end], 'inline');
+  });
+
+  /** Gửi bằng biểu mẫu để vé nằm trong thân yêu cầu, không vào địa chỉ hay nhật ký. */
+  app.post('/v1/download', async (request, reply) => {
+    const { ticket } = (request.body ?? {}) as { ticket?: unknown };
+    const grant = await ask(request, {
+      ticket: typeof ticket === 'string' ? ticket : '', device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'download',
+      bytes: Number.MAX_SAFE_INTEGER,
+    });
+    if (!grant.ok) return refuse(reply, grant);
+    const name = `${grant.fileName.replace(/\.pdf$/, '').slice(0, 150)}.pdf`;
+    const plain = name.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replaceAll('Đ', 'D').replace(/[^\w .-]+/g, '_');
+    return send(reply, grant, null,
+      `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
+  });
+
+  return app;
+
+  function ask(request: FastifyRequest, wanted: GrantRequest): Promise<Grant> {
+    if (!/^[\w-]{43}$/.test(wanted.ticket)) return Promise.resolve({ ok: false, status: 401, reason: 'ticket_unknown' });
+    return api.grant(request.headers.host ?? '', wanted);
+  }
+
+  async function send(
+    reply: FastifyReply, grant: Extract<Grant, { ok: true }>, range: readonly [number, number] | null, disposition: string,
+  ) {
+    const gone = new AbortController();
+    reply.raw.once('close', () => gone.abort()); // bạn đọc lật nhanh qua trang khác thì thôi đọc kho
+    try {
+      const { body } = await storage.get(grant.slug, 'serving', grant.key, range ?? undefined, gone.signal);
+      const length = range ? range[1] - range[0] + 1 : grant.size;
+      return reply.type(grant.mediaType).headers({ 'content-length': length, 'content-disposition': disposition }).send(body);
+    } catch (error) {
+      if (error instanceof ObjectMissingError) console.error('Kho thiếu tệp:', grant.slug, grant.key);
+      throw error;
+    }
+  }
+}
+
+function refuse(reply: FastifyReply, grant: Extract<Grant, { ok: false }>) {
+  if (grant.retryAfter) void reply.header('retry-after', grant.retryAfter);
+  return reply.code(grant.status).send({ reason: grant.reason });
+}
+
+function allowed(origin: string, hosts: readonly string[], allowHttp: boolean): boolean {
+  // Máy phát triển chạy http với cổng tuỳ ý, nên chỉ so tên miền.
+  if (allowHttp) return URL.canParse(origin) && hosts.includes(new URL(origin).hostname);
+  return hosts.some((host) => origin === `https://${host}`);
+}
+
+function bearer(request: FastifyRequest): string {
+  return /^Bearer ([\w-]+)$/i.exec(request.headers.authorization ?? '')?.[1] ?? '';
+}
+
+function deviceOf(request: FastifyRequest, name: string): string | null {
+  for (const part of request.headers.cookie?.split(';') ?? []) {
+    const at = part.indexOf('=');
+    if (part.slice(0, at).trim() !== name) continue;
+    const value = part.slice(at + 1).trim();
+    return /^[\w-]{43}$/.test(value) ? value : null;
+  }
+  return null;
+}

@@ -38,11 +38,21 @@ export class TenantDirectory {
     return tenant;
   }
 
+  /** Chỉ chạy được với tài khoản thuộc unilib_worker. */
   async active(): Promise<Tenant[]> {
     const { rows } = await this.pool.query<Tenant>(
       'SELECT tenant_id AS id, slug FROM tenancy.active_tenants() ORDER BY slug',
-    );
+    ).catch(needsWorker);
     return rows;
+  }
+
+  /** Trường đang rời đi, đã đóng đủ lâu để không còn dòng nào ghi thêm. Chỉ cho lệnh xuất dữ liệu. */
+  async closing(slug: string): Promise<Tenant | null> {
+    const { rows } = await this.pool.query<Tenant>(
+      'SELECT tenant_id AS id, slug FROM tenancy.closing_tenant($1)',
+      [slug],
+    ).catch(needsWorker);
+    return rows[0] ?? null;
   }
 
   private async lookup(domain: string): Promise<Tenant | null> {
@@ -52,4 +62,12 @@ export class TenantDirectory {
     );
     return rows[0] ?? null;
   }
+}
+
+/** API nối bằng unilib_app nên không liệt kê được các trường; worker và lệnh vận hành cần tài khoản riêng. */
+export function needsWorker(error: unknown): never {
+  if ((error as { code?: string }).code === '42501') {
+    throw new Error('Tài khoản CSDL thiếu quyền chạy việc nền. Worker và lệnh vận hành phải dùng tài khoản thuộc unilib_worker.', { cause: error });
+  }
+  throw error;
 }

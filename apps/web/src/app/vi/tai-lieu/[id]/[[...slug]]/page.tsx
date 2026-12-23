@@ -4,15 +4,18 @@ import { Cover } from '../../../../../components/cover';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
 import { type Instance, instance } from '../../../../../lib/catalog';
-import { documentPath, kindLabel, languageLabel, ONLINE } from '../../../../../lib/labels';
+import { documentPath, kindLabel, languageLabel } from '../../../../../lib/labels';
+import { refusal, usage } from '../../../../../lib/reading';
+import { readings } from '../../../../../lib/reading-api';
 
 type Props = { params: Promise<{ id: string; slug?: string[] }> };
 
 const SCHEMA_TYPE: Record<string, string> = {
   book: 'Book', textbook: 'Book', thesis: 'Thesis', article: 'ScholarlyArticle', journal: 'Periodical',
   dataset: 'Dataset', audio: 'AudioObject', video: 'VideoObject', map: 'Map',
+  learning_object: 'LearningResource', learning_resource: 'LearningResource',
 };
-const ROLE: Record<string, string> = { advisor: 'Người hướng dẫn', editor: 'Chủ biên', translator: 'Người dịch' };
+const ROLE: Record<string, string> = { advisor: 'Người hướng dẫn', editor: 'Chủ biên', translator: 'Người dịch', contributor: 'Cộng tác' };
 const STATE = { on_shelf: 'Trên kệ', on_loan: 'Đang mượn', reserved: 'Đang giữ cho người khác' };
 const date = new Intl.DateTimeFormat('vi', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -46,6 +49,7 @@ export default async function DocumentPage({ params }: Props) {
   // Nhan đề đổi thì địa chỉ cũ chuyển hướng vĩnh viễn, liên kết đã chia sẻ không hỏng.
   if (`/vi/tai-lieu/${id}${slug ? `/${slug.join('/')}` : ''}` !== path) permanentRedirect(path);
 
+  const online = await readings(item.id);
   const onShelf = item.copies.filter(({ state }) => state === 'on_shelf').length;
   const names = authors(item);
   const facts: [string, string | null][] = [
@@ -98,15 +102,25 @@ export default async function DocumentPage({ params }: Props) {
           <div>
             <section>
               <h2>Các cách đọc</h2>
-              {item.online.map(({ label, access }, i) => (
-                <div className="way" key={i}>
-                  <div>
-                    <strong>{label}</strong>
-                    <span className="muted">Trình đọc trên cổng này đang được xây dựng.</span>
+              {online.map((reading) => {
+                const { tag, help, login } = refusal(reading);
+                const status = reading.copies ? usage(reading.copies) : reading.download ? 'Đọc và tải về được' : 'Đọc trên cổng';
+                return (
+                  <div className="way" key={reading.id}>
+                    <div>
+                      <strong>{reading.label}</strong>
+                      <span className="muted">{reading.allow ? status : help}</span>
+                    </div>
+                    {reading.allow ? (
+                      <a className="button primary" href={`/vi/doc/${reading.id}`} aria-label={`Đọc online: ${reading.label}`}>Đọc online</a>
+                    ) : login ? (
+                      <a className="button" href={`/api/auth/login?ve=${encodeURIComponent(`/vi/doc/${reading.id}`)}`}>Đăng nhập để đọc</a>
+                    ) : (
+                      <span className="tag">{tag}</span>
+                    )}
                   </div>
-                  <span className={access === 'restricted' ? 'tag' : 'tag good'}>{ONLINE[access]}</span>
-                </div>
-              ))}
+                );
+              })}
               {item.copies.length > 0 && (
                 <div className="way">
                   <div>
@@ -116,7 +130,7 @@ export default async function DocumentPage({ params }: Props) {
                   <span className={onShelf ? 'tag shelf' : 'tag'}>{onShelf ? `Còn ${onShelf} bản trên kệ` : 'Đang được mượn hết'}</span>
                 </div>
               )}
-              {item.online.length + item.copies.length === 0 && <p>Thư viện hiện chưa có bản in hay bản đọc online của tài liệu này.</p>}
+              {online.length + item.copies.length === 0 && <p>Thư viện hiện chưa có bản in hay bản đọc online của tài liệu này.</p>}
             </section>
             {item.copies.length > 0 && (
               <section>

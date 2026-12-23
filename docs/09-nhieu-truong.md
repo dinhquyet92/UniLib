@@ -52,7 +52,7 @@ await db.transaction((tx) => tx.query(sql`SELECT title FROM catalog.instance WHE
 - `tx` bị khoá ngay khi giao dịch xong. Mã quên `await` hoặc giữ `tx` lại sẽ báo lỗi, thay vì chạy trên kết nối đã thuộc về trường khác.
 - Chỉ nhận câu lệnh tạo bằng thẻ `` sql`...` ``, nên giá trị luôn là tham số, không ghép chuỗi được.
 
-Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường. Tác vụ quét chung, như gửi outbox, lấy danh sách từ `tenancy.active_tenants()` rồi đi lần lượt từng trường.
+Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường. Tác vụ quét chung, như gửi outbox, lấy danh sách từ `tenancy.active_tenants()` rồi đi lần lượt từng trường. Chỉ tài khoản thuộc `unilib_worker` (dùng cho `worker` và các lệnh vận hành) gọi được hàm này; API dùng `unilib_app`, chỉ tra được trường của tên miền đang gọi.
 
 ## 9.3. Tách những gì
 
@@ -71,11 +71,11 @@ Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường.
 
 - Migration tạo bảng mới phải gọi `tenancy.protect_all()`.
 - View phải có `security_invoker = true`; mặc định view chạy bằng quyền của chủ sở hữu. Không dùng materialized view cho dữ liệu của trường, vì RLS không áp dụng được cho nó.
-- Hàm `SECURITY DEFINER` chỉ nằm trong schema `tenancy` và phải có người duyệt.
+- Hàm `SECURITY DEFINER` chỉ nằm trong schema `tenancy` (ngoại lệ: `platform.ensure_audit_partitions()`), khoá `search_path`, không mở cho `PUBLIC` và phải có người duyệt. `verify.sql` giữ danh sách đã duyệt; thêm hàm mới mà không sửa danh sách thì CI báo lỗi.
 - Cột dùng để tra cứu phải là kiểu có phép so sánh `LEAKPROOF`. `citext` không đạt nên dưới RLS chỉ mục trên cột đó không được dùng; vì vậy email lưu chữ thường trong cột `text`.
 
 > **Giới hạn cần biết.** RLS chống lỗi của lập trình viên, không chống được người đã chạy được SQL tuỳ ý bằng tài khoản ứng dụng: họ có thể tự đổi `app.tenant_id`. Vì vậy mọi truy vấn phải có tham số,
-> CI chặn ghép chuỗi SQL, và kiểm thử xâm nhập phải có bài gọi chéo trường.
+> CI chặn ghép chuỗi SQL, và kiểm thử xâm nhập phải có bài gọi chéo trường. Tách `unilib_worker` chỉ bớt được một bước: tài khoản API không liệt kê được mã của các trường.
 
 **Ngoài CSDL:**
 
@@ -147,6 +147,8 @@ Màn hình quản trị nền tảng dùng tài khoản `unilib_platform`, chỉ
 
 Khi cần hỗ trợ, người của trường duyệt một quyền truy cập **có lý do, tối đa 4 giờ**, ghi vào `tenancy.support_access`. Bảng này chỉ thêm, không sửa, không xoá.
 
+> **Chưa có:** bảng trên mới là sổ ghi. Chưa có cơ chế nào cho người vận hành vào dữ liệu của trường trong thời hạn đó; quy trình đang chờ quyết định ([mục 11.6](11-ra-soat-schema.md#116-cần-người-dùng-quyết)).
+
 ## 9.6. Thêm, khôi phục và gỡ một trường
 
 1. Tạo dòng `tenancy.tenant`, bucket và chỉ mục bằng một lệnh, chạy lại được khi đứt giữa chừng.
@@ -160,7 +162,22 @@ Khi cần hỗ trợ, người của trường duyệt một quyền truy cập 
 **Khôi phục một trường:** khôi phục theo thời điểm áp dụng cho cả cụm. Muốn lấy lại riêng một trường thì dựng bản khôi phục ở cụm tạm, xuất các dòng của trường đó rồi nạp lại. Việc này lâu và dễ sai hơn CSDL riêng, nên phải có sẵn công cụ và diễn tập mỗi học kỳ.
 Xoá nhầm trong ứng dụng thường xử lý được bằng trạng thái `withdrawn` và nhật ký, không cần tới bước này.
 
-**Rời đi:** xuất dữ liệu của trường, tệp gốc và biểu ghi MARC, chờ trường xác nhận, chuyển trạng thái sang `closing`. Sau 30 ngày mới gọi được `tenancy.purge_tenant()`, hàm này xoá dòng của trường ở mọi bảng. Dữ liệu còn trong bản sao lưu tới khi bản đó hết hạn; phải ghi rõ trong hợp đồng.
+**Rời đi.** Làm đúng thứ tự, vì sau bước 2 trường không đăng nhập được nữa:
+
+1. **Khi trường còn hoạt động:** xuất biểu ghi MARC ở ứng dụng thủ thư, chép tệp gốc từ bucket `{slug}-originals`, để bạn đọc tự lấy ghi chú của mình. Trường xác nhận đã nhận đủ.
+2. **Đóng trường:** `UPDATE tenancy.tenant SET status = 'closing', closing_at = now() WHERE slug = '...'`. Cổng, ứng dụng thủ thư và việc nền của trường dừng trong vòng một phút.
+3. **Sau ít nhất 5 phút, xuất sổ phí phạt và nhật ký kiểm toán** bằng tài khoản thuộc `unilib_worker`:
+
+   ```bash
+   node apps/api/dist/export.js --truong <mã trường> --thu-muc <thư mục mới>
+   ```
+
+   Lệnh ghi `so-phi-phat.csv`, `nhat-ky.jsonl` và `tom-tat.json` (số dòng, số dư, SHA-256), rồi mới ghi `exported_at`. Hỏng giữa chừng thì trường vẫn coi là chưa xuất. Tệp có họ tên và mã sinh viên: chuyển cho trường qua kênh mã hoá rồi xoá bản tạm.
+4. **Bàn giao:** trường đối chiếu số dư và SHA-256, ký nhận. Sổ phí phạt phải lưu theo quy định kế toán của trường.
+5. **Sau 30 ngày kể từ bước 2,** superuser gọi `SELECT tenancy.purge_tenant('<mã trường>')`. Hàm này xoá dòng của trường ở mọi bảng có `tenant_id`, kể cả bảng thêm về sau. Nó từ chối khi chưa xuất, khi bản xuất có từ trước lúc đóng, hoặc khi có dòng sổ phí phạt hay nhật ký ghi sau lần xuất.
+6. **Xoá phần ngoài CSDL bằng tay:** ba bucket và danh tính S3, chỉ mục OpenSearch, bí mật trong Vault, bản ghi DNS và chứng chỉ. Chưa có lệnh gộp.
+
+Lệnh ở bước 3 **chưa** xuất tệp gốc, MARC, lượt mượn, bạn đọc hay ghi chú; `exported_at` chỉ chứng minh sổ phí phạt và nhật ký đã ra tệp. Dữ liệu còn trong bản sao lưu tới khi bản đó hết hạn; phải ghi rõ trong hợp đồng.
 
 ## 9.7. Pháp lý
 
@@ -169,13 +186,14 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **67/67 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **93/93 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
 - không ghi được dòng mang mã trường khác, không chuyển được dòng sang trường khác, không tắt được RLS;
 - mọi khoá ngoại và chỉ mục duy nhất đều có `tenant_id`; bảng mới quên bảo vệ bị phát hiện;
-- xoá trường 1 không để sót dòng nào và trường 2 còn nguyên.
+- xoá trường 1 không để sót dòng nào ở mọi bảng (gồm lần nhập MARC, phiên đọc, trang đang đọc) và trường 2 còn nguyên;
+- chưa xuất sổ phí phạt và nhật ký thì không xoá được trường; API không liệt kê được các trường.
 
 Bộ kiểm tra này đã bắt được một lỗi thật khi chuyển lược đồ: chỉ mục `one_open_loan_per_item` thiếu `tenant_id`, đủ để trường này dò ra sách của trường kia đang được mượn.
 
@@ -196,8 +214,20 @@ Tra theo email, mã sinh viên, mã vạch, mã tài liệu và sách quá hạn
 - cùng một mã sinh viên ở hai trường là hai người khác nhau; đăng xuất từ xa ở một trường không đụng tới trường kia;
 - 200 trang xen kẽ của hai trường trên cổng web, không trang nào lẫn nhận diện hay người dùng.
 
+**Tải tệp lên**, [với PostgreSQL, SeaweedFS và ClamAV thật](../apps/api/test/upload.test.ts) và [bằng trình duyệt thật](../apps/admin/test/ban-doc-online.mjs): người trường khác không xem, tải, đổi quyền hay huỷ được gì dù biết đúng mã; worker của trường này không nhận việc của trường kia. Bài thử cũng gồm tệp nhiễm, tệp giả đuôi, quá cỡ, đứt giữa chừng, worker chết, hai người cùng đổi quyền và ngừng cho đọc khi đang có người đọc.
+
 **Tìm kiếm**, [với OpenSearch thật](../apps/api/test/search.test.ts): 300 lượt tìm xen kẽ hai trường không lẫn kết quả hay số đếm; cố tình đặt tài liệu của trường B vào chỉ mục trường A thì nội dung vẫn không hiện; mở mã tài liệu của trường khác qua cổng web nhận 404.
 
-**Chưa kiểm:** PgBouncer, SeaweedFS theo trường, phân quyền tài khoản OpenSearch, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
+**Đọc online**, [với SeaweedFS và ClamAV thật](../apps/media-gateway/test/media.test.ts) và [bằng trình duyệt thật](../apps/web/test/doc-online.mjs):
+
+- vé của trường này không dùng được ở tên miền phát tệp của trường khác; vé của người khác, vé hết hạn, vé chép sang trình duyệt khác đều bị từ chối;
+- embargo, giấy phép hết hạn, sai nhóm, ngoài mạng thư viện: từ chối kèm lý do; gỡ tài liệu khi đang đọc thì dải kế tiếp đã bị chặn;
+- tài liệu giới hạn N người không bao giờ có quá N lượt đọc cùng lúc; mỗi trường chỉ có khoá S3 của mình.
+
+**Trọn luồng**, [bằng trình duyệt thật](../apps/admin/test/tron-luong.mjs): thủ thư nhập sách và bản in, công bố, nạp PDF; bạn đọc tìm không dấu, thấy bản in, đăng nhập và đọc; thủ thư gỡ thì trình đọc dừng và kết quả tìm biến mất.
+
+Tên miền phát tệp (`tenancy.domain`, `app = 'media'`) phải cùng tên miền gốc với cổng web của trường.
+
+**Chưa kiểm:** PgBouncer, nhiều bucket trên cụm SeaweedFS thật, phân quyền tài khoản OpenSearch, xuất và khôi phục riêng một trường. Các phần này chưa có mã. Cổng web hiện không lưu cache trang nào; khi thêm cache phải thử lại.
 
 SeaweedFS cần thử sớm: nhiều bucket có thể làm tăng số volume, ảnh hưởng tới cách tính dung lượng ở [mục 7.2](07-luu-tru-seaweedfs.md#72-cụm-và-dung-lượng).

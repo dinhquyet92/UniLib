@@ -5,9 +5,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     database: { url: env.DATABASE_URL, max: positive('DATABASE_POOL_MAX', env.DATABASE_POOL_MAX, 20) },
     /** Không đặt: tìm kiếm chạy ở chế độ đơn giản trên PostgreSQL. */
     openSearchUrl: env.OPENSEARCH_URL || null,
+    /** API chỉ ghi vào khu cách ly (khoá s3-upload); worker quét rồi cất vào kho (khoá s3-worker, clamd). */
+    s3Endpoint: env.S3_ENDPOINT || 'http://127.0.0.1:8333',
+    secretsDir: env.SECRETS_DIR || '/run/secrets/unilib',
+    clamd: { host: env.CLAMD_HOST || '127.0.0.1', port: positive('CLAMD_PORT', env.CLAMD_PORT, 3310) },
+    /** Khoá chung với media-gateway. Không đặt: không ai hỏi được quyền phát tệp. */
+    mediaGatewayKey: secret('MEDIA_GATEWAY_KEY', env.MEDIA_GATEWAY_KEY),
+    /** Cổng của media-gateway trên máy phát triển. Máy thật để trống, dùng 443. */
+    mediaPort: env.MEDIA_PORT ? positive('MEDIA_PORT', env.MEDIA_PORT, 0) : null,
+    /** Địa chỉ proxy và cổng web, cách nhau bằng dấu phẩy. Trống: không tin X-Forwarded-For của ai. */
+    trustedProxies: (env.TRUSTED_PROXIES ?? '').split(',').map((part) => part.trim()).filter(Boolean),
+    /** Quá số trang này trong một giờ thì phát chậm lại, quá gấp đôi thì ngừng phát. */
+    pagesPerHour: positive('READ_PAGES_PER_HOUR', env.READ_PAGES_PER_HOUR, 1000),
     /** Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. */
     allowHttp: env.ALLOW_HTTP === '1',
   };
+}
+
+function secret(name: string, raw: string | undefined): string | null {
+  if (!raw) return null;
+  if (raw.length < 32) throw new Error(`${name} phải dài ít nhất 32 ký tự`);
+  return raw;
 }
 
 function positive(name: string, raw: string | undefined, fallback: number): number {

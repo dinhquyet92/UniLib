@@ -38,6 +38,25 @@ BEGIN
   ELSE RAISE EXCEPTION 'SAI  %', label; END IF;
 END $$;
 
+CREATE FUNCTION pg_temp.positions() RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE mine bigint; other bigint;
+BEGIN
+  PERFORM set_config('app.person_id', '00000000-0000-0000-0000-000000000001', true);
+  INSERT INTO engagement.reading_position (person_id, digital_object_id, page)
+  VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000d1', 7);
+  SELECT count(*) INTO mine FROM engagement.reading_position;
+  PERFORM set_config('app.person_id', '00000000-0000-0000-0000-000000000002', true);
+  SELECT count(*) INTO other FROM engagement.reading_position;
+  BEGIN
+    INSERT INTO engagement.reading_position (person_id, digital_object_id, page)
+    VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000d1', 1);
+    RETURN false;
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('app.person_id', '', true);
+  RETURN mine = 1 AND other = 0;
+END $$;
+
 INSERT INTO iam.library (id, code, name) VALUES
   ('00000000-0000-0000-0000-0000000000a1', 'MAIN', '{"vi":"Cơ sở chính"}');
 INSERT INTO iam.person (id, full_name) VALUES
@@ -135,6 +154,24 @@ SELECT pg_temp.must_be('Lượt bị từ chối không để lại bản ghi',
   (SELECT count(*) FROM access.digital_loan
     WHERE digital_object_id = '00000000-0000-0000-0000-0000000000d2') = 0);
 
+-- Trình đọc ---------------------------------------------------------------
+INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status)
+VALUES ('00000000-0000-0000-0000-0000000000d1', 1, 'original', 'goc', 'application/pdf', 1, sha256('x'), 'clean');
+SELECT pg_temp.must_be('Chỉ có bản gốc thì chưa coi là đọc online được', NOT EXISTS (SELECT FROM access.online_object));
+SELECT pg_temp.must_be('Trang đang đọc dở: chỉ chủ nhân thấy và ghi được', pg_temp.positions());
+INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
+  ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
+
+-- Tải tệp lên --------------------------------------------------------------
+INSERT INTO repository.upload (id, instance_id, digital_object_id, is_new, file_name, byte_size, part_size, state, version)
+VALUES ('00000000-0000-0000-0000-000000000a01', '00000000-0000-0000-0000-0000000000b1',
+        '00000000-0000-0000-0000-0000000000d1', false, 'a.pdf', 1, 1, 'storing', 9);
+SELECT pg_temp.must_fail('Hai lượt tải lên không giữ chung một số phiên bản', $q$
+  INSERT INTO repository.upload (instance_id, digital_object_id, is_new, file_name, byte_size, part_size, state, version)
+  VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000d1', false, 'b.pdf', 1, 1, 'storing', 9) $q$, '23505');
+SELECT pg_temp.must_fail('Chưa giữ số phiên bản thì chưa được cất vào kho', $q$
+  UPDATE repository.upload SET version = NULL WHERE id = '00000000-0000-0000-0000-000000000a01' $q$, '23514');
+
 -- Nộp tài liệu ----------------------------------------------------------
 INSERT INTO catalog.collection (id, code, name) VALUES
   ('00000000-0000-0000-0000-000000000c01', 'thesis', '{"vi":"Luận văn"}');
@@ -160,6 +197,18 @@ UPDATE catalog.instance SET visibility = 'withdrawn', first_public_at = now()
 SELECT pg_temp.must_be('Luồng OAI có tài liệu đã gỡ, không có bản nháp',
   (SELECT array_agg(id) FROM catalog.instance WHERE first_public_at IS NOT NULL)
   = ARRAY['00000000-0000-0000-0000-0000000000b1']::uuid[]);
+
+-- Biên mục ----------------------------------------------------------------
+SELECT pg_temp.must_be('Khoá dò trùng bỏ qua dấu, dấu câu và chữ hoa',
+  catalog.title_key('ĐẠI SỐ: tuyến tính.') = catalog.title_key('Dai so tuyen tinh'));
+UPDATE catalog.instance SET title = 'Nhan đề mới', title_key = 'sai'
+ WHERE id = '00000000-0000-0000-0000-0000000000b2';
+SELECT pg_temp.must_be('Khoá dò trùng luôn theo nhan đề, không ghi tay lệch được',
+  (SELECT title_key = 'nhan de moi' AND title_tail = 'iom ed nahn' FROM catalog.instance
+    WHERE id = '00000000-0000-0000-0000-0000000000b2'));
+SELECT pg_temp.must_fail('Nhập lại cùng một biểu ghi MARC không sinh bản thứ hai', $q$
+  INSERT INTO catalog.instance (kind, title, import_key) VALUES
+  ('book', 'x', sha256('a')), ('book', 'x', sha256('a')) $q$, '23505');
 
 -- Phòng -----------------------------------------------------------------
 INSERT INTO space.room (id, library_id, name, capacity) VALUES
@@ -344,27 +393,104 @@ SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vư
   (SELECT count(*) FROM iam.person) = 1);
 RESET ROLE;
 
--- Nhật ký kiểm toán: phân vùng theo tháng, tạo thêm được kể cả khi đã có dòng ----------------
-SELECT pg_temp.must_be('Nhật ký có phân vùng cho tháng này và 3 tháng tới, đều được bảo vệ RLS',
-  (SELECT count(*) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-    WHERE i.inhparent = 'platform.audit_log'::regclass) >= 4
-  AND NOT EXISTS (SELECT FROM tenancy.unprotected_table));
-SELECT platform.ensure_audit_partitions(6) \g /dev/null
-SELECT pg_temp.must_be('Gọi lại tạo thêm phân vùng được, không lỗi, không trùng',
-  (SELECT count(*) FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) >= 7
-  AND NOT EXISTS (SELECT FROM tenancy.unprotected_table));
+-- Nhật ký kiểm toán: phân vùng theo tháng -----------------------------------------------------
+SELECT pg_temp.must_be('Nhật ký có chỗ ghi cho tháng này và 3 tháng tới', platform.audit_months_ahead() = 3);
+-- Giả làm lúc sắp hết chỗ: gỡ hai tháng cuối.
+CREATE FUNCTION pg_temp.audit_part(i int) RETURNS text LANGUAGE sql AS $$
+  SELECT 'platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') + make_interval(months => i), 'YYYYMM') $$;
+CREATE FUNCTION pg_temp.drop_audit_parts() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  EXECUTE 'DROP TABLE ' || pg_temp.audit_part(2);
+  EXECUTE 'DROP TABLE ' || pg_temp.audit_part(3);
+END $$;
+CREATE FUNCTION pg_temp.audit_bounds() RETURNS text LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM set_config('timezone', 'UTC', true);
+  RETURN (SELECT string_agg(pg_get_expr(c.relpartbound, c.oid), ' ' ORDER BY c.relname) FROM pg_class c
+           JOIN pg_inherits i ON i.inhrelid = c.oid WHERE i.inhparent = 'platform.audit_log'::regclass);
+END $$;
+CREATE TEMP TABLE bounds AS SELECT pg_temp.audit_bounds() AS before;
+SELECT pg_temp.drop_audit_parts() \g /dev/null
+SELECT pg_temp.must_be('Đếm đúng số tháng còn lại khi thiếu phân vùng', platform.audit_months_ahead() = 1);
+SELECT pg_temp.must_fail('Hết phân vùng thì không ghi được nhật ký (nên worker phải tạo trước)', $q$
+  INSERT INTO platform.audit_log (tenant_id, at, actor_kind, action, resource)
+  VALUES ('0000000b-0000-0000-0000-000000000000', now() + interval '2 months', 'system', 'x', 'x') $q$, '23514');
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_fail('Tài khoản API không tạo được phân vùng', 'SELECT platform.ensure_audit_partitions()', '42501');
+SET LOCAL ROLE unilib_worker;
+SET LOCAL timezone = 'Pacific/Kiritimati';   -- UTC+14
+SELECT platform.ensure_audit_partitions() \g /dev/null
+RESET ROLE;
+SELECT pg_temp.must_be('Worker tạo lại đủ, ranh giới tháng y như cũ dù kết nối dùng múi giờ khác',
+  platform.audit_months_ahead() = 3 AND pg_temp.audit_bounds() = (SELECT before FROM bounds));
+SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm và có đủ chỉ mục như phân vùng cũ',
+  NOT EXISTS (SELECT FROM tenancy.unprotected_table)
+  AND (SELECT count(*) = 4 AND count(DISTINCT (triggers, indexes, fks, policies)) = 1 AND min(triggers) > 0 AND min(indexes) = 2
+              AND min(fks) = 1 AND min(policies) = 2 FROM (
+    SELECT (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid = i.inhrelid AND t.tgname = 'audit_append_only') AS triggers,
+           (SELECT count(*) FROM pg_index x WHERE x.indrelid = i.inhrelid) AS indexes,
+           (SELECT count(*) FROM pg_constraint f WHERE f.conrelid = i.inhrelid AND f.contype = 'f') AS fks,
+           (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
+      FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
+
+-- Quyền của worker và các hàm chạy bằng quyền chủ sở hữu -------------------------------------------
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_fail('Tài khoản API không liệt kê được các trường', 'SELECT * FROM tenancy.active_tenants()', '42501');
+SELECT pg_temp.must_fail('Tài khoản API không tự đánh dấu đã xuất dữ liệu', 'SELECT tenancy.mark_exported()', '42501');
+SET LOCAL ROLE unilib_worker;
+SELECT pg_temp.must_be('Worker liệt kê được trường, nhưng vẫn qua RLS',
+  (SELECT count(*) FROM tenancy.active_tenants()) = 1 AND (SELECT count(*) FROM iam.person) = 1);
+RESET ROLE;
+SELECT pg_temp.must_be('Hàm SECURITY DEFINER: đúng danh sách đã duyệt, khoá search_path, không mở cho PUBLIC',
+  (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text COLLATE "C") = ARRAY[
+     'platform.ensure_audit_partitions()', 'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
+     'tenancy.mark_exported()', 'tenancy.resolve(text)']
+     AND bool_and('search_path=""' = ANY (p.proconfig))
+     AND NOT bool_or(EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0))
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE p.prosecdef AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'));
 
 -- Rời đi -------------------------------------------------------------------
+-- Có dòng ở các bảng của Biên mục và Trình đọc, để việc xoá thật sự chạm tới chúng.
+INSERT INTO catalog.marc_import (tenant_id, file_name, created_by) VALUES
+  ('0000000a-0000-0000-0000-000000000000', 'x.mrc', '00000000-0000-0000-0000-000000000001');
+INSERT INTO access.read_usage (tenant_id, person_id, digital_object_id, slot, pages) VALUES
+  ('0000000a-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000d1', now(), 1);
+CREATE FUNCTION pg_temp.left_of(p_tenant uuid) RETURNS TABLE (tbl text, n bigint) LANGUAGE plpgsql AS $$
+BEGIN
+  FOR tbl IN SELECT a.attrelid::regclass::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+              WHERE a.attname = 'tenant_id' AND c.relkind IN ('r','p') AND c.relpersistence = 'p' LOOP
+    EXECUTE format('SELECT count(*) FROM %s WHERE tenant_id = $1', tbl) INTO n USING p_tenant; RETURN NEXT;
+  END LOOP;
+END $$;
+SELECT pg_temp.must_be('Trước khi xoá, trường 1 có dữ liệu ở các bảng Biên mục và Trình đọc',
+  (SELECT count(*) FROM pg_temp.left_of('0000000a-0000-0000-0000-000000000000') WHERE n > 0 AND tbl IN
+    ('catalog.marc_import', 'access.read_session', 'access.read_usage', 'engagement.reading_position',
+     'discovery.index_queue', 'circulation.ledger', 'platform.audit_log')) = 7);
+CREATE TEMP TABLE before_b AS SELECT * FROM pg_temp.left_of('0000000b-0000-0000-0000-000000000000');
+
 SELECT pg_temp.must_fail('Không xoá được trường đang hoạt động',
   $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
-UPDATE tenancy.tenant SET status = 'closing', closing_at = now() - interval '31 days' WHERE slug = 'mau1';
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_fail('Trường đang hoạt động thì không đánh dấu đã xuất được', 'SELECT tenancy.mark_exported()', 'P0001');
+UPDATE tenancy.tenant SET status = 'closing', closing_at = now() WHERE slug = 'mau1';
+SELECT pg_temp.must_fail('Vừa đóng thì chưa xuất được: có thể còn giao dịch đang ghi dở', 'SELECT tenancy.mark_exported()', 'P0001');
+UPDATE tenancy.tenant SET closing_at = now() - interval '31 days' WHERE slug = 'mau1';
 SELECT pg_temp.must_fail('Chưa xuất dữ liệu cho trường thì không xoá được (sổ phí phạt phải giữ)',
   $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
-UPDATE tenancy.tenant SET exported_at = now() WHERE slug = 'mau1';
+UPDATE tenancy.tenant SET exported_at = now() - interval '32 days' WHERE slug = 'mau1';
+SELECT pg_temp.must_fail('Bản xuất có từ trước khi đóng trường thì không tính',
+  $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
+UPDATE tenancy.tenant SET exported_at = now() - interval '1 day' WHERE slug = 'mau1';
+SELECT pg_temp.must_fail('Còn dòng ghi sau lần xuất cuối thì phải xuất lại',
+  $q$ SELECT tenancy.purge_tenant('mau1') $q$, 'P0001');
+SET LOCAL ROLE unilib_worker;
+SELECT tenancy.mark_exported() \g /dev/null
+RESET ROLE;
 SELECT tenancy.purge_tenant('mau1') \g /dev/null
-SELECT pg_temp.must_be('Xoá trường 1: trường 2 còn nguyên, không sót dòng nào của trường 1',
-  (SELECT count(*) FROM iam.person) = 1 AND (SELECT count(*) FROM catalog.item) = 1
-  AND (SELECT count(*) FROM circulation.ledger) = 0 AND (SELECT count(*) FROM platform.audit_log) = 0
-  AND (SELECT count(*) FROM tenancy.tenant) = 1);
+SELECT pg_temp.must_be('Xoá trường 1: không sót dòng nào ở mọi bảng, trường 2 còn nguyên từng bảng',
+  (SELECT sum(n) FROM pg_temp.left_of('0000000a-0000-0000-0000-000000000000')) = 0
+  AND NOT EXISTS (SELECT * FROM before_b EXCEPT SELECT * FROM pg_temp.left_of('0000000b-0000-0000-0000-000000000000'))
+  AND (SELECT count(*) FROM iam.person) = 1 AND (SELECT array_agg(slug) FROM tenancy.tenant) = ARRAY['mau2']);
 
 ROLLBACK;

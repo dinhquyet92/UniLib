@@ -247,9 +247,22 @@ describe('Cố ghi chéo trường', () => {
 });
 
 describe('Tác vụ nền', () => {
+  let worker: Pool;
+  let runner: TenantRunner;
+  beforeAll(() => {
+    worker = createPool({ url: inject('workerUrl'), max: 1 });
+    runner = new TenantRunner(new TenantDirectory(worker), app.get(TenantContext));
+  });
+  afterAll(() => worker.end());
+
+  it('API không liệt kê được các trường, và báo rõ cần tài khoản nào', async () => {
+    await expect(app.get(TenantRunner).forEach(async () => {})).rejects.toThrow('unilib_worker');
+    await expect(app.get(TenantDirectory).closing(a.slug)).rejects.toThrow('unilib_worker');
+  });
+
   it('Đi từng trường đang hoạt động; một trường lỗi không chặn trường khác', async () => {
     const seen = new Map<string, string>();
-    const failures = await app.get(TenantRunner).forEach(async (tenant) => {
+    const failures = await runner.forEach(async (tenant) => {
       if (tenant.id === a.id) throw new Error('hỏng');
       const [row] = await app.get(Database).transaction((tx) => tx.query<{ id: string }>(seenTenant));
       seen.set(tenant.id, row!.id);
@@ -260,11 +273,18 @@ describe('Tác vụ nền', () => {
   });
 
   it('Việc của trường không hoạt động bị từ chối', async () => {
-    await expect(app.get(TenantRunner).runFor(randomUUID(), async () => 1)).rejects.toThrow('không hoạt động');
+    await expect(runner.runFor(randomUUID(), async () => 1)).rejects.toThrow('không hoạt động');
   });
 });
 
 describe('Khởi động và danh bạ', () => {
+  it('Tài khoản của worker cũng không bỏ qua được RLS', async () => {
+    const worker = new pg.Pool({ connectionString: inject('workerUrl'), max: 1 });
+    await expect(assertSafeRole(worker)).resolves.toBeUndefined();
+    expect((await worker.query('SELECT 1 FROM iam.person')).rows).toEqual([]);
+    await worker.end();
+  });
+
   it('Không chạy với tài khoản bỏ qua được RLS', async () => {
     await expect(assertSafeRole(admin)).rejects.toThrow('bỏ qua được RLS');
   });

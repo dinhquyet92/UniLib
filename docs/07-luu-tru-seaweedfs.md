@@ -16,11 +16,11 @@ Mỗi trường có một bộ bucket và danh tính riêng. Các tên `unilib-*
 
 Object Lock **phải bật khi tạo bucket**, không thêm sau được. Bật nó cũng tự bật phiên bản hoá.
 
-Khoá tệp có dạng `{digital_object_id}/{version}/{role}`, không chứa tên người, mã sinh viên hay nhan đề. Tên tệp gốc lưu trong CSDL.
+Khoá tệp trong kho có dạng `{digital_object_id}/{version}/{role}`, không chứa tên người, mã sinh viên hay nhan đề. Tên tệp gốc lưu trong CSDL.
 
 ```mermaid
 flowchart LR
-  u[Trình duyệt] -- URL ký sẵn, 10 phút --> q[(unilib-quarantine)]
+  u[Trình duyệt] -- từng phần 8 MB --> a[API] --> q[(unilib-quarantine)]
   q --> w[Worker + bộ xử lý cách ly]
   w -- bản gốc sạch --> o[(unilib-originals)]
   w -- bản đọc, ảnh trang --> s[(unilib-serving)]
@@ -63,11 +63,12 @@ export const s3 = new S3Client({
 });
 ```
 
-Dòng `requestChecksumCalculation` là bắt buộc với URL ký sẵn. Mặc định AWS SDK v3 tính checksum của thân **rỗng** lúc ký rồi đưa vào URL, nên khi trình duyệt tải tệp thật lên sẽ nhận
+Dòng `requestChecksumCalculation` là bắt buộc nếu sau này dùng URL ký sẵn. Mặc định AWS SDK v3 tính checksum của thân **rỗng** lúc ký rồi đưa vào URL, nên khi trình duyệt tải tệp thật lên sẽ nhận
 `400 BadDigest`. Toàn vẹn vẫn được bảo đảm: worker tính SHA-256 và ghi vào `repository.file`.
 
-Tải lên từ trình duyệt đi qua tên miền riêng (ví dụ `upload.lib...`), proxy chỉ cho `PUT` và `OPTIONS` vào `unilib-quarantine`. Giới hạn dung lượng đặt ở proxy, vì URL ký cho `PUT` không tự giới hạn được.
-Tệp trên 100 MB dùng tải nhiều phần.
+Tải lên từ trình duyệt đi qua API, không đi thẳng vào kho, nên SeaweedFS không cần tên miền công khai và UniLib không dùng URL ký sẵn. Mỗi phần 8 MB là một tệp `{upload_id}/{n}` ở `unilib-quarantine`; đứt mạng chỉ phải gửi lại một phần. Tổng cỡ tệp khai lúc mở lượt tải, tối đa 200 MB, bằng giới hạn của máy quét virus. Worker nối các phần theo thứ tự khi đọc.
+
+Adapter này là `packages/storage`. `scripts/tao-kho-tep.mjs <mã trường>` tạo ba bucket, các chính sách ở mục 7.1 và ba danh tính `upload`, `worker`, `media` của trường, chạy lại được. SeaweedFS mặc định khoá API tạo danh tính, cần `-s3.iam.readOnly=false`; chỉ khoá `admin` gọi được.
 
 ## 7.4. Bảo mật
 
@@ -126,5 +127,7 @@ Thử ngày 22/12/2026 với SeaweedFS 4.59, build từ mã nguồn (commit `b99
 | Quản trị viên xoá bản đang khoá qua S3 | Bị chặn |
 | Xoá bản đang khoá qua cổng filer | Xoá được khi chưa bật JWT; 401 sau khi bật |
 | Tắt 1 trong 2 volume server | Đọc đủ 3/3 tệp; không ghi được |
+
+Thử thêm ngày 23/12/2026 với ảnh phát hành 4.59 của `compose.yaml`, qua chính mã của UniLib: danh tính `media` của một trường chỉ đọc được tệp trong bucket phục vụ của trường đó; liệt kê, ghi, đọc bản gốc, đọc bucket trường khác và gọi không khoá đều bị chặn.
 
 **Chưa thử:** cụm 4 máy thật, siêu dữ liệu trên PostgreSQL, mã xoá, `filer.backup`, mTLS, tự xoá theo hạn ở bucket cách ly, hiệu năng dưới tải. Đây là danh sách việc của giai đoạn 0. Dùng phiên bản phát hành chính thức, không dùng bản build từ commit.

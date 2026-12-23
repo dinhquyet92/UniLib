@@ -3,7 +3,7 @@ import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 
 export type InstanceKind =
-  | 'book' | 'textbook' | 'thesis' | 'article' | 'journal' | 'dataset' | 'audio' | 'video' | 'map' | 'other';
+  | 'book' | 'textbook' | 'thesis' | 'article' | 'journal' | 'dataset' | 'audio' | 'video' | 'map' | 'learning_object' | 'learning_resource' | 'other';
 
 export interface InstanceCard {
   readonly id: string;

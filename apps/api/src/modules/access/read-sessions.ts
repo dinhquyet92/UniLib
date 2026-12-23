@@ -1,0 +1,338 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { NotImplementedException, ServiceUnavailableException } from '@nestjs/common';
+import type { Principal } from '../../auth/public.js';
+import type { Database, Tx } from '../../database/database.js';
+import { sql } from '../../database/sql.js';
+import type { TenantContext } from '../../tenancy/tenant-context.js';
+import { type DigitalObject, isOnsite, loadMember, loadObjects } from './access-facts.js';
+import { type Action, type Decision, decide, type Subject } from './decide.js';
+import { today } from './online-access.js';
+
+const TICKET_MINUTES = 5;
+/** Mỗi lần gia hạn vé kéo dài lượt mượn tới đây; đóng máy đột ngột thì sau chừng này là nhả chỗ. */
+const LOAN_MINUTES = 15;
+const SESSION_HOURS = 12;
+const SLOW_MS = 1_500;
+const ANONYMOUS: Subject = { signedIn: false, personId: null, affiliations: [], courseIds: [] };
+
+export interface Reader {
+  readonly principal: Principal | null;
+  readonly ip: string | null;
+}
+
+export interface ReadingOption {
+  readonly id: string;
+  readonly label: string;
+  readonly allow: boolean;
+  readonly reason: Decision['reason'];
+  /** Ngày bắt đầu đọc được, khi lý do là embargo hoặc giấy phép chưa bắt đầu. */
+  readonly availableFrom: string | null;
+  readonly download: boolean;
+  readonly watermark: boolean;
+  /** Chỉ có ở tài liệu giới hạn số người đọc cùng lúc. */
+  readonly copies: { readonly limit: number; readonly inUse: number } | null;
+}
+
+export interface Ticket {
+  readonly ticket: string;
+  readonly expiresInSeconds: number;
+}
+
+export type OpenResult = ReadingOption & (
+  | { readonly allow: true; readonly session: Ticket & { readonly mediaUrl: string; readonly watermarkCode: string | null } }
+  | { readonly allow: false }
+);
+
+/** Câu trả lời cho media-gateway. */
+export type Grant =
+  | {
+      readonly ok: true;
+      readonly slug: string;
+      readonly key: string;
+      readonly size: number;
+      readonly mediaType: string;
+      readonly pages: number | null;
+      readonly fileName: string;
+      readonly delayMs: number;
+    }
+  | { readonly ok: false; readonly status: 401 | 403 | 429; readonly reason: string; readonly retryAfter?: number };
+
+export interface GrantRequest {
+  readonly ticket: string;
+  /** Mã trong cookie của trình duyệt trên tên miền phát tệp. */
+  readonly device: string;
+  readonly purpose: 'open' | 'content' | 'download';
+  /** Số byte sắp phát. */
+  readonly bytes: number;
+}
+
+interface SessionRow {
+  readonly id: string;
+  readonly objectId: string;
+  readonly personId: string | null;
+  readonly onsite: boolean;
+  readonly deviceHash: Buffer | null;
+  readonly alive: boolean;
+  readonly key: string;
+  readonly size: string;
+  readonly mediaType: string;
+  readonly pages: number | null;
+}
+
+const hash = (value: string) => createHash('sha256').update(value).digest();
+
+/** Phiên đọc và vé đọc. Quyền được hỏi lại ở mọi bước, kể cả từng dải byte. */
+export class ReadSessions {
+  constructor(
+    private readonly db: Database,
+    private readonly tenants: TenantContext,
+    private readonly settings: { readonly pagesPerHour: number; readonly allowHttp: boolean; readonly mediaPort: number | null },
+  ) {}
+
+  /** Các bản đọc online của một tài liệu, kèm trạng thái đúng cho người đang xem. */
+  list(instanceId: string, reader: Reader): Promise<ReadingOption[]> {
+    return this.db.transaction(async (tx) => {
+      const objects = (await loadObjects(tx, { instanceId }, person(reader))).filter(({ published }) => published);
+      if (objects.length === 0) return [];
+      const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
+      return objects
+        .map((object) => this.describe(object, subject, onsite))
+        .filter(({ reason }) => reason !== 'closed'); // bản chưa mở cho bạn đọc thì không nhắc tới
+    });
+  }
+
+  /** null: không có, hoặc chưa từng công bố. */
+  object(objectId: string, reader: Reader) {
+    return this.db.transaction(async (tx) => {
+      const [object] = await loadObjects(tx, { objectId }, person(reader));
+      if (!object || object.visibility === 'staff') return null;
+      const option = this.describe(object, await this.subject(tx, reader), await isOnsite(tx, reader.ip));
+      return { ...option, instanceId: object.instanceId, title: object.published ? object.title : null };
+    });
+  }
+
+  /** null: không có tài liệu này. */
+  open(objectId: string, reader: Reader): Promise<OpenResult | null> {
+    return this.db.transaction(async (tx) => {
+      const find = async () => (await loadObjects(tx, { objectId }, person(reader)))[0];
+      let object = await find();
+      if (!object || object.visibility === 'staff') return null;
+      const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
+      const option = this.describe(object, subject, onsite);
+      if (!option.allow) return { ...option, allow: false };
+
+      if (object.level === 'controlled_loan') {
+        const got = await this.borrow(tx, objectId, subject.personId as string);
+        object = (await find()) as DigitalObject;
+        // Người khác vừa lấy chỗ cuối cùng giữa lúc kiểm và lúc mượn.
+        if (!got) return { ...this.describe(object, subject, onsite), allow: false, reason: 'no_copies' };
+      }
+      const [file] = await tx.query<{ id: string }>(sql`
+        SELECT id FROM repository.file
+         WHERE digital_object_id = ${objectId} AND role = 'reading' AND scan_status = 'clean'
+           AND media_type = 'application/pdf'
+         ORDER BY version DESC LIMIT 1`);
+      const mediaUrl = await this.mediaUrl(tx);
+      if (!file) throw new NotImplementedException('Trình đọc hiện chỉ mở được PDF');
+      if (!mediaUrl) throw new ServiceUnavailableException('Trường chưa có tên miền phát tệp');
+
+      const ticket = newTicket();
+      await tx.query(sql`
+        INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at)
+        VALUES (${objectId}, ${file.id}, ${subject.personId}, ${onsite}, ${hash(ticket)},
+                now() + make_interval(mins => ${TICKET_MINUTES}))`);
+      return {
+        ...this.describe(object, subject, onsite),
+        allow: true,
+        session: {
+          ticket,
+          expiresInSeconds: TICKET_MINUTES * 60,
+          mediaUrl,
+          // Đủ để thư viện tra ngược, không đủ để người ngoài biết là ai.
+          watermarkCode: subject.personId && `BD-${subject.personId.slice(-8).toUpperCase()}`,
+        },
+      };
+    });
+  }
+
+  /** Đổi vé cũ lấy vé mới. null: phiên không còn, hoặc là của người khác; phải mở lại từ đầu. */
+  renew(ticket: string, reader: Reader): Promise<(Decision & { readonly session: Ticket | null }) | null> {
+    return this.db.transaction(async (tx) => {
+      const [session] = await tx.query<{ id: string; objectId: string }>(sql`
+        SELECT id, digital_object_id AS "objectId" FROM access.read_session
+         WHERE ticket_hash = ${hash(ticket)} AND closed_at IS NULL
+           AND person_id IS NOT DISTINCT FROM ${person(reader)}::uuid
+           AND started_at > now() - make_interval(hours => ${SESSION_HOURS})
+           FOR UPDATE`);
+      if (!session) return null;
+      const [object] = await loadObjects(tx, { objectId: session.objectId }, person(reader));
+      if (!object) return null;
+      const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
+      const decision = this.decide(object, subject, 'read', onsite);
+      if (!decision.allow) return { ...decision, session: null };
+      if (object.level === 'controlled_loan' && !(await this.borrow(tx, session.objectId, subject.personId as string))) {
+        return { allow: false, reason: 'no_copies', obligations: [], session: null };
+      }
+      const next = newTicket();
+      await tx.query(sql`
+        UPDATE access.read_session
+           SET ticket_hash = ${hash(next)}, onsite = ${onsite},
+               ticket_expires_at = now() + make_interval(mins => ${TICKET_MINUTES})
+         WHERE id = ${session.id}`);
+      return { ...decision, session: { ticket: next, expiresInSeconds: TICKET_MINUTES * 60 } };
+    });
+  }
+
+  /** Đóng trình đọc: nhả chỗ ngay cho người khác, trừ khi còn đọc ở thẻ hay thiết bị khác. */
+  async close(ticket: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [session] = await tx.query<{ objectId: string; personId: string | null }>(sql`
+        UPDATE access.read_session SET closed_at = now()
+         WHERE ticket_hash = ${hash(ticket)} AND closed_at IS NULL
+        RETURNING digital_object_id AS "objectId", person_id AS "personId"`);
+      if (!session?.personId) return;
+      await tx.query(sql`
+        UPDATE access.digital_loan d SET ended_at = clock_timestamp()
+         WHERE digital_object_id = ${session.objectId} AND person_id = ${session.personId}
+           AND ended_at IS NULL AND lcp_licence_id IS NULL
+           AND NOT EXISTS (SELECT FROM access.read_session s
+                            WHERE (s.tenant_id, s.digital_object_id, s.person_id) = (d.tenant_id, d.digital_object_id, d.person_id)
+                              AND s.closed_at IS NULL AND s.ticket_expires_at > now())`);
+    });
+  }
+
+  /** media-gateway hỏi trước khi phát mỗi dải. */
+  grant(request: GrantRequest): Promise<Grant> {
+    return this.db.transaction(async (tx): Promise<Grant> => {
+      const [session] = await tx.query<SessionRow>(sql`
+        SELECT s.id, s.digital_object_id AS "objectId", s.person_id AS "personId", s.onsite, s.device_hash AS "deviceHash",
+               s.ticket_expires_at > clock_timestamp() AS alive,
+               f.storage_key AS key, f.byte_size AS size, f.media_type AS "mediaType", f.page_count AS pages
+          FROM access.read_session s
+          JOIN repository.file f ON (f.tenant_id, f.id) = (s.tenant_id, s.file_id) AND f.scan_status = 'clean'
+         WHERE s.ticket_hash = ${hash(request.ticket)} AND s.closed_at IS NULL`);
+      if (!session) return refuse(401, 'ticket_unknown');
+      if (!session.alive) return refuse(401, 'ticket_expired');
+      if (!(await this.bindDevice(tx, session, request))) return refuse(403, 'ticket_other_device');
+
+      const subject = session.personId ? await loadMember(tx, session.personId, today()) : ANONYMOUS;
+      if (!subject) return refuse(403, 'not_member');
+      const [object] = await loadObjects(tx, { objectId: session.objectId }, session.personId);
+      if (!object) return refuse(403, 'withdrawn');
+      const decision = this.decide(object, subject, request.purpose === 'download' ? 'download' : 'read', session.onsite);
+      if (!decision.allow) return refuse(403, decision.reason);
+      // Lượt mượn đã hết hạn: còn chỗ trống hay không thì cũng phải xin lại.
+      if (object.level === 'controlled_loan' && !object.copies.mine) return refuse(401, 'loan_expired');
+
+      const size = Number(session.size);
+      const limit = decision.obligations.find((item) => item.kind === 'max_pages_per_hour')?.value;
+      let delayMs = 0;
+      if (limit !== undefined && session.personId && request.purpose !== 'open') {
+        const pages = session.pages ?? 1;
+        const asked = Math.min(1, request.bytes / Math.max(size, 1)) * pages;
+        const used = await this.usage(tx, session.personId, session.objectId, asked, pages, limit * 2);
+        if (used === null) return { ok: false, status: 429, reason: 'too_fast', retryAfter: 600 };
+        if (used > limit) delayMs = SLOW_MS;
+      }
+      return {
+        ok: true, slug: this.tenants.require().slug, key: session.key, size, mediaType: session.mediaType,
+        pages: session.pages, fileName: `${object.title} - ${object.label}.pdf`, delayMs,
+      };
+    });
+  }
+
+  /** Địa chỉ cổng bạn đọc được phép gọi sang tên miền phát tệp. */
+  origins(): Promise<string[]> {
+    return this.db.transaction(async (tx) =>
+      (await tx.query<{ domain: string }>(sql`SELECT domain FROM tenancy.my_domain WHERE app = 'web'`)).map(({ domain }) => domain),
+    );
+  }
+
+  /** Việc nền: đóng lượt mượn quá hạn, xoá lịch sử đọc đã hết thời gian giữ. */
+  async cleanUp(): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.query(sql`UPDATE access.digital_loan SET ended_at = due_at WHERE ended_at IS NULL AND due_at <= now()`);
+      await tx.query(sql`DELETE FROM access.read_session WHERE started_at < now() - interval '30 days'`);
+      await tx.query(sql`DELETE FROM access.read_usage WHERE slot < now() - interval '1 day'`);
+    });
+  }
+
+  private decide(object: DigitalObject, subject: Subject, action: Action, onsite: boolean): Decision {
+    return decide(subject, action, object, { today: today(), onsite, pagesPerHour: this.settings.pagesPerHour });
+  }
+
+  private describe(object: DigitalObject, subject: Subject, onsite: boolean): ReadingOption {
+    const { allow, reason, obligations } = this.decide(object, subject, 'read', onsite);
+    const { limit, inUse } = object.copies;
+    // Hết embargo mà giấy phép chưa bắt đầu thì vẫn chưa đọc được: lấy ngày muộn hơn.
+    const from = [object.embargoUntil, object.licenceFrom].filter((day) => day !== null).sort().at(-1) ?? null;
+    return {
+      id: object.id,
+      label: object.label,
+      allow,
+      reason,
+      availableFrom: reason === 'embargo' || reason === 'licence_not_started' ? from : null,
+      download: allow && !obligations.some(({ kind }) => kind === 'no_download'),
+      watermark: obligations.some(({ kind }) => kind === 'watermark'),
+      copies: object.level === 'controlled_loan' && limit !== null ? { limit, inUse } : null,
+    };
+  }
+
+  private async subject(tx: Tx, { principal }: Reader): Promise<Subject> {
+    if (!principal) return ANONYMOUS;
+    const member = principal.person && (await loadMember(tx, principal.person.id, today()));
+    return member ?? { ...ANONYMOUS, signedIn: true };
+  }
+
+  /** false: đã đủ người đọc. Đang có lượt mượn thì kéo dài lượt đó. */
+  private async borrow(tx: Tx, objectId: string, personId: string): Promise<boolean> {
+    const [row] = await tx.query<{ loan: string | null }>(sql`
+      SELECT access.borrow_digital(${objectId}, ${personId}, make_interval(mins => ${LOAN_MINUTES})) AS loan`);
+    if (!row?.loan) return false;
+    await tx.query(sql`
+      UPDATE access.digital_loan SET due_at = greatest(due_at, clock_timestamp() + make_interval(mins => ${LOAN_MINUTES}))
+       WHERE id = ${row.loan}`);
+    return true;
+  }
+
+  private async bindDevice(tx: Tx, session: SessionRow, { device, purpose }: GrantRequest): Promise<boolean> {
+    const given = hash(device);
+    if (session.deviceHash) return session.deviceHash.equals(given);
+    if (purpose !== 'open') return false;
+    const bound = await tx.query(sql`
+      UPDATE access.read_session SET device_hash = ${given} WHERE id = ${session.id} AND device_hash IS NULL RETURNING id`);
+    return bound.length === 1;
+  }
+
+  /**
+   * Cộng số trang sắp phát, trả tổng trong một giờ qua; null nếu vượt trần (và không cộng).
+   * Đọc đi đọc lại một tài liệu không tính quá số trang của nó: điều cần chặn là lấy hàng loạt.
+   */
+  private async usage(tx: Tx, personId: string, objectId: string, asked: number, pages: number, max: number): Promise<number | null> {
+    const [row] = await tx.query<{ others: number; own: number }>(sql`
+      SELECT coalesce(sum(least(u.pages, coalesce(f.page_count, 1))) FILTER (WHERE u.digital_object_id <> ${objectId}), 0) AS others,
+             coalesce(sum(u.pages) FILTER (WHERE u.digital_object_id = ${objectId}), 0) AS own
+        FROM (SELECT tenant_id, digital_object_id, sum(pages) AS pages FROM access.read_usage
+               WHERE person_id = ${personId} AND slot > now() - interval '1 hour' GROUP BY 1, 2) u
+        LEFT JOIN LATERAL (SELECT max(page_count) AS page_count FROM repository.file f
+               WHERE (f.tenant_id, f.digital_object_id) = (u.tenant_id, u.digital_object_id)) f ON true`);
+    const total = (row?.others ?? 0) + Math.min(pages, (row?.own ?? 0) + asked);
+    if (total > max) return null;
+    await tx.query(sql`
+      INSERT INTO access.read_usage AS u (person_id, digital_object_id, slot, pages)
+      VALUES (${personId}, ${objectId}, date_bin('10 minutes', now(), 'epoch'), ${asked})
+      ON CONFLICT (tenant_id, person_id, digital_object_id, slot) DO UPDATE SET pages = u.pages + EXCLUDED.pages`);
+    return total;
+  }
+
+  private async mediaUrl(tx: Tx): Promise<string | null> {
+    const [row] = await tx.query<{ domain: string }>(sql`
+      SELECT domain FROM tenancy.my_domain WHERE app = 'media' ORDER BY is_primary DESC, domain LIMIT 1`);
+    const { allowHttp, mediaPort } = this.settings;
+    return row ? `${allowHttp ? 'http' : 'https'}://${row.domain}${mediaPort ? `:${mediaPort}` : ''}` : null;
+  }
+}
+
+const newTicket = () => randomBytes(32).toString('base64url');
+const person = ({ principal }: Reader) => principal?.person?.id ?? null;
+const refuse = (status: 401 | 403, reason: string): Grant => ({ ok: false, status, reason });

@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (67/67 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (93/93 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
@@ -46,6 +46,9 @@ BC0001 là item. Nhờ vậy một trang tài liệu gom được mọi ấn b�
 | Quyết định | Lý do |
 |---|---|
 | Biểu ghi MARC 21 gốc giữ nguyên trong cột `marc` (JSONB), trường hay dùng tách ra cột riêng | Nhập rồi xuất không mất dữ liệu; vẫn truy vấn nhanh |
+| `version` ở biểu ghi và bản in; lưu phải kèm phiên bản đã đọc | Hai người cùng sửa thì người sau được báo, không ghi đè lặng lẽ |
+| `title_key`, `title_tail` do trigger tính: nhan đề bỏ dấu, chữ thường, bỏ dấu câu | Tìm gần trùng bằng chỉ mục, không quét cả bảng |
+| Mỗi lần nhập là một dòng `catalog.marc_import`; biểu ghi giữ `import_key` là băm của bản gốc | Nhập lại không sinh bản trùng; hoàn tác được theo lần |
 | Biểu ghi mới mặc định chỉ thủ thư thấy; công bố là hành động chủ động | Bản nháp không lọt ra LMS, Google hay OAI-PMH |
 | Không có dòng `policy` thì **không ai đọc được** | Quên cấu hình dẫn đến thừa bảo vệ, không phải rò rỉ |
 | Mọi `policy` phải trỏ tới một `licence` có căn cứ pháp lý và thời hạn | Trả lời ngay "dựa vào đâu mà đăng tài liệu này" |
@@ -63,12 +66,14 @@ Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến c�
 |---|---|
 | Một cuốn chỉ có một lượt mượn mở | Chỉ mục duy nhất một phần `one_open_loan_per_item` |
 | Không vượt số bản số đồng thời | `access.borrow_digital()`, khoá dòng `policy` |
+| Hai lượt tải không nhận cùng một số phiên bản | Chỉ mục duy nhất một phần trên `repository.upload` |
 | Gọi mượn hai lần không tạo hai lượt | Trả về lượt đang mở |
 | Một handle chỉ trỏ tới một tài liệu | Chỉ mục duy nhất một phần |
 | Đã công bố thì luôn còn dấu vết để báo "đã gỡ" | `CHECK` trên `first_public_at` |
 | Không đặt chồng phòng | Ràng buộc loại trừ trên khoảng thời gian |
 | Không công bố khi chưa đồng ý bản quyền | `CHECK` trên `submission` |
 | Nhật ký, sổ cái không sửa, không xoá | Trigger; tài khoản ứng dụng không sở hữu bảng |
+| Chưa xuất sổ phí phạt và nhật ký thì không xoá được trường | `tenancy.purge_tenant()` kiểm `exported_at` |
 | Ghi chú riêng tư chỉ chủ nhân đọc được | Row-Level Security |
 | Dữ liệu trường này không lẫn sang trường khác | RLS bắt buộc trên mọi bảng; khoá ngoại và ràng buộc duy nhất gồm `tenant_id` |
 
@@ -87,10 +92,16 @@ Lịch sử đọc cho biết quan điểm, sức khoẻ, tôn giáo của một
 | Lượt mượn số | 30 ngày sau khi hết hạn | Như trên |
 | Nhật ký tìm kiếm | Không gắn danh tính ngay từ lúc ghi | Gộp thống kê sau 90 ngày |
 | Nhật ký phiên đọc (phát hiện lạm dụng) | 30 ngày | Xoá |
-| Nhật ký kiểm toán hành động quản trị | 24 tháng | Gỡ phân vùng |
+| Nhật ký kiểm toán hành động quản trị | 24 tháng | Gỡ phân vùng theo tháng (hiện làm tay) |
 | Sổ phí phạt | Theo quy định kế toán của trường | Lưu trữ |
 | Tài khoản người rời trường | 12 tháng, sau đó chuyển `erased` | Thay thông tin nhận dạng bằng giá trị ngẫu nhiên |
 | Ghi chú, tủ sách | Đến khi chủ nhân xoá; cho xuất trước khi rời trường | Xoá |
+
+**Phân vùng nhật ký.** `platform.audit_log` chia theo tháng, ranh giới tính theo giờ UTC, và không có phân vùng dự phòng: hết phân vùng thì mọi thao tác có ghi nhật ký (biên mục, nối tài khoản) đều lỗi. Vì vậy `worker` gọi `platform.ensure_audit_partitions()` lúc khởi động và mỗi 6 giờ để luôn có sẵn 3 tháng tới. Không tạo được thì ghi lỗi nói rõ còn mấy tháng và thử lại sau 10 phút. Worker dừng hẳn thì không ai báo, nên hệ thống giám sát cần hỏi thêm câu này và cảnh báo khi kết quả nhỏ hơn 2:
+
+```sql
+SELECT platform.audit_months_ahead();
+```
 
 Bạn đọc có thể tự bật "giữ lịch sử mượn của tôi" và tắt bất cứ lúc nào. Các thời hạn là đề xuất ban đầu, cần bộ phận pháp chế duyệt.
 

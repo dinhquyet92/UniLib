@@ -93,9 +93,19 @@ Dòng `oidc` trong `tenancy.integration`:
 | `issuer`, `web_client_id`, `admin_client_id` | Máy chủ định danh và hai ứng dụng của trường. Token không đúng cả hai đều bị từ chối |
 | `code_claim` | Claim trong ID token chứa mã sinh viên/cán bộ, trùng `iam.person.external_id` |
 | `scope` | Mặc định `openid profile email`; thêm scope chứa `code_claim` nếu cần |
-| `second_factors` | Giá trị `amr` được coi là bước hai, cho phần quản trị |
+| `second_factors` | Giá trị `amr` được coi là bước hai, cho phần quản trị. Để trống thì ứng dụng thủ thư không cho đăng nhập. Chưa đối chiếu giá trị thật với WSO2, phải xem trong ID token lúc cài |
 
-Client secret không nằm trong CSDL. Kho bí mật ghi ra tệp `<SECRETS_DIR>/<mã trường>/oidc-web` trên máy chạy cổng web.
+Client secret không nằm trong CSDL. Kho bí mật ghi ra tệp `<SECRETS_DIR>/<mã trường>/oidc-web` trên máy chạy cổng web, và `oidc-admin` trên máy chạy ứng dụng thủ thư. Tên miền của ứng dụng thủ thư là một dòng `app = 'admin'` trong `tenancy.domain`.
+
+Dòng `sru` khai các thư viện để lấy biểu ghi theo ISBN, tối đa 5, hỏi cùng lúc:
+
+```json
+{"servers": [{"name": "Tên hiện cho thủ thư", "url": "https://sru.example/catalog",
+              "isbn_index": "bath.isbn", "record_schema": "marcxml", "allow_private": false}]}
+```
+
+Chỉ HTTPS, không đi theo chuyển hướng, có hạn thời gian và dung lượng. Địa chỉ IP được kiểm ngay trong lần phân giải DNS của chính kết nối đó nên đổi DNS giữa chừng không lách được. `allow_private` chỉ bật cho máy chủ trong mạng trường.
+Mới thử với máy chủ giả, **chưa thử với máy chủ SRU thật nào**.
 
 Nguồn: [1] [thuộc tính cho ứng dụng OIDC](https://is.docs.wso2.com/en/7.0.0/guides/authentication/user-attributes/enable-attributes-for-oidc-app/), [2] [back-channel logout](https://is.docs.wso2.com/en/7.1.0/guides/authentication/oidc/add-back-channel-logout/),
 [3] [MFA theo vai trò](https://is.docs.wso2.com/en/7.0.0/guides/authentication/conditional-auth/role-based-template/), [ACR](https://is.docs.wso2.com/en/7.0.0/guides/authentication/conditional-auth/acr-based-adaptive-auth/).
