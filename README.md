@@ -21,3 +21,21 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [9. Nhiều trường](docs/09-nhieu-truong.md) | Tách dữ liệu theo trường, nhận diện thương hiệu, thêm và gỡ một trường | Lãnh đạo, backend, DevOps |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
+
+## Chạy thử lược đồ CSDL
+
+Repo chưa có mã ứng dụng, phần chạy được duy nhất là lược đồ PostgreSQL. Cần PostgreSQL 18 (dùng `uuidv7()`) và quyền superuser trên một CSDL trống:
+
+```bash
+docker run -d --name unilib-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:18
+export PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres
+psql -v ON_ERROR_STOP=1 -f docs/database/schema.sql
+psql -v ON_ERROR_STOP=1 -f docs/database/verify.sql   # in "OK ..." cho từng bất biến, dữ liệu thử được rollback
+```
+
+`verify.sql` chạy trên CSDL vừa nạp, muốn chạy lại thì dựng CSDL trống mới.
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy mỗi lần đẩy lên và mỗi pull request: nạp `schema.sql` rồi chạy `verify.sql` trên PostgreSQL 18, và kiểm tra các liên kết tương đối trong tài liệu Markdown.
+
