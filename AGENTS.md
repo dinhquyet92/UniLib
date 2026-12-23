@@ -1,0 +1,55 @@
+# Hướng dẫn cho AI làm tiếp UniLib
+
+UniLib là hệ thống thư viện số cho nhiều trường đại học, xây mới hoàn toàn.
+
+**Đọc trước khi làm:** [tiến độ và việc tiếp theo](docs/12-tien-do.md), [kiến trúc](docs/01-kien-truc.md), rồi tài liệu của phần định sửa (bảng trong [README](README.md)).
+
+**Làm xong một phần thì cập nhật [docs/12-tien-do.md](docs/12-tien-do.md) trong cùng commit.** Đây là nơi duy nhất ghi tiến độ chung.
+
+## Người dùng đã chốt, đừng tự đổi
+
+- Trả lời người dùng bằng tiếng Việt, ngắn, dễ hiểu. Tài liệu, chú thích và thông điệp commit cũng bằng tiếng Việt.
+- API NestJS, CSDL PostgreSQL, **toàn bộ** giao diện Next.js, tệp lưu ở SeaweedFS.
+- Nhiều trường **dùng chung một CSDL**. Nhận diện của từng trường là dữ liệu trong CSDL, không viết cứng trong mã.
+- Giao diện theo phong cách A "học thuật, trang trọng" ([mục 9.4](docs/09-nhieu-truong.md)).
+- Đăng nhập chung bằng WSO2. LMS nối qua giao diện tương thích DSpace ([tài liệu 8](docs/08-tuong-thich-dspace.md)).
+- "Hệ sinh thái có sẵn" là phần mềm Quản lý đào tạo. Trường không có phần mềm thư viện cũ, nên không có việc chuyển dữ liệu từ đó.
+
+## Quy tắc mã
+
+- Mọi bảng nghiệp vụ có `tenant_id` và RLS. `docs/database/verify.sql` sẽ báo nếu thiếu; bảng, ràng buộc mới thì thêm kiểm tra vào đó.
+- Chỉ chạm CSDL qua `Database.transaction()` và `` sql`...` ``. Trường suy ra từ tên miền, không nhận từ tham số.
+- Module gọi nhau qua `public.ts`. Mọi endpoint phải khai `@Access`, thiếu là bị chặn.
+- API dùng tài khoản thuộc `unilib_app`; worker và lệnh vận hành dùng `unilib_worker`. Đừng cấp quyền đi qua mọi trường cho API.
+- Chỉ mục OpenSearch chỉ trả về mã; dữ liệu và quyền luôn đọc lại từ PostgreSQL.
+- Quyền đọc tài liệu số chỉ quyết ở `apps/api/src/modules/access/decide.ts`. Trình duyệt không bao giờ nhận địa chỉ hay khoá SeaweedFS.
+- `schema.sql` là bản cài mới, chưa có migration vì chưa cài thật ở đâu.
+- Sửa `packages/` hay mã giao diện thì phải build lại trước khi chạy thử.
+
+## Kiểm tra trước khi đẩy
+
+CI trên GitHub có thể không khởi động được vì hết hạn mức, nên chạy trên máy:
+
+```bash
+docker compose up -d --wait
+```
+
+```bash
+pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
+```
+
+```bash
+TEST_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres pnpm test
+```
+
+```bash
+PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
+```
+
+Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3996 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
+
+## Git
+
+- Nhánh mặc định: `claude/confident-sagan-g6r923`. Tách nhánh mới từ đó.
+- Hỏi người dùng trước khi mở hay merge pull request. Merge bằng **Create a merge commit**.
+- Không ghi vào kho mã: bí mật, IP máy chủ LMS, tên trường có thật, thông tin cá nhân của người dùng.
