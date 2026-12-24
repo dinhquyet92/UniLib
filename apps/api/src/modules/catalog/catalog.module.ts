@@ -1,4 +1,5 @@
 import { Controller, Get, Inject, Module, NotFoundException, Param, ParseUUIDPipe } from '@nestjs/common';
+import { Addresses } from '../../tenancy/addresses.js';
 import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
@@ -7,10 +8,14 @@ import { CirculationModule, ItemStates } from '../circulation/public.js';
 import { CatalogReader } from './catalog-reader.js';
 import { CatalogingController } from './cataloging.controller.js';
 import { CatalogingService } from './cataloging.service.js';
+import { type CitationSource, cite } from './citation.js';
+import { Collections, CollectionsController } from './collections.js';
 import { Handles } from './handles.js';
 import { ItemEditor } from './item-editor.js';
 import { MarcImporter } from './marc-importer.js';
 import { PublicRecords } from './public-records.js';
+import { SheetImportController } from './sheet-import.controller.js';
+import { SheetImporter } from './sheet-importer.js';
 import { SruClient } from './sru-client.js';
 
 @Controller('v1/instances')
@@ -20,7 +25,22 @@ class InstanceController {
     @Inject(CatalogReader) private readonly catalog: CatalogReader,
     @Inject(OnlineAccess) private readonly online: OnlineAccess,
     @Inject(ItemStates) private readonly items: ItemStates,
+    @Inject(Addresses) private readonly addresses: Addresses,
   ) {}
+
+  /** APA 7, BibTeX, RIS. Chỉ tài liệu đã công bố; handle có trong detail() nên dùng được làm liên kết. */
+  @Get(':id/cite')
+  @Access('public')
+  cite(@Param('id', ParseUUIDPipe) id: string) {
+    return this.db.transaction(async (tx) => {
+      const instance = (await this.catalog.detail(id)) as Omit<CitationSource, 'school' | 'pageUrl'> | null;
+      if (!instance) throw new NotFoundException();
+      const [brand] = await tx.query<{ school: string | null }>(sql`
+        SELECT school_name ->> 'vi' AS school FROM platform.brand WHERE status = 'published'`);
+      const web = await this.addresses.of('web');
+      return cite({ ...instance, school: brand?.school ?? null, pageUrl: `${web ?? ''}/vi/tai-lieu/${id}` });
+    });
+  }
 
   @Get()
   @Access('public')
@@ -70,9 +90,9 @@ class HandleController {
 
 @Module({
   imports: [AccessModule, CirculationModule],
-  controllers: [InstanceController, HandleController, CatalogingController],
+  controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController],
   providers: [
-    CatalogReader, CatalogingService, ItemEditor, MarcImporter, SruClient,
+    CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient,
     { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
     { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
   ],

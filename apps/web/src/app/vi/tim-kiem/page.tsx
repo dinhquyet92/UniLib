@@ -12,7 +12,7 @@ const FORM = 'tim-kiem';
 async function read(searchParams: Params): Promise<URLSearchParams> {
   const raw = await searchParams;
   const query = new URLSearchParams();
-  for (const name of ['q', 'kind', 'period', 'lang', 'ready', 'sort', 'page']) {
+  for (const name of ['q', 'kind', 'unit', 'period', 'lang', 'ready', 'sort', 'page']) {
     for (const value of [raw[name] ?? []].flat()) if (value) query.append(name, value);
   }
   return query;
@@ -51,7 +51,7 @@ export default async function SearchResults({ searchParams }: { searchParams: Pa
 }
 
 function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) {
-  const filtered = ['kind', 'period', 'lang', 'ready'].some((name) => query.has(name));
+  const filtered = ['kind', 'unit', 'period', 'lang', 'ready'].some((name) => query.has(name));
   const pages = Math.min(50, Math.ceil(page.total / page.pageSize));
   const at = (number: number) => {
     const next = new URLSearchParams(query);
@@ -110,6 +110,7 @@ function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>;
   const year = new Date().getFullYear();
   const groups = [
     { name: 'kind', legend: 'Loại tài liệu', options: facets.kinds.map(({ key, count }) => ({ key, count, label: KIND_GROUPS[key] ?? key })) },
+    { name: 'unit', legend: 'Khoa', options: (facets.units ?? []).map(({ key, count, label }) => ({ key, count, label })) },
     {
       name: 'period',
       legend: 'Năm',

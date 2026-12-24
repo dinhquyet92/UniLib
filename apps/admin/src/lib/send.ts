@@ -7,11 +7,22 @@ export interface Problem {
 }
 export type Sent<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly problem: Problem };
 
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
 /** Gọi API qua máy chủ của ứng dụng này. Không bao giờ ném: mất mạng cũng thành một lời báo cho thủ thư. */
-export async function send<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: object | Blob): Promise<Sent<T>> {
+export function send<T>(method: Method, path: string, body?: object | Blob): Promise<Sent<T>> {
+  return sendTo<T>('bien-muc', method, path, body);
+}
+
+/** Phần cấu hình của quản trị trường, qua /api/cau-hinh. */
+export function configure<T>(method: Method, path: string, body?: object): Promise<Sent<T>> {
+  return sendTo<T>('cau-hinh', method, path, body);
+}
+
+async function sendTo<T>(base: 'bien-muc' | 'cau-hinh', method: Method, path: string, body?: object | Blob): Promise<Sent<T>> {
   try {
     const file = body instanceof Blob;
-    const response = await fetch(`/api/bien-muc/${path}`, {
+    const response = await fetch(`/api/${base}/${path}`, {
       method,
       headers: { 'x-unilib': '1', ...(body && { 'content-type': file ? 'application/octet-stream' : 'application/json' }) },
       ...(body && { body: file ? body : JSON.stringify(body) }),

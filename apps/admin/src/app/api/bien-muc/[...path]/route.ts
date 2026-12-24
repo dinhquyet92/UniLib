@@ -35,7 +35,7 @@ async function handle(request: Request, { params }: { params: Promise<{ path: st
   }
   return new Response(new Uint8Array(reply.body), { status: reply.status, headers });
 }
-export { handle as GET, handle as POST, handle as PUT };
+export { handle as DELETE, handle as GET, handle as POST, handle as PUT };
 
 /** Đọc thân yêu cầu có trần, kể cả khi bên gửi không báo trước độ dài. */
 async function read(request: Request): Promise<Buffer | null> {

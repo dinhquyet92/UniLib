@@ -1,3 +1,5 @@
+import { Suggest } from './suggest';
+
 export function SearchBox({ defaultValue, id }: { defaultValue?: string; id?: string }) {
   return (
     <form role="search" action="/vi/tim-kiem" className="search" id={id}>
@@ -12,6 +14,7 @@ export function SearchBox({ defaultValue, id }: { defaultValue?: string; id?: st
         </svg>
         Tìm
       </button>
+      <Suggest input="q" />
     </form>
   );
 }

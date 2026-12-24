@@ -13,6 +13,7 @@ export interface ImportBatch {
   readonly by: string;
   readonly records: number;
   readonly untouched: number;
+  readonly format?: 'marc' | 'sheet';
 }
 interface Entry {
   readonly number: number;

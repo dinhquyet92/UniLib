@@ -111,3 +111,34 @@ export const emptyForm = (): RecordForm => ({
   kind: 'book', title: '', subtitle: null, language: 'vi', publisher: null, publishedYear: null,
   abstract: { vi: null, en: null }, contributors: [{ name: '', role: 'author' }], subjects: [], isbn: [], issn: [], doi: [],
 });
+
+export interface Collection {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly code: string;
+  readonly name: { vi: string; en?: string };
+  readonly records: number;
+  readonly children: number;
+}
+export interface Placement {
+  readonly orgUnit: string | null;
+  readonly collections: string[];
+}
+
+/** Cây bộ sưu tập thành danh sách phẳng có độ sâu, cha đứng trước con. */
+export function flatten(collections: readonly Collection[]): { collection: Collection; depth: number; path: string }[] {
+  const children = new Map<string | null, Collection[]>();
+  for (const c of collections) children.set(c.parentId, [...(children.get(c.parentId) ?? []), c]);
+  const out: { collection: Collection; depth: number; path: string }[] = [];
+  const walk = (parent: string | null, depth: number, path: string) => {
+    for (const c of children.get(parent) ?? []) {
+      const here = path ? `${path} › ${c.name.vi}` : c.name.vi;
+      out.push({ collection: c, depth, path: here });
+      walk(c.id, depth + 1, here);
+    }
+  };
+  walk(null, 0, '');
+  // Cha đã bị xoá ở nơi khác: vẫn hiện, đứng cuối.
+  for (const c of collections) if (!out.some((o) => o.collection.id === c.id)) out.push({ collection: c, depth: 0, path: c.name.vi });
+  return out;
+}

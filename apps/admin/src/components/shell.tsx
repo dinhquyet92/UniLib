@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react';
-import type { Me } from '../lib/auth';
+import { hasRole, type Me } from '../lib/auth';
 import { brand } from '../lib/brand';
 
+/** Mỗi chỗ hiện cho vai trò làm được việc ở đó. Ẩn chỉ để gọn; API vẫn tự xét quyền. */
 const PLACES = [
-  { href: '/bien-muc', label: 'Biểu ghi' },
-  { href: '/bien-muc/moi', label: 'Thêm biểu ghi' },
-  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC' },
+  { href: '/bien-muc', label: 'Biểu ghi', role: 'cataloger' },
+  { href: '/bien-muc/moi', label: 'Thêm biểu ghi', role: 'cataloger' },
+  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', role: 'cataloger' },
+  { href: '/bien-muc/nhap-bang-tinh', label: 'Nhập bảng tính', role: 'cataloger' },
+  { href: '/bien-muc/bo-suu-tap', label: 'Bộ sưu tập', role: 'cataloger' },
+  { href: '/cau-hinh/nhan-dien', label: 'Nhận diện', role: 'tenant_admin' },
+  { href: '/cau-hinh/khoa', label: 'Danh mục khoa', role: 'tenant_admin' },
 ];
 
 export function Crest() {
@@ -26,7 +31,7 @@ export async function Shell({ user, at, children }: { user: Me; at: string; chil
       <nav aria-label="Nghiệp vụ">
         <div className="shell-name"><Crest />{libraryName.vi}</div>
         <ul>
-          {PLACES.map(({ href, label }) => (
+          {PLACES.filter(({ role }) => hasRole(user, role)).map(({ href, label }) => (
             <li key={href}><a href={href} aria-current={href === at ? 'page' : undefined}>{label}</a></li>
           ))}
         </ul>
