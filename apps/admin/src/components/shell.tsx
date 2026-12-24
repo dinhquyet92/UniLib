@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import type { Me } from '../lib/auth';
+import { ROLE as PATRON_RECORDS } from '../lib/account-issues';
+import { TENANT_ADMIN } from '../lib/tenant-admin';
 import { brand } from '../lib/brand';
 
 const CATALOG = ['cataloger'];
 const DESK = ['circulation_desk', 'circulation_manager'];
+/** Mỗi chỗ hiện cho vai trò làm được việc ở đó. Ẩn chỉ để gọn; API vẫn tự xét quyền. */
 const PLACES = [
   { href: '/bien-muc', label: 'Biểu ghi', roles: CATALOG },
   { href: '/bien-muc/moi', label: 'Thêm biểu ghi', roles: CATALOG },
@@ -12,6 +15,9 @@ const PLACES = [
   { href: '/quay/tra', label: 'Trả sách', roles: DESK },
   { href: '/quay/cho-lay', label: 'Sách chờ lấy', roles: DESK },
   { href: '/quay/luat', label: 'Luật mượn', roles: DESK },
+  { href: '/tai-khoan-chua-khop', label: 'Tài khoản chưa khớp', roles: [PATRON_RECORDS] },
+  { href: '/cau-hinh/phan-quyen', label: 'Phân quyền', roles: [TENANT_ADMIN] },
+  { href: '/cau-hinh/dang-nhap', label: 'Đăng nhập', roles: [TENANT_ADMIN] },
 ];
 
 export function Crest() {

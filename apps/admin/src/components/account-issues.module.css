@@ -1,0 +1,5 @@
+.check { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; margin: 8px 0; font-weight: 600; }
+.check input { width: 22px; height: 22px; flex: none; margin: 2px 0 0; accent-color: var(--primary); }
+.list p { margin-top: 6px; }
+.list :global(.notice) { margin-top: 10px; }
+.list :global(.series) { margin-top: 10px; }
