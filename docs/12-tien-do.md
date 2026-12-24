@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quy�
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250 bài thử, 97 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh việc nhỏ còn nợ (24/12/2026): 263 bài thử, 112 kiểm tra CSDL và `scripts/thu-chay.sh` (thêm luồng tài khoản chưa khớp và quản trị trường bằng trình duyệt) đều đạt.
 
 ## 12.1. Đã làm
 
@@ -21,6 +21,9 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
+| Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `worker.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
+| Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
+| Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -38,15 +41,13 @@ Còn lại của **giai đoạn 1**:
 Việc nhỏ còn nợ:
 
 - Trên điện thoại, bảng bản in ở trang thủ thư bị khuất bớt cột bên phải.
-- Chưa tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường chưa áp dụng.
 - Chưa có màn hình tạo bộ sưu tập và xếp tài liệu vào đó; LMS và OAI-PMH đã lọc được theo bộ sưu tập.
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
-- Chưa có màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, hiện phải chạy SQL lúc cài đặt ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)).
-- Chưa có màn hình xử lý tài khoản không khớp mã sinh viên.
 
 ## 12.3. Chưa thử với hệ thống thật
 
 - WSO2 của trường, nhất là giá trị `amr` của bước xác thực thứ hai.
+- WSO2 của trường có gửi `name`, `email` trong ID token không (để thủ thư nhận ra người ở màn hình tài khoản chưa khớp); đổi cấu hình đăng nhập trên màn hình với WSO2 thật.
 - LMS thật: mới thử bằng một bộ gọi viết theo tài liệu của nhóm LMS. XML của OAI-PMH chưa kiểm theo XSD của chuẩn.
 - Máy chủ SRU thật; trình đọc trên Safari và điện thoại thật.
 - Cụm SeaweedFS nhiều máy ([danh sách](07-luu-tru-seaweedfs.md)), PgBouncer, tải của tuần đầu học kỳ.
@@ -59,6 +60,7 @@ Việc nhỏ còn nợ:
 | IP máy chủ LMS, gửi riêng cho hạ tầng, **không ghi vào kho mã** | Chỉ việc chạy thật |
 | Tiền tố handle thật và ai đứng tên đăng ký | OAI-PMH và liên kết cố định; phần còn lại của LMS không cần |
 | Người quản trị WSO2 khoá việc tự sửa mã sinh viên | Chỉ việc chạy thật |
+| Thời hạn giữ nhật ký kiểm toán (đề xuất 24 tháng), có tách vai trò quản lý tài khoản bạn đọc không ([mục 18](18-viec-nho-con-no.md)) | Chỉ việc chạy thật |
 | Danh mục sách hiện có, số trường dự kiến, các câu còn lại ở [mục 6.7](06-van-hanh-lo-trinh.md#67-cần-nhà-trường-trả-lời) và [10.12](10-lien-thong-he-sinh-thai.md#1012-câu-hỏi-cần-nhà-trường-trả-lời) | Nhập dữ liệu, quy mô máy chủ |
 | Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra |
 

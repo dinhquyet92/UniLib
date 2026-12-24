@@ -3,7 +3,7 @@ import { needsWorker } from './tenant-directory.js';
 
 const WANTED = 3; // khớp platform.ensure_audit_partitions()
 
-/** Giữ cho nhật ký kiểm toán luôn có chỗ ghi các tháng tới. Chỉ worker gọi. */
+/** Giữ cho nhật ký kiểm toán luôn có chỗ ghi các tháng tới và gỡ các tháng đã hết hạn lưu trữ. Chỉ worker gọi. */
 export class AuditPartitions {
   constructor(private readonly pool: Pool) {}
 
@@ -24,6 +24,20 @@ export class AuditPartitions {
       : ahead === 0 ? 'KHẨN CẤP: nhật ký kiểm toán chỉ còn chỗ ghi tới hết tháng này (giờ UTC)'
       : `Nhật ký kiểm toán còn chỗ ghi cho ${ahead} tháng tới (cần ${WANTED})`;
     return `${left}. Không tạo được phân vùng: ${reason}`;
+  }
+
+  /**
+   * Gỡ phân vùng đã quá hạn lưu trữ 24 tháng (docs/03, mục 3.4). Trả về số phân vùng đã gỡ, hoặc câu cảnh báo.
+   * Không gỡ được thì không hỏng gì: dữ liệu chỉ nằm lâu hơn, lần sau thử lại.
+   */
+  async dropExpired(): Promise<number | string> {
+    try {
+      const { rows } = await this.pool.query<{ dropped: number }>('SELECT platform.drop_expired_audit_partitions() AS dropped').catch(needsWorker);
+      return rows[0]!.dropped;
+    } catch (error) {
+      const busy = (error as { code?: string }).code === '55P03';
+      return `Chưa gỡ được phân vùng nhật ký quá 24 tháng${busy ? ' vì bảng đang bận' : ''}, sẽ thử lại: ${(error as Error).message}`;
+    }
   }
 
   private async ask(query: string): Promise<number> {
