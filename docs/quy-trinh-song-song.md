@@ -57,3 +57,13 @@ Tính năng chưa xong mà cần gộp thì giấu sau cờ theo trường (thre
 - `pnpm-lock.yaml`: lấy bản của `develop` rồi chạy `pnpm install`, không sửa tay.
 - Hai nhánh cùng cần sửa một tệp dùng chung: người điều phối cho một nhánh gộp trước, nhánh kia gộp `develop` rồi sửa tiếp.
 - Cùng một loại conflict gặp lần thứ hai: báo người điều phối. Thường là còn một danh sách chung chưa tách.
+
+## 6. Khi kiểm tra hỏng vì máy, không phải vì mã
+
+- SeaweedFS báo "No writable volumes" hay `InternalError`: kho tệp thử đầy sau nhiều lần chạy. Xoá kho thử rồi chạy lại, dữ liệu thử trong đó sẽ mất:
+
+```bash
+docker compose rm -sfv seaweedfs && docker compose up -d --wait
+```
+
+- CI hỏng mà máy đạt: tải kho về một thư mục mới rồi chạy lại ở đó, thường do trên máy còn tệp cũ.
