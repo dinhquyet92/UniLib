@@ -1,0 +1,123 @@
+// Nộp và duyệt luận văn bằng trình duyệt thật (docs/13): học viên soạn, tải PDF và nộp trên cổng bạn đọc;
+// giảng viên hướng dẫn trả lại rồi đồng ý; thủ thư kho số duyệt, đặt quyền đọc và công bố; bạn đọc tìm thấy.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { makePdf } from '../../api/test/pdf.mjs';
+
+export async function luanVan({ open, shot, web, webPort, admin, adminPort, slug, sql, idp }) {
+  const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
+  const email = `gv-lv@${slug}.example`;
+  sql(`INSERT INTO iam.person (tenant_id, external_id, full_name, email) VALUES
+         (${tenant}, 'HV-LV', 'Trần Học Viên', NULL), (${tenant}, 'GV-LV', 'Nguyễn Giảng Viên', '${email}'),
+         (${tenant}, 'TT-LV', 'Lê Thủ Thư Kho Số', NULL)`);
+  sql(`INSERT INTO iam.affiliation (tenant_id, person_id, kind, org_unit, valid)
+       SELECT tenant_id, id, CASE external_id WHEN 'HV-LV' THEN 'postgraduate' ELSE 'lecturer' END, 'CNTT', daterange('2020-01-01', NULL)
+         FROM iam.person WHERE tenant_id = ${tenant} AND external_id IN ('HV-LV', 'GV-LV')`);
+  sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role)
+       SELECT tenant_id, id, 'repository_manager' FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TT-LV'`);
+  sql(`WITH c AS (INSERT INTO catalog.collection (tenant_id, code, name) VALUES (${tenant}, 'luan-van-ths', '{"vi":"Luận văn thạc sĩ"}') RETURNING tenant_id, id)
+       INSERT INTO repository.submission_target (tenant_id, collection_id, degree, label) SELECT tenant_id, id, 'master', '{"vi":"Luận văn thạc sĩ"}' FROM c`);
+  const signIn = async (page, base, code, path) => {
+    idp.user = { sub: randomUUID(), code, amr: ['totp'] };
+    await page.goto(`${base}/api/auth/login?ve=${encodeURIComponent(path)}`);
+  };
+  const portal = `http://${web}:${webPort}`;
+  const title = 'Phát hiện cảnh báo sớm lũ quét bằng ảnh vệ tinh';
+
+  // Học viên soạn và nộp
+  const student = await open();
+  await signIn(student, portal, 'HV-LV', '/tai-khoan/luan-van');
+  await student.getByText('Bạn chưa nộp luận văn nào.').waitFor();
+  await student.getByRole('button', { name: 'Bắt đầu soạn' }).click();
+  await student.waitForURL(/\/tai-khoan\/luan-van\/[0-9a-f-]{36}$/);
+  assert.equal(await student.getByLabel('Khoa, viện').inputValue(), 'CNTT');
+  await student.getByRole('button', { name: 'Nộp luận văn' }).click();
+  await student.getByText('Hãy nhập nhan đề').waitFor();
+  await student.getByText('Hãy tải lên toàn văn dạng PDF').waitFor();
+  await student.getByLabel('Nhan đề').fill(title);
+  await student.getByLabel('Năm bảo vệ').fill('2026');
+  await student.getByLabel('Từ khoá').fill('Lũ quét; Ảnh vệ tinh; Học máy');
+  await student.getByLabel('Tóm tắt tiếng Việt').fill('Luận văn đề xuất phương pháp phát hiện sớm nguy cơ lũ quét.\n\nThử nghiệm tại ba tỉnh miền núi phía Bắc.');
+  await student.getByLabel('Email trường của giảng viên hướng dẫn').fill('khong-co@x.example');
+  await student.getByRole('button', { name: 'Lưu bản nháp' }).click();
+  await student.getByText('Không tìm thấy giảng viên đang công tác có email này').waitFor();
+  await student.getByLabel('Email trường của giảng viên hướng dẫn').fill(email.toUpperCase());
+  await student.getByRole('button', { name: 'Lưu bản nháp' }).click();
+  await student.getByText('Đã lưu bản nháp.').waitFor();
+  await student.locator('input[type=file]').setInputFiles({ name: 'chuong-trinh.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ') });
+  await student.getByText('Tệp này không phải PDF').waitFor();
+  await student.locator('input[type=file]').setInputFiles({ name: 'luan-van.pdf', mimeType: 'application/pdf', buffer: makePdf({ pages: 4 }) });
+  await student.getByText(/4 trang/).waitFor({ timeout: 60_000 });
+  await student.getByRole('button', { name: 'Nộp luận văn' }).click();
+  await student.getByText('Hãy đọc và đồng ý thoả thuận bản quyền').waitFor();
+  await shot(student, 'luan-van-soan');
+  await student.getByRole('checkbox').check();
+  await student.getByRole('button', { name: 'Nộp luận văn' }).click();
+  await student.getByText('Đang chờ Nguyễn Giảng Viên duyệt').waitFor();
+  assert.equal(await student.getByRole('button', { name: 'Lưu bản nháp' }).count(), 0);
+  const id = student.url().split('/').at(-1);
+  const instance = sql(`SELECT instance_id FROM repository.submission WHERE id = '${id}'`).trim();
+  console.log('Luận văn: học viên soạn, tệp sai và thiếu mục được chỉ đúng chỗ, nộp xong thì không sửa được');
+
+  // Giảng viên hướng dẫn trả lại, học viên sửa, nộp lại, giảng viên đồng ý
+  const lecturer = await open();
+  await signIn(lecturer, portal, 'GV-LV', '/tai-khoan/luan-van');
+  await lecturer.getByRole('heading', { name: 'Chờ tôi duyệt (1)' }).waitFor();
+  await lecturer.getByRole('link', { name: title }).click();
+  await lecturer.getByText('Trần Học Viên (HV-LV)').waitFor();
+  await lecturer.getByRole('radio', { name: /Trả lại để học viên sửa/ }).check();
+  await lecturer.getByRole('button', { name: 'Trả lại' }).click();
+  await lecturer.getByText('Hãy ghi rõ điều cần sửa hoặc lý do').waitFor();
+  await lecturer.getByLabel('Cần sửa gì').fill('Bổ sung tóm tắt tiếng Anh.');
+  await lecturer.getByRole('button', { name: 'Trả lại' }).click();
+  await lecturer.getByText('Đã trả lại cho học viên.').waitFor();
+  await shot(lecturer, 'luan-van-gvhd');
+  await student.reload();
+  await student.getByText('Bổ sung tóm tắt tiếng Anh.').first().waitFor();
+  await student.getByLabel('Tóm tắt tiếng Anh').fill('This thesis proposes an early warning method for flash floods.');
+  await student.getByRole('checkbox').check();
+  await student.getByRole('button', { name: 'Nộp lại' }).click();
+  await student.getByText('Đang chờ Nguyễn Giảng Viên duyệt').waitFor();
+  await lecturer.reload();
+  await lecturer.getByRole('button', { name: 'Đồng ý' }).click();
+  await lecturer.getByText('Đã chuyển cho thư viện.').waitFor();
+  console.log('Luận văn: giảng viên trả lại có ghi chú, học viên sửa và nộp lại, giảng viên đồng ý');
+
+  // Thủ thư kho số duyệt và công bố
+  const staff = await open();
+  await signIn(staff, `http://${admin}:${adminPort}`, 'TT-LV', '/luan-van');
+  await staff.waitForURL('**/luan-van');
+  assert.equal(await staff.getByRole('link', { name: 'Biểu ghi' }).count(), 0); // không có vai trò biên mục
+  await staff.getByRole('link', { name: title }).click();
+  await staff.getByText('Trần Học Viên (HV-LV)').waitFor();
+  await staff.getByLabel('Phụ đề').fill('Nghiên cứu tại miền núi phía Bắc');
+  await staff.getByRole('button', { name: 'Lưu thông tin' }).click();
+  await staff.getByText('Đã lưu thông tin luận văn.').waitFor();
+  await staff.getByRole('radio', { name: /Thành viên trường, chỉ đọc trên trang/ }).check();
+  await shot(staff, 'luan-van-thu-thu');
+  await staff.getByRole('button', { name: 'Duyệt', exact: true }).click();
+  await staff.getByText('Đã duyệt. Bấm Công bố khi trường cho phép.').waitFor();
+  assert.equal(sql(`SELECT count(*) FROM platform.outbox WHERE subject = 'submissions/${id}'`).trim(), '1');
+  await staff.getByRole('button', { name: 'Công bố' }).click();
+  await staff.getByText('Đã công bố.').first().waitFor();
+  assert.equal(sql(`SELECT visibility FROM catalog.instance WHERE id = '${instance}'`).trim(), 'public');
+  await shot(staff, 'luan-van-cong-bo');
+  console.log('Luận văn: thủ thư sửa thông tin, duyệt kèm quyền đọc, công bố; sự kiện cho đào tạo nằm trong outbox');
+
+  // Bạn đọc tìm thấy; học viên thấy đã công bố
+  const reader = await open();
+  const hit = reader.getByRole('link', { name: title });
+  for (let i = 0; ; i++) {
+    await reader.goto(`${portal}/vi/tim-kiem?q=lu+quet+anh+ve+tinh`);
+    if (await hit.count()) break;
+    assert.ok(i < 60, 'công bố rồi mà bạn đọc không tìm thấy luận văn');
+    await reader.waitForTimeout(500);
+  }
+  await hit.click();
+  await reader.getByText('Nghiên cứu tại miền núi phía Bắc').first().waitFor();
+  await student.reload();
+  await student.getByText(/^Đã công bố/).first().waitFor();
+  await shot(student, 'luan-van-da-cong-bo');
+  console.log('Luận văn: công bố xong bạn đọc tìm thấy không dấu, học viên thấy trạng thái đã công bố');
+  for (const page of [student, lecturer, staff, reader]) await page.context().close();
+}

@@ -11,6 +11,7 @@ const PLACES = [
   { href: '/bien-muc', label: 'Biểu ghi', roles: CATALOG },
   { href: '/bien-muc/moi', label: 'Thêm biểu ghi', roles: CATALOG },
   { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', roles: CATALOG },
+  { href: '/luan-van', label: 'Luận văn', roles: ['repository_manager'] },
   { href: '/quay', label: 'Mượn sách', roles: DESK },
   { href: '/quay/tra', label: 'Trả sách', roles: DESK },
   { href: '/quay/cho-lay', label: 'Sách chờ lấy', roles: DESK },

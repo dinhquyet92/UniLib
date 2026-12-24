@@ -1251,6 +1251,86 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
 
+-- ============================================================ NỘP VÀ DUYỆT LUẬN VĂN (docs/13)
+-- Thêm sau cùng để ít đụng các phần khác. Bảng mới phải tự gọi tenancy.protect vì protect_all đã chạy.
+
+-- Loại tài liệu nhận nộp. Trường khai lúc cài đặt; chưa có màn hình.
+CREATE TABLE repository.submission_target (
+  tenant_id        uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id               uuid NOT NULL DEFAULT uuidv7(),
+  collection_id    uuid NOT NULL,             -- công bố xong thì vào bộ sưu tập này
+  degree           text NOT NULL CHECK (degree IN ('bachelor','master','doctor')),
+  label            jsonb NOT NULL,            -- {"vi": "Luận văn thạc sĩ"}
+  open             boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, collection_id) REFERENCES catalog.collection
+);
+
+ALTER TABLE repository.submission
+  ADD COLUMN target_id    uuid,
+  ADD COLUMN advisor_id   uuid,
+  ADD COLUMN access       jsonb,              -- quyền đọc thủ thư đặt khi duyệt, áp vào tài liệu số lúc công bố
+  ADD COLUMN created_at   timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN submitted_at timestamptz,        -- lần nộp đầu: từ đây GVHD và thư viện mới thấy
+  ADD COLUMN published_at timestamptz,
+  ADD FOREIGN KEY (tenant_id, target_id) REFERENCES repository.submission_target,
+  ADD FOREIGN KEY (tenant_id, advisor_id) REFERENCES iam.person,
+  ADD CHECK (state = 'draft' OR submitted_at IS NOT NULL),
+  ADD CHECK (state = 'draft' OR advisor_id IS NOT NULL),
+  ADD CHECK (advisor_id IS DISTINCT FROM submitter_id),
+  ADD CHECK (state NOT IN ('approved','published') OR access IS NOT NULL),
+  ADD CHECK (state <> 'published' OR published_at IS NOT NULL);
+CREATE UNIQUE INDEX one_submission_per_instance ON repository.submission (tenant_id, instance_id);
+CREATE INDEX ON repository.submission (tenant_id, submitter_id);
+CREATE INDEX ON repository.submission (tenant_id, advisor_id) WHERE advisor_id IS NOT NULL;
+
+-- Đã công bố hoặc đã từ chối là xong: không quay lại trạng thái khác.
+CREATE FUNCTION repository.submission_final() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.state IN ('published','rejected') AND NEW.state IS DISTINCT FROM OLD.state THEN
+    RAISE EXCEPTION 'submission % is final', OLD.id USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER submission_final BEFORE UPDATE OF state ON repository.submission
+  FOR EACH ROW EXECUTE FUNCTION repository.submission_final();
+
+-- Lịch sử duyệt. Chỉ thêm, không sửa, không xoá.
+CREATE TABLE repository.submission_event (
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  submission_id uuid NOT NULL,
+  actor_id      uuid NOT NULL,
+  from_state    text NOT NULL,
+  to_state      text NOT NULL,
+  note          text CHECK (length(note) <= 4000),
+  at            timestamptz NOT NULL DEFAULT now(),
+  CHECK (to_state NOT IN ('changes_requested','rejected') OR length(trim(note)) > 0),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, submission_id) REFERENCES repository.submission,
+  FOREIGN KEY (tenant_id, actor_id) REFERENCES iam.person
+);
+CREATE INDEX ON repository.submission_event (tenant_id, submission_id, at);
+CREATE TRIGGER submission_event_append_only BEFORE UPDATE OR DELETE ON repository.submission_event
+  FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
+
+-- Biểu ghi của bản nộp chỉ được công khai khi bản nộp đã được thư viện duyệt, kể cả từ màn hình biên mục.
+CREATE FUNCTION repository.guard_submission_publish() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT FROM repository.submission s
+              WHERE s.tenant_id = NEW.tenant_id AND s.instance_id = NEW.id
+                AND s.state NOT IN ('approved','published')) THEN
+    RAISE EXCEPTION 'instance % belongs to a submission not yet approved', NEW.id USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER guard_submission_publish BEFORE UPDATE OF visibility ON catalog.instance
+  FOR EACH ROW WHEN (NEW.visibility = 'public' AND OLD.visibility <> 'public')
+  EXECUTE FUNCTION repository.guard_submission_publish();
+
+SELECT tenancy.protect('repository.submission_target');
+SELECT tenancy.protect('repository.submission_event');
+
 -- ============================================================ MƯỢN TRẢ (giai đoạn 2, docs/14-muon-tra.md)
 -- Thêm sau, chưa có migration vì chưa cài thật ở đâu. Các con số mặc định là giả định, sửa theo quy chế của trường.
 ALTER TABLE circulation.rule
