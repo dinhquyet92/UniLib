@@ -6,7 +6,9 @@ Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quy�
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250 bài thử, 97 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 271 bài thử, 104 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt (nhánh tiện ích tìm kiếm và nhập liệu, 24/12/2026).
+
+**Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
 
 ## 12.1. Đã làm
 
@@ -21,6 +23,10 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
+| Gợi ý khi gõ, lọc theo khoa, trích dẫn APA, BibTeX, RIS | `modules/discovery`, `modules/catalog/citation.ts`, `apps/web` | [Mục 13.1 đến 13.3](13-tim-kiem-nhap-lieu.md). Chưa có MLA, Chicago, IEEE; luận văn chưa ghi cấp bậc, bài báo chưa có tên tạp chí |
+| Nhập bảng tính Excel/CSV kèm ZIP PDF | `modules/catalog/sheet-importer.ts`, `apps/admin` | [Mục 13.4](13-tim-kiem-nhap-lieu.md#134-nhập-hàng-loạt-excelcsv-kèm-zip). ZIP mở trong trình duyệt, gửi từng PDF qua đường tải sẵn có |
+| Nhận diện, danh mục khoa cho quản trị trường | `modules/settings`, `apps/admin` | [Mục 13.5](13-tim-kiem-nhap-lieu.md#135-nhận-diện-trường), vai trò `tenant_admin`. Chưa tải logo, ảnh trang chủ |
+| Bộ sưu tập; khoa và bộ sưu tập của biểu ghi | `modules/catalog/collections.ts`, `apps/admin` | [Mục 13.6](13-tim-kiem-nhap-lieu.md#136-bộ-sưu-tập) |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -31,17 +37,15 @@ Còn lại của **giai đoạn 1**:
 1. **Nộp và duyệt luận văn.** `verify.sql` đã kiểm phần lược đồ, chưa có API và màn hình.
 2. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
 3. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
-4. Gợi ý khi gõ, lọc theo khoa, trích dẫn (APA, BibTeX, RIS), nhập hàng loạt Excel/CSV kèm ZIP, màn hình chỉnh nhận diện trường.
 
 **Giai đoạn 2:** mượn trả bản in, đặt trước, phí, xác nhận không nợ. Bảng và ràng buộc đã có trong `schema.sql`; mã mới chỉ đọc được bản nào đang được mượn.
 
 Việc nhỏ còn nợ:
 
-- Trên điện thoại, bảng bản in ở trang thủ thư bị khuất bớt cột bên phải.
 - Chưa tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường chưa áp dụng.
-- Chưa có màn hình tạo bộ sưu tập và xếp tài liệu vào đó; LMS và OAI-PMH đã lọc được theo bộ sưu tập.
+- Tải logo, biểu tượng trình duyệt và ảnh trang chủ ở màn hình nhận diện (cần chuyển SVG sang PNG sau khi quét, [mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu)).
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
-- Chưa có màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, hiện phải chạy SQL lúc cài đặt ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)).
+- Chưa có màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, hiện phải chạy SQL lúc cài đặt ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)). Vai trò `tenant_admin` (nhận diện, danh mục khoa) cũng cấp bằng SQL.
 - Chưa có màn hình xử lý tài khoản không khớp mã sinh viên.
 
 ## 12.3. Chưa thử với hệ thống thật
