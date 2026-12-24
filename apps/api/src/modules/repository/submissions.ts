@@ -320,6 +320,15 @@ export class Submissions {
     await tx.query(sql`
       INSERT INTO repository.submission_event (submission_id, actor_id, from_state, to_state, note)
       VALUES (${row.id}, ${actor}, ${row.state}, ${to}, ${note})`);
+    // Thông báo cho người nộp và GVHD. Sự kiện ra ngoài trường được nên không kèm nhan đề hay ghi chú duyệt.
+    await tx.query(sql`
+      INSERT INTO platform.outbox (type, subject, data)
+      SELECT 'vn.edu.unilib.submission.state_changed.v1', 'submissions/' || s.id,
+             jsonb_build_object('submissionId', s.id, 'personCode', p.external_id, 'advisorCode', a.external_id, 'state', s.state)
+        FROM repository.submission s
+        JOIN iam.person p ON (p.tenant_id, p.id) = (s.tenant_id, s.submitter_id)
+        LEFT JOIN iam.person a ON (a.tenant_id, a.id) = (s.tenant_id, s.advisor_id)
+       WHERE s.id = ${row.id}`);
   }
 
   /** Lệch phiên bản: báo kèm bản hiện tại để màn hình hiện lại, không ghi gì. */

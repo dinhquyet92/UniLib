@@ -225,7 +225,13 @@ describe('Thư viện duyệt và công bố', () => {
     const approved = await call(librarian, 'POST', `/v1/repository/submissions/${view.id}/decision`, {
       decision: 'approve', note: 'Đạt', access: { ...READ, embargoUntil: embargo }, version: fixed.body.version });
     expect(approved.body).toMatchObject({ state: 'approved', can: { publish: true }, access: { settings: { level: 'authenticated', embargoUntil: embargo } } });
-    const [event] = (await admin.query(`SELECT type, data FROM platform.outbox WHERE subject = $1`, [`submissions/${view.id}`])).rows;
+    const changed = (await admin.query(
+      `SELECT data FROM platform.outbox WHERE subject = $1 AND type = 'vn.edu.unilib.submission.state_changed.v1' ORDER BY id`, [`submissions/${view.id}`])).rows;
+    expect(changed.map(({ data }) => data.state)).toEqual(['advisor_review', 'library_review', 'approved']);
+    expect(changed[0].data).toEqual({ submissionId: view.id, personCode: expect.any(String), advisorCode: expect.any(String), state: 'advisor_review' });
+    expect(JSON.stringify(changed)).not.toContain(METADATA.title);
+    expect(JSON.stringify(changed)).not.toContain('Đạt');
+    const [event] = (await admin.query(`SELECT type, data FROM platform.outbox WHERE subject = $1 AND type = 'vn.edu.unilib.submission.approved.v1'`, [`submissions/${view.id}`])).rows;
     expect(event).toMatchObject({ type: 'vn.edu.unilib.submission.approved.v1', data: { submissionId: view.id, personCode: expect.any(String) } });
     expect(JSON.stringify(event.data)).not.toContain(METADATA.title);
     expect((await call(a, 'GET', `/v1/instances/${view.instanceId}`)).status).toBe(404); // duyệt chưa phải công bố
