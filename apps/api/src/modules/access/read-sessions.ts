@@ -189,6 +189,25 @@ export class ReadSessions {
     });
   }
 
+  /**
+   * Tệp của một phiên đọc còn hiệu lực, để tìm trong toàn văn (modules/fulltext). Hỏi lại quyền đọc như
+   * khi gia hạn vé nhưng không đổi vé. null: vé hết hạn, của người khác, hoặc không còn quyền đọc.
+   */
+  searchTarget(ticket: string, reader: Reader): Promise<{ readonly sessionId: string; readonly fileId: string } | null> {
+    return this.db.transaction(async (tx) => {
+      const [session] = await tx.query<{ id: string; objectId: string; fileId: string }>(sql`
+        SELECT id, digital_object_id AS "objectId", file_id AS "fileId" FROM access.read_session
+         WHERE ticket_hash = ${hash(ticket)} AND closed_at IS NULL AND ticket_expires_at > now()
+           AND person_id IS NOT DISTINCT FROM ${person(reader)}::uuid
+           AND started_at > now() - make_interval(hours => ${SESSION_HOURS})`);
+      if (!session) return null;
+      const [object] = await loadObjects(tx, { objectId: session.objectId }, person(reader));
+      if (!object) return null;
+      const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
+      return this.decide(object, subject, 'read', onsite).allow ? { sessionId: session.id, fileId: session.fileId } : null;
+    });
+  }
+
   /** Đóng trình đọc: nhả chỗ ngay cho người khác, trừ khi còn đọc ở thẻ hay thiết bị khác. */
   async close(ticket: string): Promise<void> {
     await this.db.transaction(async (tx) => {

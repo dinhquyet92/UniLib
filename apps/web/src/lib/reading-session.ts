@@ -13,6 +13,11 @@ type Renewed = { allow: boolean; reason: string; session: { ticket: string } | n
 
 export class Stopped extends Error {}
 
+export interface TextFound {
+  readonly total: number;
+  readonly pages: { readonly page: number; readonly excerpt: { readonly text: string; readonly match: boolean }[] }[];
+}
+
 export class ReadingSession {
   mediaUrl = '';
   size = 0;
@@ -99,6 +104,25 @@ export class ReadingSession {
   async freshTicket(): Promise<string> {
     await this.renew();
     return this.ticket;
+  }
+
+  /**
+   * Tìm trong toàn văn của bản đang mở, trên máy chủ (docs/16). Không phải tải cả tệp như ô tìm của
+   * PDF.js. 'busy': tìm quá nhanh; null: lúc này không tìm được.
+   */
+  async findText(q: string): Promise<TextFound | 'busy' | null> {
+    const send = () => fetch('/api/doc/search', { method: 'POST', signal: this.gone.signal, body: JSON.stringify({ ticket: this.ticket, q }) });
+    try {
+      let response = await send();
+      if (response.status === 404 && this.ticket) {
+        await this.renew(); // vé vừa hết hạn
+        response = await send();
+      }
+      if (response.status === 429) return 'busy';
+      return response.ok ? ((await response.json()) as TextFound) : null;
+    } catch {
+      return null;
+    }
   }
 
   close(): void {

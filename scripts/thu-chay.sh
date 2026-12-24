@@ -5,6 +5,8 @@
 # mặc định http://127.0.0.1:9200), SeaweedFS và ClamAV của compose.yaml, Chrome (hoặc CHROMIUM_PATH), và đã chạy `pnpm build`.
 # Tạo rồi xoá chỉ mục của bốn trường có mã thu<số>a tới thu<số>d; không đụng chỉ mục khác.
 # Kết nối quản trị lấy từ PGHOST, PGPORT, PGUSER, PGPASSWORD như psql.
+# OCR (docs/16) cần ảnh bộ xử lý tệp: FILE_PROCESSOR_IMAGE, mặc định unilib/file-processor:dev, dựng bằng
+#   docker build -t unilib/file-processor:dev apps/file-processor
 set -euo pipefail
 cd "$(dirname "$0")/../docs/database"
 db=unilib_thu_$$
@@ -15,11 +17,14 @@ api= worker=
 export SECRETS_DIR=$(mktemp -d)
 cleanup() {
   for pid in $worker $api; do kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true; done
-  for ma in $ma1 $ma2 $ma3 $ma4; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1" || true; done
+  for ma in $ma1 $ma2 $ma3 $ma4; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1,$ma-pages-v1?ignore_unavailable=true" || true; done
   rm -rf "$SECRETS_DIR"
   q -d postgres -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "DROP ROLE IF EXISTS $db, ${db}_w"
 }
 trap cleanup EXIT
+export FILE_PROCESSOR_IMAGE="${FILE_PROCESSOR_IMAGE:-unilib/file-processor:dev}"
+"${FILE_PROCESSOR_RUNTIME:-docker}" image inspect "$FILE_PROCESSOR_IMAGE" >/dev/null \
+  || { echo "Thiếu ảnh $FILE_PROCESSOR_IMAGE: docker build -t $FILE_PROCESSOR_IMAGE apps/file-processor"; exit 1; }
 
 q -d postgres -c "CREATE DATABASE $db"
 q -d "$db" -f schema.sql

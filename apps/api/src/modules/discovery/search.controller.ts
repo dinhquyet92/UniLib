@@ -1,5 +1,5 @@
 import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
-import { Access } from '../../auth/public.js';
+import { Access, MaybeUser, type Principal } from '../../auth/public.js';
 import { KINDS, type KindGroup, MAX_PAGE, type Period, periods } from './query.js';
 import { SearchService } from './search.service.js';
 
@@ -18,8 +18,8 @@ export class SearchController {
 
   /** ?q=&kind=thesis&period=recent&lang=vi&unit=CNTT&ready=1&sort=newest&page=2; kind, period, lang, unit lặp lại được. */
   @Get()
-  @Access('public')
-  run(@Query() raw: Raw) {
+  @Access('anyone') // có token thì tìm thêm trong nội dung các tài liệu chỉ thành viên được đọc
+  run(@Query() raw: Raw, @MaybeUser() viewer: Principal | null) {
     const one = (name: string) => {
       const value = raw[name];
       if (Array.isArray(value)) throw new BadRequestException(`"${name}" chỉ dùng một lần`);
@@ -45,6 +45,6 @@ export class SearchController {
       ready: one('ready') === '1',
       sort,
       page,
-    });
+    }, viewer);
   }
 }

@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong nộp và duyệt luận văn (nhán
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh tiện ích tìm kiếm và nhập liệu sau khi gộp develop có việc nhỏ còn nợ, luận văn và mượn trả (24/12/2026): 314 bài thử, 134 kiểm tra CSDL và `scripts/thu-chay.sh` (có luồng mượn trả, luận văn, tài khoản chưa khớp, quản trị trường và tiện ích tìm kiếm bằng trình duyệt) đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, nhánh OCR và toàn văn sau khi gộp develop có việc nhỏ còn nợ, luận văn, mượn trả và tìm kiếm (24/12/2026): `pnpm typecheck`, `pnpm build` đạt; 326 bài thử đạt (auth 22, media-gateway 34, api 270); `verify.sql` 140 kiểm tra đạt; `scripts/thu-chay.sh` đạt mọi bước, gồm OCR bản quét, tìm trong toàn văn, luận văn, mượn trả và tiện ích tìm kiếm. Bài thử nay cần ảnh bộ xử lý tệp ([AGENTS.md](../AGENTS.md#kiểm-tra-trước-khi-đẩy)).
 
 **Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
 
@@ -34,6 +34,7 @@ Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn n�
 | Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
 | Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
 | Mượn trả bản in, đặt trước, phí, xác nhận không nợ (giai đoạn 2) | `modules/circulation`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` | [Tài liệu 14](14-muon-tra.md). Luật mượn mặc định là giả định, chưa có quy chế của trường. Chưa có API không nợ cho Quản lý đào tạo, cổng thanh toán, thông báo ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)) |
+| OCR tiếng Việt, làm sạch PDF trong container không mạng, tìm trong toàn văn (kết quả tìm và trình đọc) | `apps/file-processor`, `modules/repository`, `modules/fulltext`, `apps/web` | [Tài liệu 16](16-ocr-toan-van.md). Tài liệu vào kho trước đó chưa được xử lý lại |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -42,7 +43,7 @@ Thứ tự là đề xuất dựa trên lộ trình, người dùng chưa chốt
 Còn lại của **giai đoạn 1**:
 
 1. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
-2. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
+2. ~~OCR tiếng Việt, làm sạch PDF, tìm trong toàn văn~~: đã làm (mục 12.1). Còn lệnh xử lý lại tài liệu đã vào kho trước đó.
 
 **Giai đoạn 2:** mượn trả bản in đã làm phần lõi (mục 12.1). Còn: API không nợ cho Quản lý đào tạo, thanh toán qua cổng hoặc VietQR, thông báo sắp đến hạn và sách đã về, lịch nghỉ lễ, mượn liên cơ sở, RFID và SIP2, kiểm kê, chế độ mất mạng ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)).
 
@@ -58,6 +59,7 @@ Việc nhỏ còn nợ:
 - WSO2 của trường có gửi `name`, `email` trong ID token không (để thủ thư nhận ra người ở màn hình tài khoản chưa khớp); đổi cấu hình đăng nhập trên màn hình với WSO2 thật.
 - LMS thật: mới thử bằng một bộ gọi viết theo tài liệu của nhóm LMS. XML của OAI-PMH chưa kiểm theo XSD của chuẩn.
 - Máy chủ SRU thật; trình đọc trên Safari và điện thoại thật.
+- OCR với bản quét thật của trường (đo tỉ lệ chữ đúng, thời gian mỗi trang), bộ xử lý chạy bằng Podman không root hay gVisor, chỉ mục trang cỡ 30 triệu trang ([mục 16.12](16-ocr-toan-van.md#1612-chưa-làm)).
 - Cụm SeaweedFS nhiều máy ([danh sách](07-luu-tru-seaweedfs.md)), PgBouncer, tải của tuần đầu học kỳ.
 
 ## 12.4. Chờ người dùng hoặc nhà trường
@@ -77,5 +79,6 @@ Việc nhỏ còn nợ:
 ## 12.5. Ở ngoài kho mã
 
 - Màn hình mượn trả, ảnh chụp từ bài thử trình duyệt: [Màn hình mượn trả UniLib](https://claude.ai/artifact/LpDe7eyfMakHHrKidu1XFK). Chỉ chủ tài khoản mở được.
+- Ảnh chụp màn hình OCR và tìm trong toàn văn: [Giao diện OCR và tìm trong toàn văn](https://claude.ai/artifact/FdHjTV1r4THBMyEi2groFM). Chỉ chủ tài khoản mở được.
 - Bản vẽ 8 màn hình: [Giao diện UniLib](https://claude.ai/artifact/Ea5DSCrvfojH6scymugaUK). Chỉ chủ tài khoản mở được; mã trong `apps/web` và `apps/admin` đã theo phong cách này.
 - [PR 6](https://github.com/dinhquyet92/UniLib/pull/6) đã đóng, không merge, vì trùng với [PR 7](https://github.com/dinhquyet92/UniLib/pull/7).

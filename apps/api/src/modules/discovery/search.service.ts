@@ -1,8 +1,10 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import type { Principal } from '../../auth/public.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
 import { type OnlineAccess, today } from '../access/public.js';
 import type { CatalogReader } from '../catalog/public.js';
 import type { ItemStates } from '../circulation/public.js';
+import type { SearchExtensions, TextMatches } from './extensions.js';
 import { aliasOf } from './instance-index.js';
 import { type OpenSearch, OpenSearchError } from './opensearch.js';
 import { buildQuery, KINDS, PAGE_SIZE, periods, type SearchRequest } from './query.js';
@@ -25,6 +27,8 @@ interface Found {
   readonly total: number;
   readonly mode: 'full' | 'loose' | 'simple';
   readonly facets: object | null;
+  /** Khớp trong nội dung (modules/fulltext); null ở chế độ đơn giản hay khi không có gì khớp. */
+  readonly text: TextMatches | null;
 }
 
 const SEARCH_TIMEOUT_MS = 2_000;
@@ -50,6 +54,7 @@ export class SearchService {
     private readonly online: OnlineAccess,
     private readonly items: ItemStates,
     private readonly search: OpenSearch | null,
+    private readonly extensions: SearchExtensions | null = null,
   ) {}
 
   /**
@@ -90,14 +95,15 @@ export class SearchService {
     };
   }
 
-  /** Chỉ mã và số đếm. Bên gọi đọc lại nội dung từ PostgreSQL. */
-  async find(request: SearchRequest): Promise<Found> {
-    return (await this.indexed(request)) ?? (await this.simple(request));
+  /** Chỉ mã và số đếm. Bên gọi đọc lại nội dung từ PostgreSQL. viewer: để tìm thêm trong nội dung họ được đọc. */
+  async find(request: SearchRequest, viewer: Principal | null = null): Promise<Found> {
+    return (await this.indexed(request, viewer)) ?? (await this.simple(request));
   }
 
-  async run(request: SearchRequest) {
+  /** viewer: người đang tìm, để chỉ tìm trong nội dung những tài liệu họ được đọc. */
+  async run(request: SearchRequest, viewer: Principal | null = null) {
     const query = words(request.q);
-    const found = await this.find(request);
+    const found = await this.find(request, viewer);
 
     // Chỉ mục chỉ cho biết mã. Mọi thứ hiển thị đọc lại từ PostgreSQL qua RLS, nên tài liệu
     // vừa gỡ, hay một chỉ mục sai, không làm lộ được nội dung.
@@ -105,6 +111,7 @@ export class SearchService {
     const ids = cards.map(({ id }) => id);
     const [online, copies] = [await this.online.now(ids), await this.catalog.copies(ids)];
     const away = new Set((await this.items.away(copies.map(({ id }) => id))).map(({ itemId }) => itemId));
+    const inText = found.text ? await found.text.excerpts(ids) : new Map();
 
     return {
       total: found.total,
@@ -123,6 +130,7 @@ export class SearchService {
           summary: summary ? snippet(summary, query) : null,
           online: online.find(({ instanceId }) => instanceId === card.id)?.access ?? null,
           copies: { total: own.length, onShelf: onShelf.length, shelf: onShelf.find(({ shelf }) => shelf)?.shelf ?? null },
+          inText: inText.get(card.id) ?? null,
         };
       }),
     };
@@ -148,7 +156,7 @@ export class SearchService {
   }
 
   /** null: OpenSearch không dùng được lúc này. */
-  private async indexed(request: SearchRequest): Promise<Found | null> {
+  private async indexed(request: SearchRequest, viewer: Principal | null): Promise<Found | null> {
     if (!this.search || Date.now() < this.brokenUntil) return null;
     if (this.running < MAX_RUNNING) this.running++;
     else {
@@ -157,7 +165,7 @@ export class SearchService {
     }
     try {
       // Trong lúc chờ có thể OpenSearch đã hỏng.
-      return Date.now() < this.brokenUntil ? null : await this.ask(request);
+      return Date.now() < this.brokenUntil ? null : await this.ask(request, viewer);
     } finally {
       const next = this.waiting.shift();
       if (next) next();
@@ -165,11 +173,14 @@ export class SearchService {
     }
   }
 
-  private async ask(request: SearchRequest): Promise<Found | null> {
+  private async ask(request: SearchRequest, viewer: Principal | null): Promise<Found | null> {
     const path = `/${aliasOf(this.tenants.require().slug)}/_search`;
+    let text: TextMatches | null = null;
     const send = (loose: boolean) =>
-      (this.search as OpenSearch).call<Reply>('POST', path, buildQuery(request, today(), loose), SEARCH_TIMEOUT_MS);
+      (this.search as OpenSearch).call<Reply>('POST', path, buildQuery(request, today(), loose, text?.ids ?? []), SEARCH_TIMEOUT_MS);
     try {
+      // Tìm trong nội dung trước, cùng chỗ chạy và cùng bộ ngắt với câu chính: chung một cụm OpenSearch.
+      if (words(request.q).length && this.extensions) text = await this.extensions.match(request.q, viewer);
       let reply = await send(false);
       const loose = reply.aggregations.matched.doc_count === 0 && words(request.q).length > 0;
       if (loose) reply = await send(true); // không có gì khớp: thử gần giống, phòng khi gõ sai
@@ -180,6 +191,7 @@ export class SearchService {
         ids: reply.hits.hits.map(({ fields }) => fields.id[0]),
         total: reply.hits.total.value,
         mode: loose ? 'loose' : 'full',
+        text,
         facets: {
           // OpenSearch trả theo bảng chữ cái; giữ thứ tự khai báo của mình.
           kinds: Object.keys(KINDS).map((key) => ({ key, count: kinds.count.buckets[key]?.doc_count ?? 0 })),
@@ -210,7 +222,7 @@ export class SearchService {
       const { ids, total } = await this.catalog.simpleSearch(
         words(q), identifierForms(q), scope, pageSize, (page - 1) * pageSize,
       );
-      return { ids, total, mode: 'simple', facets: null };
+      return { ids, total, mode: 'simple', facets: null, text: null };
     } catch (error) {
       if ((error as { code?: string }).code === '57014') throw new ServiceUnavailableException('Tìm kiếm đang quá tải');
       throw error;

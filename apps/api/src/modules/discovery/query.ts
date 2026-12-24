@@ -69,7 +69,23 @@ function textQuery(q: string, loose: boolean): object {
   };
 }
 
-export function buildQuery(request: SearchRequest, day: string, loose = false): object {
+/** Khớp trong nội dung (modules/fulltext) thì cộng điểm theo thứ hạng ở đó; nhóm đầu được nhiều hơn. */
+const TEXT_TIERS = [[20, 3], [Number.POSITIVE_INFINITY, 1]] as const;
+function withText(query: object, ids: readonly string[]): object {
+  if (ids.length === 0) return query;
+  const tiers = TEXT_TIERS.map(([size, boost], i) => ({
+    ids: ids.slice(i ? TEXT_TIERS[i - 1]?.[0] : 0, size), boost,
+  })).filter(({ ids: some }) => some.length);
+  return {
+    bool: {
+      minimum_should_match: 1,
+      should: [query, ...tiers.map(({ ids: values, boost }) => ({ constant_score: { filter: { ids: { values } }, boost } }))],
+    },
+  };
+}
+
+/** textIds: tài liệu khớp trong nội dung, tốt nhất trước. */
+export function buildQuery(request: SearchRequest, day: string, loose = false, textIds: readonly string[] = []): object {
   const q = request.q.normalize('NFC');
   const ranges = periods();
   const filters: Record<string, object[]> = {
@@ -96,7 +112,7 @@ export function buildQuery(request: SearchRequest, day: string, loose = false): 
     track_total_hits: true,
     stored_fields: '_none_',
     docvalue_fields: ['id'],
-    query: textQuery(q, loose),
+    query: words(q).length ? withText(textQuery(q, loose), textIds) : textQuery(q, loose),
     post_filter: { bool: { filter: Object.values(filters).flat() } },
     sort: [
       ...(newest ? [] : ['_score']),

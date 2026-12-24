@@ -34,9 +34,8 @@ try {
     if (!hasText && n <= SAMPLE) hasText = (await page.getTextContent()).items.some(({ str }) => str?.trim());
     page.cleanup();
   }
-  answer(active.length
-    ? { ok: false, problem: `Tệp PDF có ${[...new Set(active)].join(', ')}. Hãy xuất lại bản PDF không có các phần này` }
-    : { ok: true, pages: document.numPages, hasText });
+  // Có bộ xử lý cách ly thì các phần này được gỡ khỏi bản đọc; không có thì ingestion.ts từ chối tệp.
+  answer({ ok: true, pages: document.numPages, hasText, active: [...new Set(active)] });
 } catch (error) {
   answer({ ok: false, problem: error?.name === 'PasswordException' ? 'Tệp PDF đang đặt mật khẩu. Hãy bỏ mật khẩu rồi tải lại' : 'Tệp PDF hỏng, không mở được. Hãy xuất lại tệp' });
 }

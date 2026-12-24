@@ -2,7 +2,7 @@ import { ApiError } from '../../../../lib/api';
 import { asReader, saveReadingPosition } from '../../../../lib/reading-api';
 
 type Context = { params: Promise<{ action: string }> };
-type Body = { objectId?: unknown; ticket?: unknown; page?: unknown };
+type Body = { objectId?: unknown; ticket?: unknown; page?: unknown; q?: unknown };
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -14,10 +14,11 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
   const text = await request.text();
   if (text.length > 1_000) return answer(413);
   try {
-    const { objectId, ticket, page } = JSON.parse(text) as Body;
+    const { objectId, ticket, page, q } = JSON.parse(text) as Body;
     if (action === 'open') return answer(200, await asReader('/v1/read-sessions', { objectId }));
     if (action === 'renew') return answer(200, await asReader('/v1/read-sessions/renew', { ticket }));
     if (action === 'close') return answer(200, await asReader('/v1/read-sessions/close', { ticket }));
+    if (action === 'search') return answer(200, await asReader('/v1/read-sessions/search', { ticket, q }));
     if (action === 'position' && typeof objectId === 'string' && UUID.test(objectId)) {
       await saveReadingPosition(objectId, page as number);
       return answer(200);

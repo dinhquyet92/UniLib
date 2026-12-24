@@ -1428,4 +1428,48 @@ END $$;
 CREATE TRIGGER loan_not_held_for_other BEFORE INSERT OR UPDATE OF item_id ON circulation.loan
   FOR EACH ROW WHEN (NEW.returned_at IS NULL) EXECUTE FUNCTION circulation.loan_not_held_for_other();
 
+-- ============================================================ TOÀN VĂN (docs/16-ocr-toan-van.md)
+-- Thêm sau cùng để không đụng phần của module khác; cài mới thì chạy cùng tệp này.
+
+-- Kết quả của bộ xử lý cách ly cho bản đọc: {"removed": {"javascript": 1, ...}, "ocr": {"tried": 12,
+-- "recognised": 11, "skipped": 0, "engine": "..."}, "ocrProblem": null}. NULL: tệp vào kho khi chưa có bộ xử lý.
+ALTER TABLE repository.file ADD COLUMN processing jsonb;
+
+-- Chữ từng trang của bản đọc mới nhất mỗi tài liệu số, có sẵn trong PDF hoặc do OCR. Nguồn để dựng
+-- chỉ mục trang và đoạn trích; OpenSearch chỉ trả về mã. Có phiên bản mới thì chữ của bản cũ bị xoá.
+CREATE TABLE repository.page_text (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  file_id   uuid NOT NULL,
+  page      integer NOT NULL CHECK (page > 0),
+  body      text NOT NULL CHECK (length(body) BETWEEN 1 AND 20000),
+  PRIMARY KEY (tenant_id, file_id, page),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES repository.file ON DELETE CASCADE
+);
+
+-- Bản đọc cần cập nhật trong chỉ mục trang. Trigger ghi cùng giao dịch, giống discovery.index_queue.
+CREATE TABLE discovery.page_queue (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  file_id   uuid NOT NULL,
+  token     uuid NOT NULL DEFAULT uuidv7(),
+  PRIMARY KEY (tenant_id, file_id)
+);
+CREATE INDEX page_queue_order ON discovery.page_queue (tenant_id, token);
+
+-- Theo câu lệnh, không theo dòng: một tệp 500 trang chỉ ghi một dòng hàng đợi.
+CREATE FUNCTION discovery.touch_pages() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO discovery.page_queue (tenant_id, file_id)
+  SELECT DISTINCT tenant_id, file_id FROM changed ORDER BY 1, 2
+  ON CONFLICT (tenant_id, file_id) DO UPDATE SET token = EXCLUDED.token;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER touch_pages_added AFTER INSERT ON repository.page_text
+  REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+CREATE TRIGGER touch_pages_removed AFTER DELETE ON repository.page_text
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+
+SELECT tenancy.protect('repository.page_text');
+SELECT tenancy.protect('discovery.page_queue');
+GRANT SELECT, INSERT, UPDATE, DELETE ON repository.page_text, discovery.page_queue TO unilib_app;
+
 COMMIT;

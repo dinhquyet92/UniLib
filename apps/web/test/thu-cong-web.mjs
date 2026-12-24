@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
 import { docOnline } from './doc-online.mjs';
+import { toanVan } from './toan-van.mjs';
 
 const PORT = 3998;
 const A = 'lib.truong1.example';
@@ -142,10 +143,12 @@ try {
   assert.deepEqual([(await ask()).status, (await ask('http://xau.example')).status, (await ask(`http://${A}`)).status], [403, 403, 404]);
 
   const subjects = {};
-  await docOnline({
+  const context = {
     hosts: [A, B], slugs, secrets, sql, idp, port: PORT,
     signIn: (code) => ({ sub: (subjects[code] ??= code === 'SV-1' ? reader : randomUUID()), code }),
-  });
+  };
+  await docOnline(context);
+  await toanVan(context); // OCR và tìm trong toàn văn, docs/16
 } finally {
   web.kill();
   await idp.stop();
