@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quy�
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250 bài thử, 97 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển với phần học liệu theo học phần: 264 bài thử, 106 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
 
 ## 12.1. Đã làm
 
@@ -21,6 +21,7 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
+| Học liệu theo học phần: nhập học phần, lớp, danh sách lớp và đề cương bằng CSV; đối chiếu với kho; cảnh báo thiếu bản; "Học liệu của tôi" | `modules/course`, `apps/admin` (`/hoc-lieu`), `apps/web` (`/hoc-lieu`) | [Tài liệu 13](13-hoc-lieu-hoc-phan.md). Chưa có: giảng viên tự sắp danh mục, mức sử dụng, webhook cho LMS, đồng bộ qua API |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -29,7 +30,7 @@ Thứ tự là đề xuất dựa trên lộ trình, người dùng chưa chốt
 Còn lại của **giai đoạn 1**:
 
 1. **Nộp và duyệt luận văn.** `verify.sql` đã kiểm phần lược đồ, chưa có API và màn hình.
-2. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
+2. **Học liệu theo học phần, phần còn lại.** Bản đầu đã có ([tài liệu 13](13-hoc-lieu-hoc-phan.md)). Còn: giảng viên tự sắp theo tuần trên cổng bạn đọc, mức sử dụng dạng tổng hợp, webhook `readinglist.updated`, bộ đọc API thay cho CSV khi Quản lý đào tạo có API.
 3. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
 4. Gợi ý khi gõ, lọc theo khoa, trích dẫn (APA, BibTeX, RIS), nhập hàng loạt Excel/CSV kèm ZIP, màn hình chỉnh nhận diện trường.
 
@@ -55,7 +56,8 @@ Việc nhỏ còn nợ:
 
 | Việc | Chặn gì |
 |---|---|
-| API của Quản lý đào tạo, quy ước ORM đang dùng | Đồng bộ người học, học phần |
+| API của Quản lý đào tạo, quy ước ORM đang dùng | Đồng bộ người học, học phần tự động; hiện nhập bằng CSV |
+| Mẫu tệp CSV thật của phòng đào tạo, ngưỡng bản trên 1.000 người học, có tách vai trò `course_reserves` không ([mục 13.12](13-hoc-lieu-hoc-phan.md#1312-giả-định-chờ-nhà-trường-xác-nhận)) | Chỉ việc chạy thật |
 | IP máy chủ LMS, gửi riêng cho hạ tầng, **không ghi vào kho mã** | Chỉ việc chạy thật |
 | Tiền tố handle thật và ai đứng tên đăng ký | OAI-PMH và liên kết cố định; phần còn lại của LMS không cần |
 | Người quản trị WSO2 khoá việc tự sửa mã sinh viên | Chỉ việc chạy thật |

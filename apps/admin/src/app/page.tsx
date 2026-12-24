@@ -15,6 +15,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const [{ 'dang-nhap': code }, ready, look] = await Promise.all([searchParams, loginReady(), brand()]);
   const user = ready ? await me() : null;
   if (user?.roles.some(({ role }) => role === 'cataloger')) redirect('/bien-muc');
+  if (user?.roles.some(({ role }) => role === 'course_reserves')) redirect('/hoc-lieu');
   const problem = typeof code === 'string' ? PROBLEMS[code] : undefined;
   return (
     <main className="center">
@@ -27,7 +28,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       {user && (
         <>
           <p className="alert" role="alert">
-            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục. Hãy liên hệ người quản trị thư viện của trường.
+            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục hay học liệu. Hãy liên hệ người quản trị thư viện của trường.
           </p>
           <form action="/api/auth/logout" method="post"><button type="submit">Đăng xuất</button></form>
         </>
