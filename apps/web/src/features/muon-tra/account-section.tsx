@@ -17,7 +17,7 @@ export default async function MyCirculation({ query }: AccountSectionProps) {
       {outcome && <p className={good ? 'notice good-notice' : 'notice'} role="status">{outcome}</p>}
       {mine && (
         <>
-          <section aria-labelledby="muon-tra" id="muon-tra">
+          <section aria-labelledby="dang-muon" id="muon-tra">
             <h2 id="dang-muon">Sách đang mượn{mine.loans.length > 0 && ` (${mine.loans.length})`}</h2>
             {mine.loans.length === 0 ? <p className="muted">Bạn không mượn cuốn nào.</p> : (
               <ul className="my-list">
