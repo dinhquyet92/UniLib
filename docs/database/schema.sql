@@ -1331,4 +1331,57 @@ CREATE TRIGGER guard_submission_publish BEFORE UPDATE OF visibility ON catalog.i
 SELECT tenancy.protect('repository.submission_target');
 SELECT tenancy.protect('repository.submission_event');
 
+-- ============================================================ MƯỢN TRẢ (giai đoạn 2, docs/14-muon-tra.md)
+-- Thêm sau, chưa có migration vì chưa cài thật ở đâu. Các con số mặc định là giả định, sửa theo quy chế của trường.
+ALTER TABLE circulation.rule
+  ADD COLUMN max_holds        integer       NOT NULL DEFAULT 5 CHECK (max_holds >= 0),
+  ADD COLUMN hold_pickup_days integer       NOT NULL DEFAULT 3 CHECK (hold_pickup_days BETWEEN 1 AND 60),
+  ADD COLUMN max_debt         numeric(12,0) NOT NULL DEFAULT 0 CHECK (max_debt >= 0),   -- nợ vượt mức này thì chặn mượn
+  ADD COLUMN lost_fee         numeric(12,0) NOT NULL DEFAULT 0 CHECK (lost_fee >= 0),   -- gợi ý phí mất sách
+  ADD CHECK (loan_days BETWEEN 0 AND 366),
+  ADD CHECK (fine_cap IS NULL OR fine_cap >= fine_per_day);
+
+-- Lượt mượn đóng vì trả hay vì mất. Có returned_at thì phải có outcome, và ngược lại.
+ALTER TABLE circulation.loan
+  ADD COLUMN outcome text CHECK (outcome IN ('returned','lost')),
+  ADD CONSTRAINT loan_outcome CHECK ((returned_at IS NULL) = (outcome IS NULL));
+
+ALTER TABLE circulation.ledger ADD COLUMN note text CHECK (length(note) <= 500);  -- lý do miễn giảm
+-- Trả hai lần, hay hai quầy cùng nhận trả, không phạt hai lần.
+CREATE UNIQUE INDEX one_fine_per_loan ON circulation.ledger (tenant_id, loan_id) WHERE kind = 'fine';
+CREATE UNIQUE INDEX one_lost_fee_per_loan ON circulation.ledger (tenant_id, loan_id) WHERE kind = 'lost_fee';
+CREATE INDEX ON circulation.hold (tenant_id, person_id) WHERE state IN ('waiting','ready');
+CREATE INDEX ON circulation.hold (tenant_id, pickup_until) WHERE state = 'ready';
+CREATE INDEX ON circulation.loan (tenant_id, returned_at) WHERE returned_at IS NOT NULL AND person_id IS NOT NULL;
+
+-- Cuốn đang giữ cho người đặt trước thì không ai khác mượn được, và cuốn đang được mượn thì không giữ cho ai được.
+-- Cả hai trigger khoá dòng catalog.item trước khi kiểm, nên hai giao dịch đến cùng lúc phải lần lượt.
+CREATE FUNCTION circulation.hold_ready_not_on_loan() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id AND instance_id = NEW.instance_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'hold item belongs to another instance' USING ERRCODE = 'UL203';
+  END IF;
+  IF EXISTS (SELECT FROM circulation.loan
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND returned_at IS NULL) THEN
+    RAISE EXCEPTION 'item is on loan' USING ERRCODE = 'UL202';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER hold_ready_not_on_loan BEFORE INSERT OR UPDATE OF state, item_id ON circulation.hold
+  FOR EACH ROW WHEN (NEW.state = 'ready') EXECUTE FUNCTION circulation.hold_ready_not_on_loan();
+
+CREATE FUNCTION circulation.loan_not_held_for_other() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id FOR UPDATE;
+  IF EXISTS (SELECT FROM circulation.hold
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state = 'ready'
+                AND person_id IS DISTINCT FROM NEW.person_id) THEN
+    RAISE EXCEPTION 'item is held for another reader' USING ERRCODE = 'UL201';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER loan_not_held_for_other BEFORE INSERT OR UPDATE OF item_id ON circulation.loan
+  FOR EACH ROW WHEN (NEW.returned_at IS NULL) EXECUTE FUNCTION circulation.loan_not_held_for_other();
+
 COMMIT;

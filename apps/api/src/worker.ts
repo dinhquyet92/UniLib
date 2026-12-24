@@ -4,12 +4,13 @@ import { AppModule } from './app.js';
 import { ReadSessions } from './modules/access/public.js';
 import { AccountIssues } from './modules/accounts/public.js';
 import { Handles } from './modules/catalog/public.js';
+import { Desk } from './modules/circulation/public.js';
 import { Indexer } from './modules/discovery/public.js';
 import { UploadWorker } from './modules/repository/public.js';
 import { AuditPartitions } from './tenancy/audit-partitions.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
-// Việc nền: cập nhật chỉ mục tìm kiếm, đóng phiên đọc hết hạn, cấp bù handle, tạo trước và gỡ phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
+// Việc nền: cập nhật chỉ mục tìm kiếm, đóng phiên đọc hết hạn, chuyển đặt trước quá hạn lấy, ẩn danh lượt mượn cũ, cấp bù handle, tạo trước và gỡ phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
 // chỉ mục của một trường rồi thoát.
 const IDLE_MS = 2_000;
 const CLEAN_UP_MS = 10 * 60_000;
@@ -47,6 +48,7 @@ console.log('UniLib worker: đang chạy');
 app.get(UploadWorker, { strict: false }).start(); // vòng riêng: quét tệp lớn không bắt chỉ mục chờ; app.close() dừng nó
 const sessions = app.get(ReadSessions, { strict: false });
 const handles = app.get(Handles, { strict: false });
+const desk = app.get(Desk, { strict: false });
 const accountIssues = app.get(AccountIssues, { strict: false });
 const audit = app.get(AuditPartitions);
 let cleanUpAt = 0;
@@ -64,6 +66,8 @@ while (!stopping) {
     cleanUpAt = Date.now() + CLEAN_UP_MS;
     const failures = await runner.forEach(async () => {
       await sessions.cleanUp();
+      await desk.expireHolds(); // đặt trước quá hạn lấy chuyển cho người kế tiếp (docs/14, mục 14.3)
+      while (!stopping && (await desk.anonymize()) > 0); // lượt mượn đã trả quá 90 ngày (docs/03, mục 3.4)
       await accountIssues.cleanUp(); // xoá tài khoản chưa khớp đã xử lý quá 90 ngày
       while (!stopping && (await handles.fill()) > 0); // trường vừa có tiền tố handle
     }).catch((error) => [{ tenant: { slug: 'mọi trường' }, error }]);
