@@ -10,7 +10,7 @@ Tài liệu phía LMS tương ứng: [`lms/docs/LIEN-THONG-UNILIB.md`](https://g
 |---|---|---|---|
 | SSO | OIDC với WSO2, nối tài khoản theo **mã sinh viên** | OIDC với WSO2, nối tài khoản theo **email đã xác minh** | Cùng `sub` nhưng hai quy tắc nối khác nhau: cần một hợp đồng claim chung ([10.3](#103-sso)) |
 | Đồng bộ người dùng | Kéo từ Quản lý đào tạo, có cầu dao 5% | Chỉ tự tạo khi đăng nhập (JIT), chưa đồng bộ vai trò từ WSO2 | Chưa có đường đồng bộ chung ([10.4](#104-đồng-bộ-người-dùng-và-lớp-học)) |
-| Tra cứu chéo | LMS tìm và gắn tài liệu UniLib (đã chốt, [tài liệu 8](08-tuong-thich-dspace.md)) | Làm xong | Chiều ngược lại (UniLib thấy khoá học LMS) chưa có ([10.5](#105-tra-cứu-chéo-hai-chiều)) |
+| Tra cứu chéo | LMS tìm và gắn tài liệu UniLib: làm xong, chưa thử với LMS thật ([tài liệu 8](08-tuong-thich-dspace.md)) | Làm xong | Chiều ngược lại (UniLib thấy khoá học LMS) chưa có ([10.5](#105-tra-cứu-chéo-hai-chiều)) |
 | LTI 1.3 | Để giai đoạn 4 | LMS làm **công cụ** (tool) cho Moodle, Canvas; không làm nền tảng (platform) | Chưa cần ở giai đoạn 1; xem điều kiện ở [10.6](#106-lti-13) |
 | OAI-PMH | Cung cấp 6 động từ, `oai_dc` | Bộ thu thập đã sửa lưu `resumptionToken` | Dùng được; nên thêm định dạng giàu hơn ([10.7](#107-oai-pmh)) |
 | SCORM, cmi5, Common Cartridge | Chưa có | LMS chạy SCORM 1.2/2004, cmi5; nhập xuất CC 1.3 | UniLib chỉ nên **lưu và phân phối** gói, không chạy ([10.8](#108-scorm-cmi5-common-cartridge)) |
@@ -136,14 +136,14 @@ Phân vai: **LMS chạy** gói học tập; **UniLib lưu và phân phối** ch�
 
 | Mục | Đề xuất |
 |---|---|
-| Loại tài liệu | Thêm `learning_object` vào `instance.kind`. Tệp gói có `role = 'package'`, không có `reading` |
+| Loại tài liệu | `learning_object` (đã có trong `instance.kind`). Tệp gói có `role = 'package'`, không có `reading` |
 | Nộp vào kho | Quy trình nộp có bước kiểm tra như tệp thường: quét virus, chặn zip-slip, giới hạn số tệp và tỉ lệ nén. Xử lý trong container cách ly như [mục 1.4](01-kien-truc.md#14-sơ-đồ-hệ-thống) |
 | Siêu dữ liệu gói | Đọc `imsmanifest.xml` (SCORM, CC) hoặc `cmi5.xml`; điền loại gói và phiên bản vào `extra` |
 | Cách LMS lấy | Giao diện DSpace trả bitstream `.zip` với quyền như mọi tệp. Thêm nút trong LMS: "Nhập gói từ thư viện" gọi `bitstreams/{uuid}/content` rồi dùng đường nhập gói sẵn có. LMS cần thêm phần này |
 | Common Cartridge | LMS xuất CC 1.3 nhưng **chưa mang tài liệu thư viện**. Đề xuất: ghi mỗi tài liệu thành `webLink` tới `/handle/{tiền tố}/{hậu tố}`, không chép tệp, để quyền vẫn do UniLib giữ |
 | Quyền | Gói trả phí hay có bản quyền: đặt `access.policy` thông thường. Nhập vào LMS chép nội dung ra khỏi UniLib; cần ghi trong giấy phép (`access.licence`) việc có cho phép chép hay không |
 
-Chưa kiểm chứng: UniLib chưa có mã, nên chưa thử luồng này. LMS cũng chưa thử với bộ gói thật từ Moodle hay Articulate.
+Chưa kiểm chứng: UniLib mới có loại tài liệu `learning_object`, **chưa có mã nhận, kiểm tra và phát gói học tập**, nên chưa thử luồng này. LMS cũng chưa thử với bộ gói thật từ Moodle hay Articulate.
 
 ## 10.9. xAPI
 
