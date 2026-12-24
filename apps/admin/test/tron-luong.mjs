@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, makeBook, startMedia } from '../../web/test/doc-online.mjs';
 import { banDocOnline, datQuyen } from './ban-doc-online.mjs';
+import { tienIch } from './tien-ich.mjs';
 import { luanVan } from './luan-van.mjs';
 import { quanTriTruong } from './quan-tri-truong.mjs';
 import { taiKhoanChuaKhop } from './tai-khoan-chua-khop.mjs';
@@ -116,6 +117,7 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     await luanVan({ open, shot, web, webPort: WEB_PORT, admin, adminPort, slug, sql, idp });
     await taiKhoanChuaKhop({ open, shot, web, webPort: WEB_PORT, admin, adminPort, slug, sql, idp });
     await quanTriTruong({ open, shot, admin, adminPort, slug, sql, idp });
+    await tienIch({ browser, open, staff, shot, sql, slug, web, webPort: WEB_PORT, admin, adminPort, secrets, recordWithCopies: id });
   } finally {
     await browser.close();
     portal.kill();

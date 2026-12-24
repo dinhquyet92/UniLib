@@ -18,6 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const user = ready ? await me() : null;
   if (user?.roles.some(({ role }) => role === 'cataloger')) redirect('/bien-muc');
   if (user?.roles.some(({ role }) => role === 'course_reserves')) redirect('/hoc-lieu');
+  if (user?.roles.some(({ role }) => role === 'circulation_desk' || role === 'circulation_manager')) redirect('/quay');
   if (user?.roles.some(({ role }) => role === 'repository_manager')) redirect('/luan-van');
   if (user?.roles.some(({ role }) => role === PATRON_RECORDS)) redirect('/tai-khoan-chua-khop');
   if (user?.roles.some(({ role }) => role === TENANT_ADMIN)) redirect('/cau-hinh/phan-quyen');
@@ -33,7 +34,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       {user && (
         <>
           <p className="alert" role="alert">
-            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục, học liệu, quản lý tài khoản bạn đọc hay quản trị trường. Hãy liên hệ người quản trị thư viện của trường.
+            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục, mượn trả, luận văn, học liệu, quản lý tài khoản bạn đọc hay quản trị trường. Hãy liên hệ người quản trị thư viện của trường.
           </p>
           <form action="/api/auth/logout" method="post"><button type="submit">Đăng xuất</button></form>
         </>

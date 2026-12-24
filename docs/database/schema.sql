@@ -1289,6 +1289,50 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
 
+-- ============================================================ TÌM KIẾM VÀ NHẬP LIỆU (docs/17)
+-- Thêm sau cùng để ít đụng phần khác. Chạy bằng chủ sở hữu, sau ALTER DEFAULT PRIVILEGES nên tự có quyền cho unilib_app.
+
+-- Danh mục khoa, viện. iam.affiliation.org_unit và course.course.org_unit vốn đã ghi mã khoa dạng chữ.
+CREATE TABLE iam.org_unit (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  code        text NOT NULL CHECK (code ~ '^[A-Za-z0-9._-]{1,30}$'),
+  name        jsonb NOT NULL CHECK (name ? 'vi' AND length(name->>'vi') BETWEEN 1 AND 200),
+  active      boolean NOT NULL DEFAULT true,  -- ngừng dùng: tài liệu cũ giữ khoa, không chọn cho tài liệu mới
+  position    integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, code)
+);
+-- Khoa của tài liệu: khoá luận, luận văn, giáo trình do khoa biên soạn. Mã khoa không đổi được, nên không cần ON UPDATE.
+ALTER TABLE catalog.instance ADD COLUMN org_unit text;
+ALTER TABLE catalog.instance ADD FOREIGN KEY (tenant_id, org_unit) REFERENCES iam.org_unit;
+CREATE INDEX ON catalog.instance (tenant_id, org_unit) WHERE org_unit IS NOT NULL;
+CREATE FUNCTION iam.keep_org_unit_code() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.code <> OLD.code THEN RAISE EXCEPTION 'org unit code is immutable' USING ERRCODE = 'P0001'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER org_unit_keep_code BEFORE UPDATE OF code ON iam.org_unit FOR EACH ROW
+  EXECUTE FUNCTION iam.keep_org_unit_code();
+
+-- Lần nhập từ tệp MARC hay từ bảng tính (Excel, CSV). Hoàn tác dùng chung.
+ALTER TABLE catalog.marc_import ADD COLUMN format text NOT NULL DEFAULT 'marc' CHECK (format IN ('marc','sheet'));
+
+-- Bộ sưu tập không được là cha của chính nó, kể cả qua nhiều cấp.
+CREATE FUNCTION catalog.no_collection_cycle() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.parent_id IS NOT NULL AND EXISTS (
+       WITH RECURSIVE up AS (
+         SELECT id, parent_id FROM catalog.collection WHERE tenant_id = NEW.tenant_id AND id = NEW.parent_id
+         UNION
+         SELECT c.id, c.parent_id FROM catalog.collection c JOIN up ON c.tenant_id = NEW.tenant_id AND c.id = up.parent_id)
+       SELECT FROM up WHERE id = NEW.id) THEN
+    RAISE EXCEPTION 'collection cycle' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER collection_no_cycle BEFORE INSERT OR UPDATE OF parent_id ON catalog.collection FOR EACH ROW
+  EXECUTE FUNCTION catalog.no_collection_cycle();
+
+DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 -- ============================================================ NỘP VÀ DUYỆT LUẬN VĂN (docs/13)
 -- Thêm sau cùng để ít đụng các phần khác. Bảng mới phải tự gọi tenancy.protect vì protect_all đã chạy.
 
@@ -1368,5 +1412,102 @@ CREATE TRIGGER guard_submission_publish BEFORE UPDATE OF visibility ON catalog.i
 
 SELECT tenancy.protect('repository.submission_target');
 SELECT tenancy.protect('repository.submission_event');
+
+-- ============================================================ MƯỢN TRẢ (giai đoạn 2, docs/14-muon-tra.md)
+-- Thêm sau, chưa có migration vì chưa cài thật ở đâu. Các con số mặc định là giả định, sửa theo quy chế của trường.
+ALTER TABLE circulation.rule
+  ADD COLUMN max_holds        integer       NOT NULL DEFAULT 5 CHECK (max_holds >= 0),
+  ADD COLUMN hold_pickup_days integer       NOT NULL DEFAULT 3 CHECK (hold_pickup_days BETWEEN 1 AND 60),
+  ADD COLUMN max_debt         numeric(12,0) NOT NULL DEFAULT 0 CHECK (max_debt >= 0),   -- nợ vượt mức này thì chặn mượn
+  ADD COLUMN lost_fee         numeric(12,0) NOT NULL DEFAULT 0 CHECK (lost_fee >= 0),   -- gợi ý phí mất sách
+  ADD CHECK (loan_days BETWEEN 0 AND 366),
+  ADD CHECK (fine_cap IS NULL OR fine_cap >= fine_per_day);
+
+-- Lượt mượn đóng vì trả hay vì mất. Có returned_at thì phải có outcome, và ngược lại.
+ALTER TABLE circulation.loan
+  ADD COLUMN outcome text CHECK (outcome IN ('returned','lost')),
+  ADD CONSTRAINT loan_outcome CHECK ((returned_at IS NULL) = (outcome IS NULL));
+
+ALTER TABLE circulation.ledger ADD COLUMN note text CHECK (length(note) <= 500);  -- lý do miễn giảm
+-- Trả hai lần, hay hai quầy cùng nhận trả, không phạt hai lần.
+CREATE UNIQUE INDEX one_fine_per_loan ON circulation.ledger (tenant_id, loan_id) WHERE kind = 'fine';
+CREATE UNIQUE INDEX one_lost_fee_per_loan ON circulation.ledger (tenant_id, loan_id) WHERE kind = 'lost_fee';
+CREATE INDEX ON circulation.hold (tenant_id, person_id) WHERE state IN ('waiting','ready');
+CREATE INDEX ON circulation.hold (tenant_id, pickup_until) WHERE state = 'ready';
+CREATE INDEX ON circulation.loan (tenant_id, returned_at) WHERE returned_at IS NOT NULL AND person_id IS NOT NULL;
+
+-- Cuốn đang giữ cho người đặt trước thì không ai khác mượn được, và cuốn đang được mượn thì không giữ cho ai được.
+-- Cả hai trigger khoá dòng catalog.item trước khi kiểm, nên hai giao dịch đến cùng lúc phải lần lượt.
+CREATE FUNCTION circulation.hold_ready_not_on_loan() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id AND instance_id = NEW.instance_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'hold item belongs to another instance' USING ERRCODE = 'UL203';
+  END IF;
+  IF EXISTS (SELECT FROM circulation.loan
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND returned_at IS NULL) THEN
+    RAISE EXCEPTION 'item is on loan' USING ERRCODE = 'UL202';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER hold_ready_not_on_loan BEFORE INSERT OR UPDATE OF state, item_id ON circulation.hold
+  FOR EACH ROW WHEN (NEW.state = 'ready') EXECUTE FUNCTION circulation.hold_ready_not_on_loan();
+
+CREATE FUNCTION circulation.loan_not_held_for_other() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id FOR UPDATE;
+  IF EXISTS (SELECT FROM circulation.hold
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state = 'ready'
+                AND person_id IS DISTINCT FROM NEW.person_id) THEN
+    RAISE EXCEPTION 'item is held for another reader' USING ERRCODE = 'UL201';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER loan_not_held_for_other BEFORE INSERT OR UPDATE OF item_id ON circulation.loan
+  FOR EACH ROW WHEN (NEW.returned_at IS NULL) EXECUTE FUNCTION circulation.loan_not_held_for_other();
+
+-- ============================================================ TOÀN VĂN (docs/16-ocr-toan-van.md)
+-- Thêm sau cùng để không đụng phần của module khác; cài mới thì chạy cùng tệp này.
+
+-- Kết quả của bộ xử lý cách ly cho bản đọc: {"removed": {"javascript": 1, ...}, "ocr": {"tried": 12,
+-- "recognised": 11, "skipped": 0, "engine": "..."}, "ocrProblem": null}. NULL: tệp vào kho khi chưa có bộ xử lý.
+ALTER TABLE repository.file ADD COLUMN processing jsonb;
+
+-- Chữ từng trang của bản đọc mới nhất mỗi tài liệu số, có sẵn trong PDF hoặc do OCR. Nguồn để dựng
+-- chỉ mục trang và đoạn trích; OpenSearch chỉ trả về mã. Có phiên bản mới thì chữ của bản cũ bị xoá.
+CREATE TABLE repository.page_text (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  file_id   uuid NOT NULL,
+  page      integer NOT NULL CHECK (page > 0),
+  body      text NOT NULL CHECK (length(body) BETWEEN 1 AND 20000),
+  PRIMARY KEY (tenant_id, file_id, page),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES repository.file ON DELETE CASCADE
+);
+
+-- Bản đọc cần cập nhật trong chỉ mục trang. Trigger ghi cùng giao dịch, giống discovery.index_queue.
+CREATE TABLE discovery.page_queue (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  file_id   uuid NOT NULL,
+  token     uuid NOT NULL DEFAULT uuidv7(),
+  PRIMARY KEY (tenant_id, file_id)
+);
+CREATE INDEX page_queue_order ON discovery.page_queue (tenant_id, token);
+
+-- Theo câu lệnh, không theo dòng: một tệp 500 trang chỉ ghi một dòng hàng đợi.
+CREATE FUNCTION discovery.touch_pages() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO discovery.page_queue (tenant_id, file_id)
+  SELECT DISTINCT tenant_id, file_id FROM changed ORDER BY 1, 2
+  ON CONFLICT (tenant_id, file_id) DO UPDATE SET token = EXCLUDED.token;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER touch_pages_added AFTER INSERT ON repository.page_text
+  REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+CREATE TRIGGER touch_pages_removed AFTER DELETE ON repository.page_text
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+
+SELECT tenancy.protect('repository.page_text');
+SELECT tenancy.protect('discovery.page_queue');
+GRANT SELECT, INSERT, UPDATE, DELETE ON repository.page_text, discovery.page_queue TO unilib_app;
 
 COMMIT;

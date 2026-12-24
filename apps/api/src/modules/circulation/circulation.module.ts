@@ -25,5 +25,6 @@ export class ItemStates {
   }
 }
 
+/** Module catalog dùng, nên không được phụ thuộc vào catalog. Phần quầy ở desk.module.ts. */
 @Module({ providers: [ItemStates], exports: [ItemStates] })
 export class CirculationModule {}

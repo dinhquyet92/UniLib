@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { ApiError, callApi } from './api';
-import { currentHost } from './auth';
+import { accessToken, currentHost } from './auth';
 
 export interface Segment {
   readonly text: string;
@@ -20,6 +20,8 @@ export interface SearchResult {
   readonly summary: Segment[] | null;
   readonly online: Online | null;
   readonly copies: { total: number; onShelf: number; shelf: string | null };
+  /** Khớp trong nội dung tài liệu số (docs/16): trang khớp nhất và đoạn trích. */
+  readonly inText: { objectId: string; page: number; pages: number; excerpt: Segment[] } | null;
 }
 export interface SearchPage {
   readonly total: number;
@@ -31,6 +33,7 @@ export interface SearchPage {
     readonly kinds: { key: string; count: number }[];
     readonly periods: { key: string; count: number; from?: number; to?: number }[];
     readonly languages: { key: string; count: number }[];
+    readonly units?: { key: string; label: string; count: number }[];
   } | null;
   readonly results: SearchResult[];
 }
@@ -44,6 +47,7 @@ export interface Instance {
   readonly publisher: string | null;
   readonly publishedYear: number | null;
   readonly abstract: Record<string, string> | null;
+  readonly orgUnit: { code: string; name: Record<string, string> } | null;
   readonly contributors: { name: string; role: string }[];
   readonly subjects: string[];
   readonly identifiers: { scheme: string; value: string }[];
@@ -61,8 +65,16 @@ export interface Instance {
 
 /** 'invalid': địa chỉ sai tham số. 'busy': tìm kiếm tạm thời không chạy được. */
 export async function search(query: URLSearchParams): Promise<SearchPage | 'invalid' | 'busy'> {
+  const [host, token] = [await currentHost(), await accessToken()];
+  // Đã đăng nhập thì tìm cả trong nội dung tài liệu chỉ thành viên được đọc. Mã hết hạn: tìm như khách.
+  const ask = (as: string | null) => callApi<SearchPage>(host, `/v1/search?${query}`, { token: as ?? undefined });
   try {
-    return await callApi<SearchPage>(await currentHost(), `/v1/search?${query}`);
+    try {
+      return await ask(token);
+    } catch (error) {
+      if (token && error instanceof ApiError && (error.status === 401 || error.status === 403)) return await ask(null);
+      throw error;
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 400) return 'invalid';
     console.error('Tìm kiếm lỗi:', (error as Error).message);
@@ -79,3 +91,17 @@ export const instance = cache(async (id: string): Promise<Instance | null> => {
     throw error;
   }
 });
+
+export interface Citation {
+  readonly apa: { text: string; italic: boolean }[];
+}
+
+/** null: không dựng được trích dẫn lúc này; trang tài liệu vẫn hiện. */
+export async function citation(id: string): Promise<Citation | null> {
+  try {
+    return await callApi<Citation>(await currentHost(), `/v1/instances/${id}/cite`);
+  } catch (error) {
+    console.error('Không lấy được trích dẫn:', (error as Error).message);
+    return null;
+  }
+}

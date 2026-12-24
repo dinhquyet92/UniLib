@@ -3,11 +3,12 @@ import { notFound } from 'next/navigation';
 import { History } from '../../../components/history';
 import { ItemList } from '../../../components/item-list';
 import { OnlineDocuments } from '../../../components/online-documents';
+import { PlacementFields } from '../../../components/placement';
 import { RecordEditor } from '../../../components/record-editor';
 import { Shell } from '../../../components/shell';
 import { ApiError, callApi } from '../../../lib/api';
-import { currentHost, requireCataloger } from '../../../lib/auth';
-import type { CatalogRecord, HistoryEntry, Library } from '../../../lib/cataloging';
+import { currentHost, requireCataloger, wholeSchool } from '../../../lib/auth';
+import type { CatalogRecord, Collection, HistoryEntry, Library, Placement } from '../../../lib/cataloging';
 import type { OnlineSection } from '../../../lib/online';
 
 export const metadata: Metadata = { title: 'Sửa biểu ghi' };
@@ -18,20 +19,23 @@ export default async function Edit({ params }: { params: Promise<{ id: string }>
   const { user, token } = await requireCataloger(`/bien-muc/${id}`);
   const host = await currentHost();
   const get = <T,>(path: string) => callApi<T>(host, `/v1/cataloging/${path}`, { token });
-  let loaded: [CatalogRecord, Library[], HistoryEntry[], OnlineSection];
+  type Unit = { code: string; name: { vi: string } };
+  let loaded: [CatalogRecord, Library[], HistoryEntry[], OnlineSection, Placement, Collection[], Unit[]];
   try {
     loaded = await Promise.all([
       get<CatalogRecord>(`records/${id}`), get<Library[]>('libraries'), get<HistoryEntry[]>(`records/${id}/history`), get<OnlineSection>(`records/${id}/online`),
+      get<Placement>(`records/${id}/placement`), get<Collection[]>('collections'), get<Unit[]>('org-units'),
     ]);
   } catch (error) {
     if (error instanceof ApiError && [400, 404].includes(error.status)) notFound();
     throw error;
   }
-  const [record, libraries, history, online] = loaded;
+  const [record, libraries, history, online, placement, collections, units] = loaded;
   return (
     <Shell user={user} at="">
       <p className="back"><a href="/bien-muc">Tất cả biểu ghi</a></p>
       <RecordEditor record={record} />
+      <PlacementFields recordId={id} initial={placement} units={units} collections={collections} editable={wholeSchool(user)} />
       <ItemList recordId={id} items={record.items} libraries={libraries} />
       <OnlineDocuments recordId={id} published={record.visibility === 'public'} section={online} />
       <section className="panel">

@@ -6,6 +6,8 @@ import { sql } from '../../database/sql.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
 import type { Policies, PolicySettings } from '../access/public.js';
 import { audit } from '../catalog/public.js';
+import { createReadStream } from 'node:fs';
+import type { FileProcessor, Output, ProcessProblem } from './file-processor.js';
 import { inspectPdf, type PdfReport } from './pdf-inspector.js';
 import { partCount, partKey, type UploadState } from './uploads.js';
 import type { VirusScanner } from './virus-scanner.js';
@@ -15,7 +17,26 @@ const PDF = 'application/pdf';
 const LEASE_SECONDS = 60;
 const BEAT_MS = 15_000;
 const MAX_ATTEMPTS = 7;
-const TROUBLE = 'Máy quét virus hoặc kho tệp đang gặp sự cố';
+const TROUBLE = 'Máy quét virus, bộ xử lý tệp hoặc kho tệp đang gặp sự cố';
+const PROBLEMS: Record<Exclude<ProcessProblem, 'ocr_failed'>, string> = {
+  password: 'Tệp PDF đang đặt mật khẩu. Hãy bỏ mật khẩu rồi tải lại',
+  broken: 'Tệp PDF hỏng, không mở được. Hãy xuất lại tệp',
+  too_large: 'Tệp quá lớn để xử lý. Hãy tách nhỏ tệp',
+  too_complex: 'Tệp PDF quá phức tạp, làm sạch mãi không xong. Hãy tách nhỏ hoặc xuất lại tệp',
+  still_active: 'Không gỡ hết được mã JavaScript hay tệp đính kèm trong tệp. Hãy xuất lại bản PDF không có các phần này',
+};
+/** Lưu vào repository.file.processing; admin hiện cho thủ thư. */
+interface Processing {
+  readonly removed: Readonly<Record<string, number>>;
+  readonly ocr: { readonly tried: number; readonly recognised: number; readonly skipped: number; readonly engine: string } | null;
+  readonly ocrProblem: string | null;
+}
+/** Bản đọc đã qua bộ xử lý: tệp tạm, chữ từng trang và kết quả. */
+interface Reading {
+  readonly output: Output;
+  readonly processing: Processing;
+}
+const TEXT_BATCH = 200;
 
 interface Job {
   readonly id: string;
@@ -53,6 +74,8 @@ export class Ingestion {
     private readonly storage: ObjectStorage,
     private readonly scanner: VirusScanner,
     private readonly policies: Policies,
+    /** null: chưa cài bộ xử lý cách ly; bản đọc giống hệt bản gốc. */
+    private readonly processor: FileProcessor | null = null,
   ) {}
 
   /** Làm một việc đang chờ của trường hiện tại. false: không có việc. signal: worker sắp tắt. */
@@ -100,17 +123,50 @@ export class Ingestion {
       if (!report.ok) throw new RejectedFileError(report.problem);
       return report;
     });
-
-    const version = await this.reserve(job);
-    // Chưa có bước dựng lại PDF, nên bản đọc hiện giống hệt bản gốc.
-    for (const [bucket, role] of [['originals', 'original'], ['serving', 'reading']] as const) {
-      const key = fileKey(job.objectId, version, role);
-      // Bản gốc bị khoá chống xoá, nên lượt làm lại không được ghi thêm một bản nữa.
-      if (job.attempts > 1 && (await this.stored(bucket, key, signal))?.equals(sha256)) continue;
-      await again((chunks) => this.storage.put(slug, bucket, key, Readable.from(chunks), job.size, PDF));
+    if (!this.processor && inspected.active.length) {
+      throw new RejectedFileError(`Tệp PDF có ${inspected.active.join(', ')}. Hãy xuất lại bản PDF không có các phần này`);
     }
-    await this.record(job, version, sha256, inspected);
+    const reading = this.processor && (await this.prepare(this.processor, again, job.size, signal));
+    try {
+      const version = await this.reserve(job);
+      const original = fileKey(job.objectId, version, 'original');
+      // Bản gốc bị khoá chống xoá, nên lượt làm lại không được ghi thêm một bản nữa.
+      if (!(job.attempts > 1 && (await this.stored('originals', original, signal))?.equals(sha256))) {
+        await again((chunks) => this.storage.put(slug, 'originals', original, Readable.from(chunks), job.size, PDF));
+      }
+      // Bản đọc ghi đè được, nên lượt làm lại cứ ghi lại.
+      const key = fileKey(job.objectId, version, 'reading');
+      if (reading) await this.storage.put(slug, 'serving', key, createReadStream(reading.output.path), reading.output.size, PDF);
+      else await again((chunks) => this.storage.put(slug, 'serving', key, Readable.from(chunks), job.size, PDF));
+      await this.record(job, version, sha256, inspected, reading);
+    } finally {
+      if (reading) await this.processor?.dispose(reading.output);
+    }
     await this.clean(job.id, job).catch((error) => console.error('Chưa dọn được khu cách ly, sẽ dọn sau:', (error as Error).message));
+  }
+
+  /**
+   * Làm sạch rồi OCR các trang chưa có chữ, mỗi bước trong một container cách ly. OCR hỏng vì tệp
+   * (quá lâu, quá nặng) thì vẫn nhận bản đã làm sạch và ghi lại lý do; bộ xử lý hỏng thì thử lại sau.
+   */
+  private async prepare(
+    processor: FileProcessor, again: <T>(use: (chunks: AsyncIterable<Buffer>) => Promise<T>) => Promise<T>, size: number, signal: AbortSignal,
+  ): Promise<Reading> {
+    const cleaned = await again((chunks) => processor.clean(chunks, size, signal));
+    if (!cleaned.ok) {
+      throw new RejectedFileError(cleaned.problem === 'ocr_failed' ? PROBLEMS.broken : PROBLEMS[cleaned.problem]);
+    }
+    if (cleaned.needOcr.length === 0) return { output: cleaned, processing: { removed: cleaned.removed, ocr: null, ocrProblem: null } };
+    try {
+      const recognised = await processor.ocr(cleaned, signal);
+      if (!recognised.ok) return { output: cleaned, processing: { removed: cleaned.removed, ocr: null, ocrProblem: recognised.problem } };
+      await processor.dispose(cleaned);
+      const { tried, skipped, engine } = recognised;
+      return { output: recognised, processing: { removed: cleaned.removed, ocr: { tried, recognised: recognised.recognised, skipped, engine }, ocrProblem: null } };
+    } catch (error) {
+      await processor.dispose(cleaned);
+      throw error;
+    }
   }
 
   private async claim(only: string | null): Promise<Job | null> {
@@ -152,24 +208,43 @@ export class Ingestion {
     });
   }
 
-  private record(job: Job, version: number, sha256: Buffer, { pages, hasText }: PdfReport): Promise<void> {
+  private record(job: Job, version: number, sha256: Buffer, { pages, hasText }: PdfReport, reading: Reading | null): Promise<void> {
     return this.db.transaction(async (tx) => {
       await this.settle(tx, job, 'done', null);
       if (job.isNew) {
         await tx.query(sql`INSERT INTO repository.digital_object (id, instance_id, label) VALUES (${job.objectId}, ${job.instanceId}, ${job.label})`);
         if (job.policy) await this.policies.create(job.objectId, job.policy);
       }
+      const output = reading?.output;
       for (const role of ['original', 'reading'] as const) {
-        await tx.query(sql`
-          INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, page_count, has_text, scan_status)
+        const own = role === 'reading' && output;
+        const [file] = await tx.query<{ id: string }>(sql`
+          INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, page_count, has_text, scan_status, processing)
           VALUES (${job.objectId}, ${version}, ${role}, ${fileKey(job.objectId, version, role)}, ${PDF},
-                  ${job.size}, ${sha256}, ${pages}, ${hasText}, 'clean')`);
+                  ${own ? output.size : job.size}, ${own ? output.sha256 : sha256}, ${own ? output.pages : pages},
+                  ${own ? output.text.some((page) => page.trim() !== '') : hasText}, 'clean', ${own ? reading.processing : null})
+          RETURNING id`);
+        if (own && file) await this.saveText(tx, job.objectId, version, file.id, output.text);
       }
       const [object] = await tx.query<{ label: string }>(sql`SELECT label FROM repository.digital_object WHERE id = ${job.objectId}`);
       await audit(tx, job.by, 'repository.file.ingested', job.instanceId, {
         objectId: job.objectId, object: object?.label, version, file: job.fileName, sha256: sha256.toString('hex'), ...(job.isNew && { policy: job.policy }),
       });
     });
+  }
+
+  /** Chữ từng trang cho tìm toàn văn. Chỉ giữ chữ của phiên bản mới nhất; trigger báo chỉ mục trang cập nhật. */
+  private async saveText(tx: Tx, objectId: string, version: number, fileId: string, text: readonly string[]): Promise<void> {
+    const pages = text.map((body, i) => ({ page: i + 1, body: body.trim() })).filter(({ body }) => body !== '');
+    for (let at = 0; at < pages.length; at += TEXT_BATCH) {
+      const batch = pages.slice(at, at + TEXT_BATCH);
+      await tx.query(sql`
+        INSERT INTO repository.page_text (file_id, page, body)
+        SELECT ${fileId}, page, body FROM unnest(${batch.map(({ page }) => page)}::int[], ${batch.map(({ body }) => body)}::text[]) x(page, body)`);
+    }
+    await tx.query(sql`
+      DELETE FROM repository.page_text t USING repository.file f
+       WHERE f.id = t.file_id AND f.digital_object_id = ${objectId} AND f.role = 'reading' AND f.version < ${version}`);
   }
 
   private async giveBack(job: Job, error: unknown, stopping: boolean): Promise<void> {

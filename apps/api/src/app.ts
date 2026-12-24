@@ -9,10 +9,13 @@ import { AccountsModule } from './modules/accounts/public.js';
 import { BrandModule } from './modules/brand/brand.module.js';
 import { CatalogModule } from './modules/catalog/public.js';
 import { CourseModule } from './modules/course/public.js';
+import { CirculationDeskModule } from './modules/circulation/public.js';
 import { DiscoveryModule } from './modules/discovery/public.js';
 import { EngagementModule } from './modules/engagement/public.js';
+import { FulltextModule } from './modules/fulltext/public.js';
 import { IntegrationModule } from './modules/integration/integration.module.js';
 import { RepositoryModule } from './modules/repository/public.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
 import { TenantAdminModule } from './modules/tenant-admin/public.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { TenantContext } from './tenancy/tenant-context.js';
@@ -28,7 +31,7 @@ class HealthController {
   }
 }
 
-@Module({ imports: [TenancyModule, AuthModule, AccountsModule, BrandModule, CatalogModule, CourseModule, DiscoveryModule, EngagementModule, IntegrationModule, RepositoryModule, TenantAdminModule], controllers: [HealthController] })
+@Module({ imports: [TenancyModule, AuthModule, AccountsModule, BrandModule, CatalogModule, CirculationDeskModule, CourseModule, DiscoveryModule, EngagementModule, FulltextModule, IntegrationModule, RepositoryModule, SettingsModule, TenantAdminModule], controllers: [HealthController] })
 export class AppModule {}
 
 /** Dùng chung cho main.ts và bài thử, để bài thử chạy đúng cấu hình thật. */
