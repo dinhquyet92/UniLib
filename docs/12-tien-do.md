@@ -1,16 +1,12 @@
 # 12. Tiến độ và việc tiếp theo
 
-Cập nhật: 24/12/2026, sau khi làm xong nộp và duyệt luận văn (nhánh `claude/nop-duyet-luan-van`). Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
+Cập nhật: 24/12/2026, sau khi gộp sáu nhánh vào `develop` (việc nhỏ còn nợ, nộp và duyệt luận văn, mượn trả bản in, tìm kiếm và nhập liệu, OCR và toàn văn, học liệu theo học phần) và kiểm tra lại `develop`. Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
 
-**Đang ở đâu:** giữa giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình). Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
+**Đang ở đâu:** đã xong phần lớn giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình), đã có phần lõi mượn trả bản in của giai đoạn 2. Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
 
-**Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
+**Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác. `main` chưa có các phần gộp ngày 24/12.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, nhánh học liệu theo học phần sau khi gộp develop có mọi nhánh khác (24/12/2026): `pnpm typecheck`, `pnpm build` đạt; 340 bài thử đạt (auth 22, media-gateway 34, api 284); `verify.sql` 149 kiểm tra đạt; `scripts/thu-chay.sh` đạt mọi bước, gồm học liệu, mượn trả, luận văn, OCR và tiện ích tìm kiếm.
-
-**Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
-
-Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn nợ: 272 bài thử và 121 kiểm tra CSDL đạt. `scripts/thu-chay.sh` chưa chạy lại vì máy làm việc không có Chrome; bài thử trình duyệt `apps/admin/test/luan-van.mjs` chưa từng chạy. Luồng nộp, duyệt, công bố đã chạy thật qua cầu nối của cổng web và quản trị, không có trình duyệt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, `develop` sau khi gộp cả sáu nhánh (24/12/2026): `pnpm typecheck`, `pnpm build` đạt; 340 bài thử đạt (auth 22, media-gateway 34, api 284); `verify.sql` 149 kiểm tra đạt; `scripts/thu-chay.sh` đạt mọi bước, gồm luận văn, học liệu, mượn trả, OCR và tiện ích tìm kiếm. Bài thử và `thu-chay.sh` đều chạy hai lần liên tiếp, cả hai lần đạt. Nếu `thu-chay.sh` báo SeaweedFS hết chỗ tạo vùng chứa, chạy SeaweedFS với `-volume.max` cao hơn bằng tệp compose riêng trên máy.
 
 ## 12.1. Đã làm
 
