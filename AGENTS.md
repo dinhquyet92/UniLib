@@ -51,6 +51,6 @@ Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt 
 
 ## Git
 
-- Nhánh mặc định: `claude/confident-sagan-g6r923`. Tách nhánh mới từ đó.
+- Nhánh mặc định: `main`. Tách nhánh mới từ đó, merge xong thì xoá nhánh.
 - Hỏi người dùng trước khi mở hay merge pull request. Merge bằng **Create a merge commit**.
 - Không ghi vào kho mã: bí mật, IP máy chủ LMS, tên trường có thật, thông tin cá nhân của người dùng.
