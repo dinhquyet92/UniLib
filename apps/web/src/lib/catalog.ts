@@ -1,7 +1,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { ApiError, callApi } from './api';
-import { currentHost } from './auth';
+import { accessToken, currentHost } from './auth';
 
 export interface Segment {
   readonly text: string;
@@ -20,6 +20,8 @@ export interface SearchResult {
   readonly summary: Segment[] | null;
   readonly online: Online | null;
   readonly copies: { total: number; onShelf: number; shelf: string | null };
+  /** Khớp trong nội dung tài liệu số (docs/13): trang khớp nhất và đoạn trích. */
+  readonly inText: { objectId: string; page: number; pages: number; excerpt: Segment[] } | null;
 }
 export interface SearchPage {
   readonly total: number;
@@ -61,8 +63,16 @@ export interface Instance {
 
 /** 'invalid': địa chỉ sai tham số. 'busy': tìm kiếm tạm thời không chạy được. */
 export async function search(query: URLSearchParams): Promise<SearchPage | 'invalid' | 'busy'> {
+  const [host, token] = [await currentHost(), await accessToken()];
+  // Đã đăng nhập thì tìm cả trong nội dung tài liệu chỉ thành viên được đọc. Mã hết hạn: tìm như khách.
+  const ask = (as: string | null) => callApi<SearchPage>(host, `/v1/search?${query}`, { token: as ?? undefined });
   try {
-    return await callApi<SearchPage>(await currentHost(), `/v1/search?${query}`);
+    try {
+      return await ask(token);
+    } catch (error) {
+      if (token && error instanceof ApiError && (error.status === 401 || error.status === 403)) return await ask(null);
+      throw error;
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 400) return 'invalid';
     console.error('Tìm kiếm lỗi:', (error as Error).message);

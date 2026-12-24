@@ -170,6 +170,31 @@ SELECT pg_temp.must_be('Trang đang đọc dở: chỉ chủ nhân thấy và gh
 INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
   ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
 
+-- Toàn văn (docs/13) -------------------------------------------------------------
+INSERT INTO repository.digital_object (id, instance_id, label) VALUES
+  ('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000000b1', 'Bản quét');
+INSERT INTO repository.file (id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status, processing)
+VALUES ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000d9', 1, 'reading', 'quet-1', 'application/pdf', 1,
+        sha256('q'), 'clean', '{"removed": {}, "ocr": {"tried": 2, "recognised": 2, "skipped": 0}, "ocrProblem": null}');
+DELETE FROM discovery.page_queue;
+INSERT INTO repository.page_text (file_id, page, body) VALUES
+  ('00000000-0000-0000-0000-0000000000e9', 1, 'đồng bằng sông Cửu Long'), ('00000000-0000-0000-0000-0000000000e9', 2, 'tỉnh Đồng Tháp');
+SELECT pg_temp.must_be('Ghi chữ của một tệp nhiều trang: hàng đợi chỉ mục trang có đúng một dòng',
+  (SELECT count(*) FROM discovery.page_queue WHERE file_id = '00000000-0000-0000-0000-0000000000e9') = 1);
+SELECT pg_temp.must_fail('Không lưu trang chữ rỗng', $q$
+  INSERT INTO repository.page_text (file_id, page, body) VALUES ('00000000-0000-0000-0000-0000000000e9', 3, '') $q$, '23514');
+SELECT pg_temp.must_fail('Không lưu chữ cho tệp không có', $q$
+  INSERT INTO repository.page_text (file_id, page, body) VALUES (uuidv7(), 1, 'x') $q$, '23503');
+DELETE FROM discovery.page_queue;
+DELETE FROM repository.page_text WHERE page = 2;
+SELECT pg_temp.must_be('Xoá chữ (có phiên bản mới) cũng báo chỉ mục trang', EXISTS (SELECT FROM discovery.page_queue));
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy chữ hay hàng đợi chỉ mục trang của trường 1',
+  NOT EXISTS (SELECT FROM repository.page_text) AND NOT EXISTS (SELECT FROM discovery.page_queue));
+SELECT pg_temp.must_fail('Trường 2 không ghi được chữ vào tệp của trường 1', $q$
+  INSERT INTO repository.page_text (file_id, page, body) VALUES ('00000000-0000-0000-0000-0000000000e9', 5, 'x') $q$, '23503');
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+
 -- Tải tệp lên --------------------------------------------------------------
 INSERT INTO repository.upload (id, instance_id, digital_object_id, is_new, file_name, byte_size, part_size, state, version)
 VALUES ('00000000-0000-0000-0000-000000000a01', '00000000-0000-0000-0000-0000000000b1',

@@ -36,6 +36,10 @@ docker compose up -d --wait
 ```
 
 ```bash
+docker build -t unilib/file-processor:dev apps/file-processor
+```
+
+```bash
 pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
 ```
 
@@ -47,6 +51,7 @@ TEST_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres pnpm test
 PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
 ```
 
+Ảnh `unilib/file-processor:dev` (OCR, làm sạch PDF, [tài liệu 13](docs/13-ocr-toan-van.md)) cần cho bài thử và lệnh cuối; dựng lại khi sửa `apps/file-processor`. Máy sau proxy có chứng chỉ riêng: thêm `--network host --build-arg HTTPS_PROXY=... --secret id=ca,src=<tệp chứng chỉ>`.
 Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3995 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
 
 ## Git

@@ -12,6 +12,12 @@ export interface FileVersion {
   readonly size: number;
   readonly hasText: boolean | null;
   readonly createdAt: string;
+  /** Kết quả làm sạch và OCR (docs/13). null: tệp vào kho khi chưa có bộ xử lý. */
+  readonly processing: {
+    readonly removed: Readonly<Record<string, number>>;
+    readonly ocr: { readonly tried: number; readonly recognised: number; readonly skipped: number } | null;
+    readonly ocrProblem: string | null;
+  } | null;
 }
 export interface OnlineDocument {
   readonly id: string;
@@ -52,7 +58,7 @@ export class OnlineDocuments {
       const documents = await tx.query<Omit<OnlineDocument, 'policy'>>(sql`
         SELECT o.id, o.label, coalesce((
                  SELECT jsonb_agg(jsonb_build_object('version', f.version, 'pages', f.page_count, 'size', f.byte_size,
-                          'hasText', f.has_text, 'createdAt', f.created_at) ORDER BY f.version DESC)
+                          'hasText', f.has_text, 'createdAt', f.created_at, 'processing', f.processing) ORDER BY f.version DESC)
                    FROM repository.file f
                   WHERE (f.tenant_id, f.digital_object_id) = (o.tenant_id, o.id) AND f.role = 'reading' AND f.scan_status = 'clean'), '[]') AS versions
           FROM repository.digital_object o WHERE o.instance_id = ${instanceId} ORDER BY o.created_at, o.id`);

@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quy�
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250 bài thử, 97 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, nhánh OCR và toàn văn: 262 bài thử, 103 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt. Bài thử nay cần ảnh bộ xử lý tệp ([AGENTS.md](../AGENTS.md#kiểm-tra-trước-khi-đẩy)).
 
 ## 12.1. Đã làm
 
@@ -21,6 +21,7 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
+| OCR tiếng Việt, làm sạch PDF trong container không mạng, tìm trong toàn văn (kết quả tìm và trình đọc) | `apps/file-processor`, `modules/repository`, `modules/fulltext`, `apps/web` | [Tài liệu 13](13-ocr-toan-van.md). Tài liệu vào kho trước đó chưa được xử lý lại |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -30,7 +31,7 @@ Còn lại của **giai đoạn 1**:
 
 1. **Nộp và duyệt luận văn.** `verify.sql` đã kiểm phần lược đồ, chưa có API và màn hình.
 2. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
-3. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
+3. ~~OCR tiếng Việt, làm sạch PDF, tìm trong toàn văn~~: đã làm (mục 12.1). Còn lệnh xử lý lại tài liệu đã vào kho trước đó.
 4. Gợi ý khi gõ, lọc theo khoa, trích dẫn (APA, BibTeX, RIS), nhập hàng loạt Excel/CSV kèm ZIP, màn hình chỉnh nhận diện trường.
 
 **Giai đoạn 2:** mượn trả bản in, đặt trước, phí, xác nhận không nợ. Bảng và ràng buộc đã có trong `schema.sql`; mã mới chỉ đọc được bản nào đang được mượn.
@@ -49,6 +50,7 @@ Việc nhỏ còn nợ:
 - WSO2 của trường, nhất là giá trị `amr` của bước xác thực thứ hai.
 - LMS thật: mới thử bằng một bộ gọi viết theo tài liệu của nhóm LMS. XML của OAI-PMH chưa kiểm theo XSD của chuẩn.
 - Máy chủ SRU thật; trình đọc trên Safari và điện thoại thật.
+- OCR với bản quét thật của trường (đo tỉ lệ chữ đúng, thời gian mỗi trang), bộ xử lý chạy bằng Podman không root hay gVisor, chỉ mục trang cỡ 30 triệu trang ([mục 13.12](13-ocr-toan-van.md#1312-chưa-làm)).
 - Cụm SeaweedFS nhiều máy ([danh sách](07-luu-tru-seaweedfs.md)), PgBouncer, tải của tuần đầu học kỳ.
 
 ## 12.4. Chờ người dùng hoặc nhà trường
@@ -64,5 +66,6 @@ Việc nhỏ còn nợ:
 
 ## 12.5. Ở ngoài kho mã
 
+- Ảnh chụp màn hình OCR và tìm trong toàn văn: [Giao diện OCR và tìm trong toàn văn](https://claude.ai/artifact/FdHjTV1r4THBMyEi2groFM). Chỉ chủ tài khoản mở được.
 - Bản vẽ 8 màn hình: [Giao diện UniLib](https://claude.ai/artifact/Ea5DSCrvfojH6scymugaUK). Chỉ chủ tài khoản mở được; mã trong `apps/web` và `apps/admin` đã theo phong cách này.
 - [PR 6](https://github.com/dinhquyet92/UniLib/pull/6) đã đóng, không merge, vì trùng với [PR 7](https://github.com/dinhquyet92/UniLib/pull/7).

@@ -26,19 +26,22 @@ const text = {
   fields: { folded: { type: 'text', analyzer: 'folded' }, pairs: { type: 'text', analyzer: 'pairs' } },
 };
 
+/** Ba cách phân tích chữ tiếng Việt: giữ dấu, bỏ dấu, cụm hai tiếng. Chỉ mục trang (modules/fulltext) dùng chung. */
+export const ANALYSIS = {
+  char_filter: { tone_placement: { type: 'mapping', mappings: TONE_PLACEMENT } },
+  filter: { two_syllables: { type: 'shingle', min_shingle_size: 2, max_shingle_size: 2, output_unigrams: false } },
+  analyzer: {
+    exact: { tokenizer: 'standard', char_filter: ['tone_placement'], filter: ['lowercase'] },
+    folded: { tokenizer: 'standard', filter: ['lowercase', 'asciifolding'] },
+    pairs: { tokenizer: 'standard', filter: ['lowercase', 'asciifolding', 'two_syllables'] },
+  },
+};
+
 export const INDEX_BODY = {
   settings: {
     number_of_shards: 1,
     auto_expand_replicas: '0-1',
-    analysis: {
-      char_filter: { tone_placement: { type: 'mapping', mappings: TONE_PLACEMENT } },
-      filter: { two_syllables: { type: 'shingle', min_shingle_size: 2, max_shingle_size: 2, output_unigrams: false } },
-      analyzer: {
-        exact: { tokenizer: 'standard', char_filter: ['tone_placement'], filter: ['lowercase'] },
-        folded: { tokenizer: 'standard', filter: ['lowercase', 'asciifolding'] },
-        pairs: { tokenizer: 'standard', filter: ['lowercase', 'asciifolding', 'two_syllables'] },
-      },
-    },
+    analysis: ANALYSIS,
   },
   mappings: {
     _meta: { schema: INDEX_SCHEMA },

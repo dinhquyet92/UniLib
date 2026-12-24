@@ -5,7 +5,8 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import type { EventBus, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { type Reading, refusal, usage } from '../lib/reading';
-import { beacon, ReadingSession, type Stop } from '../lib/reading-session';
+import { beacon, ReadingSession, type Stop, type TextFound } from '../lib/reading-session';
+import { Marked } from './marked';
 
 interface Props {
   readonly id: string;
@@ -13,8 +14,10 @@ interface Props {
   readonly label: string;
   /** Trang tài liệu, để quay lại. */
   readonly back: string;
-  /** Trang đang đọc dở; null là chưa có hoặc chưa đăng nhập. */
+  /** Trang mở đầu: trang đang đọc dở, hay trang khớp khi đến từ kết quả tìm; null là trang 1. */
   readonly page: number | null;
+  /** Đến từ kết quả tìm trong nội dung: tìm sẵn câu này. */
+  readonly find?: string | null;
 }
 type Outline = Awaited<ReturnType<PDFDocumentProxy['getOutline']>>;
 interface Open {
@@ -24,6 +27,8 @@ interface Open {
   readonly session: ReadingSession;
 }
 interface Found { readonly current: number; readonly total: number; readonly pending: boolean }
+/** Kết quả tìm trên máy chủ, trong toàn văn của bản đang mở. */
+type InText = TextFound | 'busy' | 'failed' | 'searching';
 
 const FAILED: Record<Extract<Stop, { kind: 'failed' }>['reason'], [title: string, help: string]> = {
   gone: ['Không tìm thấy bản đọc online này', 'Có thể thư viện đã gỡ hoặc đổi sang bản khác.'],
@@ -51,7 +56,7 @@ function watermark(code: string | null): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-export function Reader({ id, title, label, back, page: savedPage }: Props) {
+export function Reader({ id, title, label, back, page: savedPage, find: lookFor = null }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
   const contentsButton = useRef<HTMLButtonElement>(null);
@@ -67,8 +72,10 @@ export function Reader({ id, title, label, back, page: savedPage }: Props) {
   const [said, setSaid] = useState('');
   const [outline, setOutline] = useState<Outline | null>(null);
   const [panel, setPanel] = useState<'contents' | 'find' | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(lookFor ?? '');
   const [found, setFound] = useState<Found | null>(null);
+  const [inText, setInText] = useState<{ q: string; result: InText } | null>(null);
+  const textTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [night, setNight] = useState(false);
 
   useEffect(() => {
@@ -231,6 +238,24 @@ export function Reader({ id, title, label, back, page: savedPage }: Props) {
   }, [id, savedPage]);
 
   useEffect(() => setNight(localStorage.getItem('nen-toi') === '1'), []);
+  const searchText = useCallback(async (text: string) => {
+    const session = open.current?.session;
+    const q = text.trim();
+    if (!session || q.length < 2) return setInText(null);
+    setInText({ q, result: 'searching' });
+    const result = await session.findText(q);
+    setInText((now) => (now?.q === q ? { q, result: result ?? 'failed' } : now));
+  }, []);
+  // Đến từ kết quả tìm trong nội dung: mở sẵn ô tìm với đúng câu đó khi tài liệu đã hiện.
+  const ready = pages > 0;
+  useEffect(() => {
+    if (!ready || !lookFor) return;
+    setPanel('find');
+    void searchText(lookFor);
+    open.current?.events.dispatch('find', {
+      type: '', query: lookFor, phraseSearch: true, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: false, matchDiacritics: false,
+    });
+  }, [ready, lookFor, searchText]);
   useEffect(() => {
     if (panel === 'find') findInput.current?.select();
   }, [panel]);
@@ -250,16 +275,24 @@ export function Reader({ id, title, label, back, page: savedPage }: Props) {
     setSaid(`Cỡ ${Math.round(view.currentScale * 100)} phần trăm`);
   }, []);
   const find = (text: string, type: '' | 'again' = '', previous = false) => {
+    clearTimeout(textTimer.current);
     if (!text.trim()) {
       open.current?.events.dispatch('findbarclose', {});
+      setInText(null);
       return setFound(null);
     }
+    // Tìm trên máy chủ khi ngừng gõ: không cần tải cả tệp, có cả trang chưa mở.
+    if (type === '') textTimer.current = setTimeout(() => void searchText(text), 600);
+    else if (inText?.q !== text.trim()) void searchText(text);
     open.current?.events.dispatch('find', {
       type, query: text, phraseSearch: true, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: previous, matchDiacritics: false,
     });
   };
   const closePanel = () => {
-    if (panel === 'find') open.current?.events.dispatch('findbarclose', {});
+    if (panel === 'find') {
+      open.current?.events.dispatch('findbarclose', {});
+      setInText(null);
+    }
     if (panel === 'contents') contentsButton.current?.focus();
     else container.current?.focus({ preventScroll: true });
     setPanel(null);
@@ -322,7 +355,6 @@ export function Reader({ id, title, label, back, page: savedPage }: Props) {
     const [heading, help] = FAILED[stop.reason];
     return <Message heading={heading} help={help} title={title} back={back} retry announce />;
   }
-  const ready = pages > 0;
   const count = !found ? '' : found.pending && !found.total ? 'Đang tìm' : found.total ? `${found.current}/${found.total}` : 'Không thấy';
   return (
     <div className={night ? 'reader night' : 'reader'} style={{ '--watermark': mark } as CSSProperties}>
@@ -377,6 +409,22 @@ export function Reader({ id, title, label, back, page: savedPage }: Props) {
         </form>
       )}
       <div className="reader-body">
+        {panel === 'find' && inText && (
+          <nav className="reader-contents reader-hits" aria-label="Kết quả trong toàn văn" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+            <div>
+              <h2>Trong toàn văn</h2>
+              <button className="tool" type="button" onClick={() => setInText(null)} aria-label="Đóng kết quả trong toàn văn"><Icon name="close" /></button>
+            </div>
+            <TextHits
+              result={inText.result}
+              go={(to) => {
+                go(to);
+                if (matchMedia('(max-width: 880px)').matches) setInText(null);
+                container.current?.focus({ preventScroll: true });
+              }}
+            />
+          </nav>
+        )}
         {panel === 'contents' && (
           <nav className="reader-contents" aria-label="Mục lục" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
@@ -434,6 +482,28 @@ export function Reader({ id, title, label, back, page: savedPage }: Props) {
       <iframe name="tai-ve" title="Tải tệp về" hidden />
       <p className="reader-print">Trình đọc không hỗ trợ in.</p>
     </div>
+  );
+}
+
+function TextHits({ result, go }: { result: InText; go(page: number): void }) {
+  if (result === 'searching') return <p role="status">Đang tìm.</p>;
+  if (result === 'busy') return <p role="status">Bạn tìm hơi nhanh. Chờ một chút rồi bấm tìm lại.</p>;
+  if (result === 'failed') return <p role="status">Chưa tìm được trong toàn văn lúc này. Ô tìm phía trên vẫn tìm trong các trang đã mở.</p>;
+  if (result.total === 0) return <p role="status">Không thấy trang nào có đủ các từ này.</p>;
+  return (
+    <>
+      <p role="status">{result.total} trang có đủ các từ{result.total > result.pages.length ? `, hiện ${result.pages.length} trang đầu` : ''}.</p>
+      <ul>
+        {result.pages.map(({ page, excerpt }) => (
+          <li key={page}>
+            <button type="button" onClick={() => go(page)}>
+              <strong>Trang {page}</strong>
+              <span><Marked segments={excerpt} /></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

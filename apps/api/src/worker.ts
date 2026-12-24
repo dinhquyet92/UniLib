@@ -4,11 +4,12 @@ import { AppModule } from './app.js';
 import { ReadSessions } from './modules/access/public.js';
 import { Handles } from './modules/catalog/public.js';
 import { Indexer } from './modules/discovery/public.js';
+import { PageIndexer } from './modules/fulltext/public.js';
 import { UploadWorker } from './modules/repository/public.js';
 import { AuditPartitions } from './tenancy/audit-partitions.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
-// Việc nền: cập nhật chỉ mục tìm kiếm, đóng phiên đọc hết hạn, cấp bù handle, tạo trước phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
+// Việc nền: cập nhật chỉ mục tìm kiếm và chỉ mục trang, đóng phiên đọc hết hạn, cấp bù handle, tạo trước phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
 // chỉ mục của một trường rồi thoát.
 const IDLE_MS = 2_000;
 const CLEAN_UP_MS = 10 * 60_000;
@@ -18,6 +19,7 @@ const app = await NestFactory.createApplicationContext(AppModule, { logger: ['er
 const runner = app.get(TenantRunner);
 const indexer = app.get<Indexer | null>(Indexer);
 if (!indexer) throw new Error('Thiếu biến môi trường OPENSEARCH_URL');
+const pageIndexer = app.get<PageIndexer | null>(PageIndexer, { strict: false });
 
 const at = process.argv.indexOf('--reindex');
 if (at > 0) {
@@ -27,6 +29,7 @@ if (at > 0) {
     if (tenant.slug !== slug) return;
     found = true;
     console.log(`Đã dựng lại chỉ mục của ${slug}: ${await indexer.rebuild()} tài liệu`);
+    if (pageIndexer) console.log(`Đã dựng lại chỉ mục trang của ${slug}: ${await pageIndexer.rebuild()} bản đọc có chữ`);
   });
   for (const { error } of failures) console.error(error);
   if (!found) console.error(`Không có trường đang hoạt động nào mã "${slug}"`);
@@ -68,6 +71,7 @@ while (!stopping) {
     // Mỗi lượt một lô cho mỗi trường: trường đang nhập nhiều không bắt trường khác chờ.
     const failures = await runner.forEach(async () => {
       if (!stopping) done += await indexer.drain();
+      if (!stopping && pageIndexer) done += await pageIndexer.drain(); // toàn văn theo trang, docs/13
     });
     for (const { tenant, error } of failures) console.error('Lập chỉ mục lỗi:', tenant.slug, (error as Error).message);
   } catch (error) {

@@ -1,6 +1,7 @@
 // Đóng vai LMS theo hợp đồng ở docs/08-tuong-thich-dspace.md: tìm, đọc tệp, hỏi quyền, rồi sinh viên bấm liên kết.
 // Tên miền kho đứng sau một proxy nhỏ định tuyến như proxy thật (mục 8.2). Do doc-online.mjs gọi.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer, request } from 'node:http';
 
 const REPO_PORT = Number(process.env.REPO_PORT);
@@ -70,7 +71,9 @@ export async function lms({ hosts: [A, B], port, pdf, open, read, embargo, visit
   assert.equal(free.uuid, open.taiLieuSo);
   assert.equal(free.name, 'Sách mở - Toàn văn.pdf');
   const whole = await call(`${rest}/api/core/bitstreams/${free.uuid}/content`);
-  assert.ok(whole.status === 200 && whole.body.equals(pdf) && whole.body.length === free.sizeBytes);
+  // Tệp phát là bản đọc đã qua bộ xử lý cách ly (docs/13), không phải bản gốc: so với bản đọc trong kho.
+  assert.ok(whole.status === 200 && createHash('sha256').update(whole.body).digest('hex') === open.sha256 && whole.body.length === free.sizeBytes);
+  assert.ok(whole.body.subarray(0, 5).equals(pdf.subarray(0, 5))); // vẫn là PDF
   assert.equal((await call(`${rest.replace(A, B)}/api/core/bitstreams/${free.uuid}/content`)).status, 404);
   console.log('LMS: tìm, đọc danh sách tệp, hỏi quyền; tệp mở tải đủ, tệp hạn chế 401, trường khác 404');
 

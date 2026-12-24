@@ -91,7 +91,7 @@ function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) 
           </p>
         )}
         <ul className="result-list">
-          {page.results.map((result) => <Result key={result.id} result={result} />)}
+          {page.results.map((result) => <Result key={result.id} result={result} q={query.get('q') ?? ''} />)}
         </ul>
         {pages > 1 && (
           <nav className="pages" aria-label="Trang kết quả">
@@ -153,7 +153,7 @@ function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>;
   );
 }
 
-function Result({ result }: { result: SearchResult }) {
+function Result({ result, q }: { result: SearchResult; q: string }) {
   const title = result.title.map(({ text }) => text).join('');
   const { copies, online } = result;
   const facts = [kindLabel(result.kind), result.publishedYear, result.language !== 'vi' && languageLabel(result.language)];
@@ -167,6 +167,14 @@ function Result({ result }: { result: SearchResult }) {
         </h2>
         {result.authors.length > 0 && <div>{result.authors.join(', ')}</div>}
         {result.summary && <p className="muted"><Marked segments={result.summary} /></p>}
+        {result.inText && (
+          <p className="in-text">
+            <a href={`/vi/doc/${result.inText.objectId}?trang=${result.inText.page}&tim=${encodeURIComponent(q)}`}>
+              Khớp ở trang {result.inText.page}{result.inText.pages > 1 ? ` và ${result.inText.pages - 1} trang khác` : ''}
+            </a>
+            <span><Marked segments={result.inText.excerpt} /></span>
+          </p>
+        )}
         <div className="tags">
           {online && <span className={online === 'restricted' ? 'tag' : 'tag good'}>{ONLINE[online]}</span>}
           {copies.onShelf > 0 && <span className="tag shelf">Còn {copies.onShelf} bản trên kệ</span>}

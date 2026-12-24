@@ -9,6 +9,7 @@ import { BrandModule } from './modules/brand/brand.module.js';
 import { CatalogModule } from './modules/catalog/public.js';
 import { DiscoveryModule } from './modules/discovery/public.js';
 import { EngagementModule } from './modules/engagement/public.js';
+import { FulltextModule } from './modules/fulltext/public.js';
 import { IntegrationModule } from './modules/integration/integration.module.js';
 import { RepositoryModule } from './modules/repository/public.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
@@ -25,7 +26,7 @@ class HealthController {
   }
 }
 
-@Module({ imports: [TenancyModule, AuthModule, BrandModule, CatalogModule, DiscoveryModule, EngagementModule, IntegrationModule, RepositoryModule], controllers: [HealthController] })
+@Module({ imports: [TenancyModule, AuthModule, BrandModule, CatalogModule, DiscoveryModule, EngagementModule, FulltextModule, IntegrationModule, RepositoryModule], controllers: [HealthController] })
 export class AppModule {}
 
 /** Dùng chung cho main.ts và bài thử, để bài thử chạy đúng cấu hình thật. */
