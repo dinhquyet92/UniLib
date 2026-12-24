@@ -1,5 +1,6 @@
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 
 const BATCH = 200;
 
@@ -22,6 +23,7 @@ export class Handles {
    * Cấp bù cho tài liệu công bố trước khi trường có tiền tố. Trả về số tài liệu đã cấp; 0 là hết việc.
    * Mỗi lô một giao dịch ngắn vì bộ đếm bị khoá tới hết giao dịch. Tài liệu đang có người sửa thì để lượt sau.
    */
+  @BackgroundJob({ name: 'Cấp bù handle', everyMs: 10 * 60_000, scope: 'tenant', drain: true })
   fill(): Promise<number> {
     return this.db.transaction(async (tx) => {
       const [school] = await tx.query(sql`SELECT 1 AS ok FROM tenancy.my_tenant WHERE handle_prefix IS NOT NULL`);

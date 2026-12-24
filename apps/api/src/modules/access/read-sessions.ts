@@ -3,6 +3,7 @@ import { NotImplementedException, ServiceUnavailableException } from '@nestjs/co
 import type { Principal } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 import type { Addresses } from '../../tenancy/addresses.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
 import { type DigitalObject, isOnsite, loadMember, loadObjects } from './access-facts.js';
@@ -274,6 +275,7 @@ export class ReadSessions {
   }
 
   /** Việc nền: đóng lượt mượn quá hạn, xoá lịch sử đọc đã hết thời gian giữ. */
+  @BackgroundJob({ name: 'Đóng phiên đọc và lượt mượn số hết hạn', everyMs: 10 * 60_000, scope: 'tenant' })
   async cleanUp(): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.query(sql`UPDATE access.digital_loan SET ended_at = due_at WHERE ended_at IS NULL AND due_at <= now()`);

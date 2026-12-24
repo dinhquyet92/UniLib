@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 import { audit, invalid } from '../catalog/public.js';
 
 export type IssueKind = 'not_found' | 'conflict';
@@ -119,6 +120,7 @@ export class AccountIssues {
   }
 
   /** Worker gọi định kỳ cho từng trường. */
+  @BackgroundJob({ name: 'Xoá tài khoản chưa khớp đã xử lý lâu', everyMs: 10 * 60_000, scope: 'tenant' })
   async cleanUp(): Promise<number> {
     const removed = await this.db.transaction((tx) => tx.query(sql`
       DELETE FROM iam.account_mismatch

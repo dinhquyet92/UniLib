@@ -3,7 +3,6 @@ import { ObjectStorage } from '@unilib/storage';
 import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
-import { TenantRunner } from '../../tenancy/tenant-runner.js';
 import { AccessModule, Policies } from '../access/public.js';
 import { SandboxProcessor } from './file-processor.js';
 import { Ingestion } from './ingestion.js';
@@ -11,7 +10,6 @@ import { OnlineDocuments } from './online-documents.js';
 import { RepositoryController } from './repository.controller.js';
 import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
 import { Submissions } from './submissions.js';
-import { UploadWorker } from './upload-worker.js';
 import { Uploads } from './uploads.js';
 import { VirusScanner } from './virus-scanner.js';
 
@@ -49,12 +47,7 @@ const storage = (identity: 'upload' | 'worker') => {
       inject: [Database, Policies, Uploads],
       useFactory: (db: Database, policies: Policies, uploads: Uploads) => new Submissions(db, policies, uploads),
     },
-    {
-      provide: UploadWorker,
-      inject: [TenantRunner, Ingestion],
-      useFactory: (runner: TenantRunner, ingestion: Ingestion) => new UploadWorker(runner, ingestion),
-    },
   ],
-  exports: [Uploads, Ingestion, UploadWorker],
+  exports: [Uploads, Ingestion],
 })
 export class RepositoryModule {}

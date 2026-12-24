@@ -1,0 +1,78 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { DiscoveryService, MetadataScanner } from '@nestjs/core';
+import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { render } from '../../../scripts/gen-registry.mjs';
+import { ACCESS_RULE } from '../src/auth/access.js';
+import { RoleRegistry } from '../src/auth/public.js';
+import { findJobs } from '../src/jobs/background-job.js';
+
+let app: NestFastifyApplication;
+beforeAll(async () => {
+  process.env.DATABASE_URL = inject('appUrl');
+  process.env.OPENSEARCH_URL ??= 'http://127.0.0.1:9200'; // chỉ để có đủ việc nền, không gọi tới
+  app = await (await import('../src/app.js')).createApp();
+  await app.init();
+});
+afterAll(() => app.close());
+
+it('Thư mục nào trong modules/ cũng được nạp vào ứng dụng', async () => {
+  const { MANIFESTS } = await import('../src/modules.generated.js');
+  const folders = (await readdir(new URL('../src/modules/', import.meta.url), { withFileTypes: true })).filter((f) => f.isDirectory()).map((f) => f.name);
+  expect(Object.keys(MANIFESTS).sort()).toEqual(folders.sort());
+  for (const manifest of Object.values(MANIFESTS)) expect(app.get(manifest.default, { strict: false })).toBeInstanceOf(manifest.default);
+});
+
+it('Thêm module chỉ cần thêm thư mục; thiếu manifest.ts hay đặt tên sai thì báo ngay', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unilib-registry-'));
+  const add = async (name: string, file?: string) => {
+    await mkdir(join(root, 'apps/api/src/modules', name), { recursive: true });
+    if (file) await writeFile(join(root, 'apps/api/src/modules', name, file), '');
+  };
+  try {
+    await add('catalog', 'manifest.ts');
+    const before = render('api', root);
+    await add('thu-nghiem', 'manifest.ts');
+    const after = render('api', root);
+    expect(before).not.toContain('thu-nghiem');
+    expect(after).toContain(`from './modules/thu-nghiem/manifest.js'`);
+    expect(after).toContain(`'thu-nghiem':`);
+    await add('quen-khai');
+    expect(() => render('api', root)).toThrow('Thiếu manifest.ts trong apps/api/src/modules/quen-khai');
+    await rm(join(root, 'apps/api/src/modules/quen-khai'), { recursive: true });
+    await add('Sai_Ten', 'manifest.ts');
+    expect(() => render('api', root)).toThrow('Sai_Ten');
+  } finally {
+    await rm(root, { recursive: true });
+  }
+});
+
+it('Vai trò nào dùng ở @Access cũng có module khai, nên quản trị trường cấp được', () => {
+  const registry = app.get(RoleRegistry);
+  const scanner = new MetadataScanner();
+  const used = app.get(DiscoveryService, { strict: false }).getControllers().flatMap(({ instance, metatype }) => {
+    const prototype = Object.getPrototypeOf(instance);
+    return [metatype!, ...scanner.getAllMethodNames(prototype).map((name) => prototype[name])]
+      .map((target) => Reflect.getMetadata(ACCESS_RULE, target))
+      .flatMap((rule) => (typeof rule === 'object' ? rule.roles : []) as string[]);
+  });
+  expect(used.length).toBeGreaterThan(5);
+  expect([...new Set(used)].filter((role) => !registry.get(role))).toEqual([]);
+  expect(registry.list().at(-1)?.role).toBe('tenant_admin');
+});
+
+it('Hai module cùng khai một vai trò thì không khởi động', () => {
+  const role = { order: 1, label: 'x', perLibrary: false, about: 'x' };
+  expect(() => new RoleRegistry([{ a: role }, { b: role, a: role }])).toThrow('"a"');
+});
+
+it('Worker tự thấy việc nền của các module', () => {
+  const instances = app.get(DiscoveryService, { strict: false }).getProviders().map(({ instance }) => instance);
+  const names = findJobs(instances).map(({ name }) => name);
+  expect(names).toEqual(expect.arrayContaining([
+    'Phân vùng nhật ký kiểm toán', 'Đóng phiên đọc và lượt mượn số hết hạn', 'Xoá tài khoản chưa khớp đã xử lý lâu', 'Cấp bù handle',
+    'Chuyển đặt trước quá hạn lấy', 'Ẩn danh lượt mượn cũ', 'Chỉ mục tìm kiếm', 'Chỉ mục trang', 'Dọn tệp tải lên', 'Quét và cất tệp tải lên',
+  ]));
+});

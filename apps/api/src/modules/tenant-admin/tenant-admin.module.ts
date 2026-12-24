@@ -1,10 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, Module, Param, Post, Put, Query } from '@nestjs/common';
-import { Access, CurrentUser, type Principal } from '../../auth/public.js';
+import { Access, CurrentUser, type Principal, RoleRegistry } from '../../auth/public.js';
 import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { LoginSettings } from './login-settings.js';
-import { ADMIN } from './roles.js';
-import { StaffRoles } from './staff-roles.js';
+import { ADMIN, StaffRoles } from './staff-roles.js';
 
 type Raw = Record<string, unknown>;
 
@@ -56,7 +55,7 @@ class TenantAdminController {
 @Module({
   controllers: [TenantAdminController],
   providers: [
-    { provide: StaffRoles, inject: [Database], useFactory: (db: Database) => new StaffRoles(db) },
+    { provide: StaffRoles, inject: [Database, RoleRegistry], useFactory: (db: Database, roles: RoleRegistry) => new StaffRoles(db, roles) },
     { provide: LoginSettings, inject: [Database], useFactory: (db: Database) => new LoginSettings(db, loadConfig().allowHttp) },
   ],
 })

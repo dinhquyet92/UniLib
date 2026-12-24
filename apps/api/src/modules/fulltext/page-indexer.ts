@@ -1,6 +1,7 @@
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 import { type OpenSearch, OpenSearchError } from '../discovery/public.js';
 import { PAGE_INDEX_BODY, PAGE_SCHEMA, type PageRow, pageDocId, pagesAliasOf, toPageDocument } from './page-index.js';
 
@@ -23,6 +24,7 @@ export class PageIndexer {
   ) {}
 
   /** Một lượt hàng đợi. Trả về số tệp đã làm; 0 là hết việc. */
+  @BackgroundJob({ name: 'Chỉ mục trang', everyMs: 2_000, scope: 'tenant', drain: true })
   async drain(): Promise<number> {
     const { slug } = this.tenants.require();
     if ((this.checked.get(slug) ?? 0) < Date.now() - RECHECK_MS) {

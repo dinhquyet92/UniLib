@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
+import { generate } from '../../../scripts/gen-registry.mjs';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -13,6 +14,7 @@ declare module 'vitest' {
 
 /** Mỗi lần chạy tạo một CSDL riêng từ đúng schema.sql của thiết kế, rồi xoá. */
 export default async function setup(project: TestProject) {
+  generate('api'); // chạy vitest trực tiếp cũng có danh sách module mới nhất
   const serverUrl = process.env.TEST_ADMIN_URL ?? 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
   const name = `unilib_test_${randomBytes(4).toString('hex')}`;
   const password = randomBytes(12).toString('hex');
