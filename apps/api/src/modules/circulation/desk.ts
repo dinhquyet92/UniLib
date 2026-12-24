@@ -4,6 +4,7 @@ import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
 import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
+import { dueAt, lateDays } from './calendar.js';
 import { once } from './idempotency.js';
 import { outbox } from './outbox.js';
 import type { LedgerEntry, Posted } from './public/ledger.js';
@@ -311,10 +312,9 @@ export class Desk {
 
   /** Đóng lượt mượn và ghi phạt quá hạn (nếu có), một lần duy nhất cho mỗi lượt. */
   private async close(tx: Tx, loan: Loan, outcome: 'returned' | 'lost') {
-    const [{ daysLate }] = (await tx.query<{ daysLate: number }>(sql`
-      UPDATE circulation.loan o SET returned_at = greatest(now(), o.checked_out_at), outcome = ${outcome}
-        FROM iam.library l WHERE (l.tenant_id, l.id) = (o.tenant_id, o.library_id) AND o.id = ${loan.id}
-      RETURNING greatest(0, (now() AT TIME ZONE l.timezone)::date - (o.due_at AT TIME ZONE l.timezone)::date) AS "daysLate"`)) as [{ daysLate: number }];
+    await tx.query(sql`
+      UPDATE circulation.loan SET returned_at = greatest(now(), checked_out_at), outcome = ${outcome} WHERE id = ${loan.id}`);
+    const daysLate = await lateDays(tx, loan.id);
     const amount = fineFor(daysLate, loan.rule);
     if (amount > 0) {
       const [row] = await tx.query(sql`
@@ -494,6 +494,7 @@ export class Desk {
         UPDATE circulation.loan SET person_id = NULL
          WHERE id IN (SELECT o.id FROM circulation.loan o
                        WHERE o.person_id IS NOT NULL AND o.returned_at < now() - interval '90 days'
+                         AND NOT EXISTS (SELECT FROM iam.person p WHERE p.id = o.person_id AND p.keep_history)
                          AND NOT EXISTS (SELECT FROM circulation.ledger l WHERE l.person_id = o.person_id
                                           GROUP BY l.person_id HAVING sum(l.amount) <> 0)
                        ORDER BY o.returned_at LIMIT 1000)
@@ -588,7 +589,10 @@ export class Desk {
   mine(personId: string) {
     return this.db.transaction(async (tx) => {
       const loans = await this.openLoans(tx, personId);
+      const keepHistory = await this.keepsHistory(tx, personId);
       return {
+        keepHistory,
+        history: keepHistory ? await this.history(tx, personId) : [],
         loans: await Promise.all(loans.map(async (loan) => ({ ...(await this.loanView(tx, loan)), whyNotRenew: await this.whyNotRenew(tx, loan) }))),
         holds: await this.holdsOf(tx, personId),
         balance: await this.balance(tx, personId),
@@ -598,6 +602,28 @@ export class Desk {
       ...view,
       loans: view.loans.map(({ whyNotRenew, ...loan }) => ({ ...loan, renewable: whyNotRenew === null, whyNotRenew: whyNotRenew && MESSAGES[whyNotRenew] })),
     }));
+  }
+
+  /** Bạn đọc chọn giữ hay không giữ lịch sử. Tắt đi thì việc nền ẩn danh các lượt đã trả quá 90 ngày như mọi người. */
+  setKeepHistory(personId: string, keep: boolean) {
+    return this.db.transaction(async (tx) => {
+      await tx.query(sql`UPDATE iam.person SET keep_history = ${keep} WHERE id = ${personId}`);
+      await audit(tx, personId, 'circulation.history.keep', personId, { keep });
+      return { keepHistory: keep };
+    });
+  }
+
+  private async keepsHistory(tx: Tx, personId: string): Promise<boolean> {
+    const [row] = await tx.query<{ keep: boolean }>(sql`SELECT keep_history AS keep FROM iam.person WHERE id = ${personId}`);
+    return row?.keep ?? false;
+  }
+
+  private history(tx: Tx, personId: string) {
+    return tx.query(sql`
+      SELECT o.id, c.title, c.id AS "instanceId", o.checked_out_at AS "checkedOutAt", o.returned_at AS "returnedAt", o.outcome
+        FROM circulation.loan o JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)
+        JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
+       WHERE o.person_id = ${personId} AND o.returned_at IS NOT NULL ORDER BY o.returned_at DESC, o.id LIMIT 100`);
   }
 
   // ------------------------------------------------------------------ dùng chung
@@ -699,16 +725,6 @@ const decided = (code: Refusal, rule: Rule | null = null): Decision => ({ ok: fa
 /** Hai quầy cùng phục vụ một người: lần lượt, để không vượt số cuốn hay thu quá số nợ. */
 const lockPerson = (tx: Tx, personId: string) =>
   tx.query(sql`SELECT pg_advisory_xact_lock(hashtextextended('circulation.person:' || ${tx.tenantId}::text || ${personId}::text, 0))`);
-
-/** 23:59:59 theo giờ của cơ sở, sau đúng `days` ngày kể từ hôm nay. */
-async function dueAt(tx: Tx, libraryId: string, days: number): Promise<string> {
-  const [row] = await tx.query<{ at: Date }>(sql`
-    SELECT (date_trunc('day', now() AT TIME ZONE timezone) + make_interval(days => ${days}::int + 1)) AT TIME ZONE timezone
-           - interval '1 second' AS at
-      FROM iam.library WHERE id = ${libraryId}`);
-  if (!row) throw invalid({ libraryId: 'Không có cơ sở này' });
-  return new Date(row.at).toISOString();
-}
 
 /** Hai yêu cầu cùng lúc mà CSDL chặn người đến sau: báo bằng mã như khi kiểm trước. */
 function translate(error: unknown): never {

@@ -54,3 +54,6 @@ SELECT pg_temp.must_fail('Khoản thanh toán không được ghi dương', $q$
 SELECT pg_temp.must_fail('Luật mượn: chỉ nhắc trước hạn tối đa 30 ngày', $q$
   INSERT INTO circulation.rule (priority, max_loans, loan_days, max_renewals, remind_days)
   VALUES (1, 5, 14, 2, 31) $q$, '23514');
+INSERT INTO circulation.calendar (library_id, day) VALUES ('00000000-0000-0000-0000-0000000000a1', '2030-01-01');
+SELECT pg_temp.must_fail('Lịch nghỉ: mỗi ngày của cơ sở một dòng', $q$
+  INSERT INTO circulation.calendar (library_id, day) VALUES ('00000000-0000-0000-0000-0000000000a1', '2030-01-01') $q$, '23505');

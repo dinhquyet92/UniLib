@@ -509,6 +509,72 @@ describe('Phí và xác nhận không nợ', () => {
   });
 });
 
+describe('Lịch nghỉ', () => {
+  /** Ngày theo giờ cơ sở, cách hôm nay `days` ngày. */
+  const local = (days: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(Date.now() + days * 86_400_000);
+  const dayOf = (at: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(at));
+  let closed: string; // cơ sở riêng, để ngày nghỉ không làm lệch bài thử khác
+  beforeAll(async () => {
+    closed = (await admin.query(`INSERT INTO iam.library (tenant_id, code, name) VALUES ($1, 'CS3', '{"vi":"Cơ sở 3"}') RETURNING id`, [a.id])).rows[0].id;
+  });
+  const close = (from: number, to = from, user = manager) =>
+    call(user, 'POST', 'circulation/calendar', { libraryId: closed, from: local(from), to: local(to), note: 'Nghỉ lễ' });
+
+  it('Hạn trả rơi vào ngày nghỉ thì lùi sang ngày mở cửa, cả lượt đang mượn; ngày nghỉ không tính phạt', async () => {
+    const [early, late, third] = await Promise.all([reader(), reader(), reader()]);
+    const { barcodes: [c1, c2, c3] } = await book(a, [{ library: closed }, { library: closed }, { library: closed }]);
+    expect(dayOf((await lend(manager, early, c1!)).body.loan.dueAt)).toBe(local(14));
+    expect((await close(14, 15, desk)).status).toBe(403);
+    expect((await close(14, 15)).body).toEqual({ days: 2, movedLoans: 1 });
+    expect(dayOf((await patronOf(early)).loans[0].dueAt)).toBe(local(16));
+    expect(dayOf((await lend(manager, late, c2!)).body.loan.dueAt)).toBe(local(16));
+    expect((await call(desk, 'GET', `circulation/calendar?libraryId=${closed}`)).body).toEqual([
+      { day: local(14), note: 'Nghỉ lễ' }, { day: local(15), note: 'Nghỉ lễ' },
+    ]);
+    // Trễ 5 ngày lịch, trong đó 2 ngày thư viện nghỉ: phạt 3 ngày.
+    await lend(manager, third, c3!);
+    await backdate(c3!, 5);
+    expect((await close(-2, -1)).status).toBe(200);
+    expect((await giveBack(manager, c3!)).body).toMatchObject({ daysLate: 3, fine: 6000 });
+    expect((await call(manager, 'POST', 'circulation/calendar/remove', { libraryId: closed, from: local(-2), to: local(15) })).body).toEqual({ days: 4 });
+    expect(dayOf((await patronOf(late)).loans[0].dueAt)).toBe(local(16)); // đã lùi thì giữ nguyên
+  });
+
+  it('Nghỉ theo thứ trong tuần ở mọi cơ sở; ngày sai thì báo đúng ô', async () => {
+    const reply = await call(manager, 'POST', 'circulation/calendar', { libraryId: null, from: '2090-01-01', to: '2090-01-14', weekdays: [0] });
+    const { rows: libraries } = await admin.query('SELECT 1 FROM iam.library WHERE tenant_id = $1', [a.id]);
+    expect(reply.body).toEqual({ days: 2 * libraries.length, movedLoans: 0 });
+    const bad = await call(manager, 'POST', 'circulation/calendar', { libraryId: null, from: '2090-02-30', weekdays: [7] });
+    expect(Object.keys(bad.body.fields)).toEqual(['from', 'weekdays']);
+    await call(manager, 'POST', 'circulation/calendar/remove', { libraryId: null, from: '2090-01-01', to: '2090-01-14' });
+  });
+});
+
+describe('Lịch sử mượn', () => {
+  it('Chọn giữ thì không bị ẩn danh và chỉ mình xem được; bỏ chọn thì lại ẩn danh', async () => {
+    const [me, other] = await Promise.all([reader(), reader()]);
+    const { barcodes: [code] } = await book(a, [{ library: main }]);
+    expect((await call(me, 'GET', 'me/circulation')).body).toMatchObject({ keepHistory: false, history: [] });
+    expect((await call(me, 'POST', 'me/circulation/history', { keep: 'có' })).status).toBe(400);
+    expect((await call(me, 'POST', 'me/circulation/history', { keep: true })).body).toEqual({ keepHistory: true });
+    await lend(desk, me, code!);
+    await giveBack(desk, code!);
+    await admin.query(`UPDATE circulation.loan SET checked_out_at = now() - interval '120 days', returned_at = now() - interval '100 days' WHERE person_id = $1`, [me.personId]);
+    const sweep = async () => {
+      const tenants = app.get(TenantContext);
+      while ((await tenants.run({ id: a.id, slug: a.slug }, () => app.get(Desk).anonymize())) > 0);
+    };
+    await sweep();
+    expect((await call(me, 'GET', 'me/circulation')).body.history).toMatchObject([{ outcome: 'returned', title: expect.any(String) }]);
+    expect((await call(other, 'GET', 'me/circulation')).body.history).toEqual([]);
+    expect((await patronOf(me)).history).toBeUndefined(); // thủ thư không thấy lịch sử
+    await call(me, 'POST', 'me/circulation/history', { keep: false });
+    await sweep();
+    const { rows } = await admin.query('SELECT 1 FROM circulation.loan WHERE person_id = $1', [me.personId]);
+    expect(rows).toEqual([]);
+  });
+});
+
 describe('Trang bạn đọc', () => {
   it('Bạn đọc chỉ thấy và gia hạn được lượt của mình', async () => {
     const [me, other] = await Promise.all([reader(), reader()]);

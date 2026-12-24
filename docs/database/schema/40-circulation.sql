@@ -146,3 +146,13 @@ ALTER TABLE circulation.rule ADD COLUMN remind_days integer NOT NULL DEFAULT 2 C
 ALTER TABLE circulation.loan
   ADD COLUMN due_soon_for timestamptz,
   ADD COLUMN overdue_for  timestamptz;
+
+-- Ngày cơ sở đóng cửa: hạn trả, hạn lấy sách lùi qua các ngày này, và không tính tiền phạt (docs/dac-ta/circulation-nang-cao.md).
+CREATE TABLE circulation.calendar (
+  tenant_id  uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  library_id uuid NOT NULL,
+  day        date NOT NULL,
+  note       text CHECK (length(note) <= 200),
+  PRIMARY KEY (tenant_id, library_id, day),
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library
+);

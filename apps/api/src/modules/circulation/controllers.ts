@@ -138,6 +138,13 @@ export class MyCirculationController {
     return this.desk.renew(id, null, actorOf(user));
   }
 
+  @Post('circulation/history')
+  @HttpCode(200)
+  keepHistory(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    if (typeof body?.keep !== 'boolean') throw new BadRequestException({ code: 'invalid', message: '"keep" phải là true hoặc false' });
+    return this.desk.setKeepHistory(actorOf(user), body.keep);
+  }
+
   @Post('holds')
   placeHold(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     const me = actorOf(user);

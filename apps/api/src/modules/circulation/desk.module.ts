@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DeskCatalogModule } from '../catalog/public.js';
+import { CalendarController, LibraryCalendar } from './calendar.js';
 import { DeskController, HoldOptionsController, MyCirculationController } from './controllers.js';
 import { Desk } from './desk.js';
 import { LoanNotices } from './notices.js';
@@ -11,10 +12,11 @@ import { LoanPort } from './public/loans.js';
 /** Quầy mượn trả, trang bạn đọc, việc nền của đặt trước (docs/14-muon-tra.md). */
 @Module({
   imports: [DeskCatalogModule],
-  controllers: [DeskController, MyCirculationController, HoldOptionsController],
+  controllers: [DeskController, CalendarController, MyCirculationController, HoldOptionsController],
   providers: [
     Desk,
     LoanNotices,
+    LibraryCalendar,
     { provide: LoanPort, useClass: DeskLoanPort },
     { provide: ClearancePort, useClass: DeskClearancePort },
     { provide: LedgerPort, useClass: DeskLedgerPort },

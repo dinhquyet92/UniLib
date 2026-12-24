@@ -28,6 +28,10 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     } else if (action === 'dat-truoc' && UUID.test(id) && UUID.test(field('coSo'))) {
       const result = await asMember('/v1/me/holds', { instanceId: id, libraryId: field('coSo') });
       outcome = result === 'ok' ? 'held' : result;
+    } else if (action === 'lich-su') {
+      const keep = field('giu') === '1';
+      const result = await asMember('/v1/me/circulation/history', { keep });
+      outcome = result === 'ok' ? (keep ? 'history_on' : 'history_off') : result;
     } else return new Response(null, { status: 404 });
   } catch (error) {
     console.error('Mượn trả của bạn đọc không gọi được API:', (error as Error).message);
