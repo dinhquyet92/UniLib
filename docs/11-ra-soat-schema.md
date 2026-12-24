@@ -1,7 +1,8 @@
 # 11. Rà soát lược đồ CSDL và đề xuất chỉnh
 
 Ngày rà: 23/12/2026. Đối tượng: `schema.sql` và `verify.sql` ở nhánh `claude/khung-du-an-nhieu-truong` (bản mới hơn nhánh mặc định), cùng phần lõi của `apps/api`.
-Mục 11.1 tới 11.4 ghi lại lần rà đầu, trước khi có Biên mục và Trình đọc. **Hiện trạng nằm ở [mục 11.5](#115-trạng-thái-xử-lý)**; đoạn mã ở 11.2 là đề xuất ban đầu, bản đang dùng nằm trong `schema.sql`.
+Từ 24/12/2026 hai tệp này được tách theo module thành `docs/database/schema/` và `docs/database/verify/`; tên cũ dưới đây giữ theo lúc rà.
+Mục 11.1 tới 11.4 ghi lại lần rà đầu, trước khi có Biên mục và Trình đọc. **Hiện trạng nằm ở [mục 11.5](#115-trạng-thái-xử-lý)**; đoạn mã ở 11.2 là đề xuất ban đầu, bản đang dùng nằm trong `docs/database/schema/`.
 
 ## 11.1. Đã kiểm tra những gì
 

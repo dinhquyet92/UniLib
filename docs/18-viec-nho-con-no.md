@@ -17,7 +17,7 @@ bộ sưu tập (đã làm ở tài liệu 13 về tìm kiếm và nhập liệu
   và thử lại sau 10 phút. Trong 1 giây chờ đó, thao tác ghi nhật ký mới cũng phải chờ theo.
 - Worker gọi ngay sau `ensure_audit_partitions()`, lúc khởi động và mỗi 6 giờ.
 
-**Giả định:** 24 tháng là thời hạn đề xuất, chưa có bộ phận pháp chế duyệt. Thời hạn nằm trong hàm, đổi thì sửa `schema.sql`.
+**Giả định:** 24 tháng là thời hạn đề xuất, chưa có bộ phận pháp chế duyệt. Thời hạn nằm trong hàm, đổi thì sửa `docs/database/schema/15-platform.sql`.
 
 ## 18.2. Hạn mức dung lượng theo trường
 

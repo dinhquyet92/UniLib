@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
+import { schemaSql } from '../../../scripts/db.mjs';
 import { generate } from '../../../scripts/gen-registry.mjs';
 
 declare module 'vitest' {
@@ -12,7 +12,7 @@ declare module 'vitest' {
   }
 }
 
-/** Mỗi lần chạy tạo một CSDL riêng từ đúng schema.sql của thiết kế, rồi xoá. */
+/** Mỗi lần chạy tạo một CSDL riêng từ đúng docs/database/schema, rồi xoá. */
 export default async function setup(project: TestProject) {
   generate('api'); // chạy vitest trực tiếp cũng có danh sách module mới nhất
   const serverUrl = process.env.TEST_ADMIN_URL ?? 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -27,7 +27,7 @@ export default async function setup(project: TestProject) {
   adminUrl.pathname = `/${name}`;
   const admin = new pg.Client({ connectionString: adminUrl.href });
   await admin.connect();
-  await admin.query(await readFile(new URL('../../../docs/database/schema.sql', import.meta.url), 'utf8'));
+  await admin.query(schemaSql());
   await admin.query(`CREATE ROLE ${name} LOGIN PASSWORD '${password}' IN ROLE unilib_app`);
   await admin.query(`CREATE ROLE ${name}_w LOGIN PASSWORD '${password}' IN ROLE unilib_worker`);
   await admin.end();

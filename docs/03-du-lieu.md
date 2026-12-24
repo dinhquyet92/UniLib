@@ -1,17 +1,17 @@
 # 3. Dữ liệu
 
-Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (134/134 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+Lược đồ lõi: [`database/schema/`](database/schema), mỗi module một tệp, số đầu tên là tầng phụ thuộc. Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
+[`database/verify/`](database/verify) (149/149 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
-Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
+Chạy kiểm tra trên một CSDL tạm rồi tự xoá, hoặc nạp vào một CSDL trống đã có (PostgreSQL 18 trở lên, tài khoản superuser lấy từ `PGHOST`, `PGUSER`, `PGPASSWORD`):
 
 ```bash
-psql -v ON_ERROR_STOP=1 -f docs/database/schema.sql
+pnpm db:verify
 ```
 
 ```bash
-psql -v ON_ERROR_STOP=1 -f docs/database/verify.sql
+pnpm db:apply <tên CSDL>
 ```
 
 ## 3.1. Mô hình khái niệm
@@ -60,7 +60,7 @@ BC0001 là item. Nhờ vậy một trang tài liệu gom được mọi ấn b�
 
 ## 3.3. Bất biến do CSDL bảo đảm
 
-Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến cùng lúc. Các luật sau nằm trong CSDL và đều có kiểm tra tương ứng trong `verify.sql`:
+Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến cùng lúc. Các luật sau nằm trong CSDL và đều có kiểm tra tương ứng trong `database/verify/`:
 
 | Luật | Cơ chế |
 |---|---|

@@ -143,14 +143,14 @@ Sự kiện ghi vào `platform.outbox` cùng giao dịch: `loan.created`, `loan.
 
 ## 14.6. Dữ liệu
 
-Thêm vào cuối `schema.sql`, mục "MƯỢN TRẢ (giai đoạn 2)":
+Nằm ở `docs/database/schema/40-circulation.sql`:
 
 - `circulation.rule`: thêm `max_holds`, `hold_pickup_days`, `max_debt`, `lost_fee`.
 - `circulation.loan`: thêm `outcome` (`returned`, `lost`), bắt buộc có khi đã đóng.
 - `circulation.ledger`: thêm `note` (lý do miễn giảm); chỉ mục `one_fine_per_loan`.
 - Trigger `hold_ready_not_on_loan`: không đặt `ready` cho cuốn đang có lượt mượn mở. Trigger `loan_not_held_for_other`: không mở lượt mượn cho cuốn đang giữ cho người khác. Hai trigger khoá cùng một thứ tự (dòng `catalog.item`) nên không lọt khi hai giao dịch đến cùng lúc.
 
-Mỗi điểm có kiểm tra trong `verify.sql`.
+Mỗi điểm có kiểm tra trong `docs/database/verify/40-circulation.sql`.
 
 ## 14.7. Màn hình
 
@@ -182,7 +182,7 @@ Mọi thao tác dùng được bằng bàn phím; ô quét giữ tiêu điểm s
 
 ## 14.9. Đã làm và chưa làm
 
-Đã làm: mọi mục ở 14.2 tới 14.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 14.8 có ít nhất một bài), 6 kiểm tra trong `verify.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
+Đã làm: mọi mục ở 14.2 tới 14.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 14.8 có ít nhất một bài), 6 kiểm tra trong `docs/database/verify/40-circulation.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
 
 Thủ thư đặt trước hộ bạn đọc mới có API (`POST circulation/holds`), chưa có nút trên màn hình quầy.
 

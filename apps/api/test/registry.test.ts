@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { files, verifyScript } from '../../../scripts/db.mjs';
 import { render } from '../../../scripts/gen-registry.mjs';
 import { ACCESS_RULE } from '../src/auth/access.js';
 import { RoleRegistry } from '../src/auth/public.js';
@@ -75,4 +76,22 @@ it('Worker tự thấy việc nền của các module', () => {
     'Phân vùng nhật ký kiểm toán', 'Đóng phiên đọc và lượt mượn số hết hạn', 'Xoá tài khoản chưa khớp đã xử lý lâu', 'Cấp bù handle',
     'Chuyển đặt trước quá hạn lấy', 'Ẩn danh lượt mượn cũ', 'Chỉ mục tìm kiếm', 'Chỉ mục trang', 'Dọn tệp tải lên', 'Quét và cất tệp tải lên',
   ]));
+});
+
+it('Lược đồ: nạp theo số, trùng số hay thiếu tệp kiểm tra thì báo ngay', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'unilib-schema-'));
+  const add = (path: string) => writeFile(join(root, path), '');
+  try {
+    await Promise.all(['schema', 'verify'].map((name) => mkdir(join(root, name))));
+    for (const path of ['schema/99-bao-ve.sql', 'schema/00-tenancy.sql', 'verify/99-ranh-gioi.sql', 'verify/00-nen.sql']) await add(path);
+    expect(files('schema', root).map((file) => basename(file))).toEqual(['00-tenancy.sql', '99-bao-ve.sql']);
+    await add('schema/55-thong-bao.sql');
+    expect(() => verifyScript([], root)).toThrow('55-thong-bao.sql');
+    await add('verify/55-thong-bao.sql');
+    expect(verifyScript(['55'], root)).toContain('55-thong-bao.sql');
+    await add('schema/55-khac.sql');
+    expect(() => files('schema', root)).toThrow('Số đã có tệp khác');
+  } finally {
+    await rm(root, { recursive: true });
+  }
 });

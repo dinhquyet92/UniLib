@@ -28,7 +28,7 @@ trước khi mua hạ tầng**; kiến trúc không đổi trong khoảng ±5 l�
 | Trang toàn văn | 200.000 × 150 trang | 30 triệu trang, quyết định cách thiết kế chỉ mục (mục 1.7) |
 
 Để kiểm chứng, tôi chạy giao dịch mượn + trả + ghi outbox + ghi nhật ký trên lược đồ ở
-[`database/schema.sql`](database/schema.sql): **khoảng 1.500 giao dịch/giây** trên máy 4 vCPU,
+[`database/schema/`](database/schema): **khoảng 1.500 giao dịch/giây** trên máy 4 vCPU,
 16 GB RAM (PostgreSQL 18.7, `fsync` bật, 16 kết nối, 25 giây), với dữ liệu 20 trường và RLS bật. Đây là phép đo ngắn,
 không thay cho kiểm thử tải thật, nhưng cao hơn đỉnh giả định hơn 100 lần. Cơ sở dữ liệu không phải lý do để
 chọn microservices ở đây.

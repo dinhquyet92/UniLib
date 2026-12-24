@@ -9,7 +9,10 @@
     "build": "pnpm -r build",
     "packages": "pnpm -r --filter './packages/*' build",
     "typecheck": "pnpm packages && pnpm -r typecheck",
-    "test": "pnpm packages && pnpm -r test"
+    "test": "pnpm packages && pnpm -r test",
+    "db:schema": "node scripts/db.mjs schema",
+    "db:apply": "node scripts/db.mjs apply",
+    "db:verify": "node scripts/db.mjs verify"
   },
   "packageManager": "pnpm@10.28.0"
 }

@@ -18,13 +18,13 @@ UniLib là hệ thống thư viện số cho nhiều trường đại học, xâ
 
 ## Quy tắc mã
 
-- Mọi bảng nghiệp vụ có `tenant_id` và RLS. `docs/database/verify.sql` sẽ báo nếu thiếu; bảng, ràng buộc mới thì thêm kiểm tra vào đó.
+- Mọi bảng nghiệp vụ có `tenant_id` và RLS. `pnpm db:verify` sẽ báo nếu thiếu; bảng, ràng buộc mới thì thêm kiểm tra vào `docs/database/verify/` ở tệp cùng số.
 - Chỉ chạm CSDL qua `Database.transaction()` và `` sql`...` ``. Trường suy ra từ tên miền, không nhận từ tham số.
 - Module gọi nhau qua `public.ts`. Mọi endpoint phải khai `@Access`, thiếu là bị chặn.
 - API dùng tài khoản thuộc `unilib_app`; worker và lệnh vận hành dùng `unilib_worker`. Đừng cấp quyền đi qua mọi trường cho API.
 - Chỉ mục OpenSearch chỉ trả về mã; dữ liệu và quyền luôn đọc lại từ PostgreSQL.
 - Quyền đọc tài liệu số chỉ quyết ở `apps/api/src/modules/access/decide.ts`. Trình duyệt không bao giờ nhận địa chỉ hay khoá SeaweedFS.
-- `schema.sql` là bản cài mới, chưa có migration vì chưa cài thật ở đâu.
+- Lược đồ ở `docs/database/schema/`, mỗi module một tệp, số đầu tên là tầng: chỉ tham chiếu bảng ở số nhỏ hơn. Đây là bản cài mới, chưa có migration vì chưa cài thật ở đâu.
 - Sửa `packages/` hay mã giao diện thì phải build lại trước khi chạy thử.
 
 ## Kiểm tra trước khi đẩy
@@ -52,7 +52,7 @@ PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
 ```
 
 Ảnh `unilib/file-processor:dev` (OCR, làm sạch PDF, [tài liệu 16](docs/16-ocr-toan-van.md)) cần cho bài thử và lệnh cuối; dựng lại khi sửa `apps/file-processor`. Máy sau proxy có chứng chỉ riêng: thêm `--network host --build-arg HTTPS_PROXY=... --secret id=ca,src=<tệp chứng chỉ>`.
-Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3995 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
+Lệnh cuối chạy cả `pnpm db:verify` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3995 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
 
 ## Git
 

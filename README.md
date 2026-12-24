@@ -20,7 +20,7 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [8. Tương thích DSpace](docs/08-tuong-thich-dspace.md) | Hợp đồng kết nối với LMS, quyền đọc, kết quả xác nhận | Đội LMS, backend |
 | [9. Nhiều trường](docs/09-nhieu-truong.md) | Tách dữ liệu theo trường, nhận diện thương hiệu, thêm và gỡ một trường | Lãnh đạo, backend, DevOps |
 | [10. Liên thông hệ sinh thái](docs/10-lien-thong-he-sinh-thai.md) | SSO, đồng bộ người dùng, tra cứu chéo, LTI, OAI-PMH, SCORM với LMS | Backend, đội LMS |
-| [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà schema.sql, đề xuất chỉnh | Backend |
+| [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà lược đồ CSDL, đề xuất chỉnh | Backend |
 | [12. Tiến độ](docs/12-tien-do.md) | Đã làm, chưa làm, việc tiếp theo, đang chờ ai | Mọi người, và AI làm tiếp ([quy tắc](AGENTS.md)) |
 | [13. Nộp và duyệt luận văn](docs/13-nop-duyet-luan-van.md) | Quy trình, quyền, API, màn hình, tiêu chí nghiệm thu | Thư viện, backend |
 | [14. Mượn trả bản in](docs/14-muon-tra.md) | Luật mượn, mượn, trả, gia hạn, đặt trước, phí, xác nhận không nợ: quy trình, quyền, API, màn hình | Thư viện, backend |
@@ -29,7 +29,7 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [17. Tìm kiếm và nhập liệu](docs/17-tim-kiem-nhap-lieu.md) | Gợi ý khi gõ, lọc theo khoa, trích dẫn, nhập bảng tính kèm ZIP, nhận diện, bộ sưu tập | Backend, frontend, thủ thư |
 | [18. Các việc nhỏ còn nợ](docs/18-viec-nho-con-no.md) | Gỡ nhật ký cũ, hạn mức dung lượng, tài khoản chưa khớp, phân quyền và đăng nhập cho quản trị trường | Backend, frontend, quản trị trường |
 
-Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
+Lược đồ CSDL: [`docs/database/schema/`](docs/database/schema), mỗi module một tệp; kiểm tra ở [`docs/database/verify/`](docs/database/verify), chạy bằng `pnpm db:verify`.
 
 ## Chạy thử
 
@@ -47,7 +47,7 @@ docker compose up -d --wait
 pnpm test
 ```
 
-Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API, cổng web, ứng dụng thủ thư và nơi phát tệp, từ lúc thủ thư nhập sách tới lúc bạn đọc tìm thấy và đọc online bằng trình duyệt thật (cần Chrome, hoặc đặt `CHROMIUM_PATH`):
+Bài thử tự tạo CSDL riêng từ `docs/database/schema/` rồi xoá. Để chạy cả bản build thật của API, cổng web, ứng dụng thủ thư và nơi phát tệp, từ lúc thủ thư nhập sách tới lúc bạn đọc tìm thấy và đọc online bằng trình duyệt thật (cần Chrome, hoặc đặt `CHROMIUM_PATH`):
 
 ```bash
 pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
@@ -108,4 +108,4 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy mỗi lần đẩy lên và mỗi pull request: bài thử API và cổng web, nạp `schema.sql` rồi chạy `verify.sql` trên PostgreSQL 18, và kiểm tra liên kết tương đối trong tài liệu Markdown. GitHub Actions có thể bị ngưng khi hết hạn mức; khi đó chạy lại các lệnh trong mục "Chạy thử" ở máy trước khi mở PR.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy mỗi lần đẩy lên và mỗi pull request: bài thử API và cổng web, nạp lược đồ rồi chạy `pnpm db:verify` trên PostgreSQL 18, và kiểm tra liên kết tương đối trong tài liệu Markdown. GitHub Actions có thể bị ngưng khi hết hạn mức; khi đó chạy lại các lệnh trong mục "Chạy thử" ở máy trước khi mở PR.
