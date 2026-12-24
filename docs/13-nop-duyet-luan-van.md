@@ -52,7 +52,7 @@ Trạng thái `submitted` trong lược đồ chưa dùng: tệp phải quét xo
 
 ## 13.3. Dữ liệu
 
-Thêm vào cuối `schema.sql`, không sửa bảng cũ ngoài việc thêm cột:
+Nằm ở `docs/database/schema/30-repository.sql`, không sửa bảng cũ ngoài việc thêm cột:
 
 | Đối tượng | Nội dung |
 |---|---|
@@ -74,7 +74,7 @@ Ngay khi tạo bản nháp, hệ thống tạo một biểu ghi `catalog.instanc
 
 Danh sách biên mục không hiện biểu ghi của bản nộp chưa công bố. Sau khi công bố, biểu ghi do biên mục viên quản lý như mọi biểu ghi khác.
 
-**Bất biến trong CSDL** (có kiểm tra trong `verify.sql`):
+**Bất biến trong CSDL** (có kiểm tra trong `docs/database/verify/30-repository.sql`):
 
 | Luật | Cơ chế |
 |---|---|
@@ -170,5 +170,4 @@ Trên mọi màn hình: trạng thái viết bằng lời thường ("Chờ gi�
 - Duyệt nhiều cấp, cấu hình theo khoa; kiểm tra trùng lặp (Turnitin, DoiT); màn hình cấu hình loại nhận nộp.
 - Xoá hẳn một tệp đã tải (hiện chỉ thay bằng phiên bản mới); sinh viên tự rút bản nộp.
 - Lấy tên GVHD từ Quản lý đào tạo thay vì sinh viên tự nhập email.
-- Chạy bài thử trình duyệt `apps/admin/test/luan-van.mjs` (gọi từ `tron-luong.mjs`): đã viết, chưa chạy vì máy làm việc không có Chrome.
 - Phân trang hàng chờ của thư viện (hiện tối đa 200 dòng mỗi trạng thái).

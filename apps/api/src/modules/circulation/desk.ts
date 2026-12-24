@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, HttpException, Inject, Injectabl
 import type { Principal } from '../../auth/public.js';
 import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
 import { AFFILIATIONS, fineFor, LOAN_TYPES, pickRule, type Rule } from './rules.js';
 
@@ -406,6 +407,7 @@ export class Desk {
   }
 
   /** Việc nền: đặt trước quá hạn lấy thì hết hiệu lực, cuốn sách chuyển cho người kế tiếp. */
+  @BackgroundJob({ name: 'Chuyển đặt trước quá hạn lấy', everyMs: 10 * 60_000, scope: 'tenant', drain: true })
   expireHolds(): Promise<number> {
     return this.db.transaction(async (tx) => {
       const gone = await tx.query<{ itemId: string }>(sql`
@@ -418,6 +420,7 @@ export class Desk {
   }
 
   /** Việc nền (docs/03, mục 3.4): lượt đã trả quá 90 ngày, của người hết nợ, bỏ liên kết tới người. */
+  @BackgroundJob({ name: 'Ẩn danh lượt mượn cũ', everyMs: 10 * 60_000, scope: 'tenant', drain: true })
   anonymize(): Promise<number> {
     return this.db.transaction(async (tx) => {
       const rows = await tx.query(sql`

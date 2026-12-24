@@ -43,7 +43,7 @@ jobs:
           fi
           files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
           echo "$files"
-          # mã: mọi thứ ngoài tài liệu Markdown (docs/database là schema.sql, verify.sql: tính là mã)
+          # mã: mọi thứ ngoài tài liệu Markdown (docs/database là lược đồ và bài kiểm tra: tính là mã)
           if echo "$files" | grep -vE '^(docs/.*\.md|[^/]*\.md)$' | grep -q .; then code=true; else code=false; fi
           if echo "$files" | grep -qE '^docs/database/'; then schema=true; else schema=false; fi
           if echo "$files" | grep -qE '\.md$'; then docs=true; else docs=false; fi
@@ -126,10 +126,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Nạp schema.sql
-        run: psql -v ON_ERROR_STOP=1 -f docs/database/schema.sql
-      - name: Chạy verify.sql
-        run: psql -v ON_ERROR_STOP=1 -f docs/database/verify.sql
+      - name: Nạp lược đồ rồi chạy kiểm tra trên CSDL tạm
+        run: node scripts/db.mjs verify
 
   links:
     name: Liên kết trong tài liệu
@@ -142,11 +140,4 @@ jobs:
         with:
           persist-credentials: false
       - name: Kiểm tra liên kết tương đối trong Markdown
-        run: |
-          while IFS= read -r f; do
-            d=$(dirname "$f")
-            grep -oE '\]\(([^)#:]+)(#[^)]*)?\)' "$f" | sed -E 's/^\]\(([^)#]+).*/\1/' | while IFS= read -r l; do
-              [ -e "$d/$l" ] || { echo "::error file=$f::liên kết hỏng: $l"; echo x > /tmp/fail; }
-            done
-          done < <(git ls-files '*.md')
-          [ ! -e /tmp/fail ]
+        run: node scripts/kiem-lien-ket.mjs

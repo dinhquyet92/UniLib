@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export async function quanTriTruong({ open, shot, admin, adminPort, slug, sql, idp }) {
+export default async function quanTriTruong({ open, shot, admin, adminPort, slug, sql, idp }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
   sql(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES
          (${tenant}, 'QT-1', 'Hoàng Quản Trị'), (${tenant}, 'NV-QT', 'Lý Nhân Viên Mới')`);

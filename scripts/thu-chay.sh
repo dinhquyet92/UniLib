@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dựng một CSDL trống từ schema.sql, chạy verify.sql, tạo trường đầu tiên, rồi chạy
+# Dựng một CSDL trống từ docs/database/schema, chạy docs/database/verify, tạo trường đầu tiên, rồi chạy
 # bản build của API, worker và cổng web rồi gọi thử: đăng nhập với máy chủ định danh giả, tìm tài liệu, đọc online bằng trình duyệt thật.
 # Cần: psql, curl, Valkey (VALKEY_URL, mặc định 127.0.0.1:6379), OpenSearch (OPENSEARCH_URL,
 # mặc định http://127.0.0.1:9200), SeaweedFS và ClamAV của compose.yaml, Chrome (hoặc CHROMIUM_PATH), và đã chạy `pnpm build`.
@@ -27,9 +27,8 @@ export FILE_PROCESSOR_IMAGE="${FILE_PROCESSOR_IMAGE:-unilib/file-processor:dev}"
   || { echo "Thiếu ảnh $FILE_PROCESSOR_IMAGE: docker build -t $FILE_PROCESSOR_IMAGE apps/file-processor"; exit 1; }
 
 q -d postgres -c "CREATE DATABASE $db"
-q -d "$db" -f schema.sql
-q -d "$db" -f verify.sql 2>&1 | tee /tmp/$db.log | grep -E 'SAI|ERROR' && exit 1
-echo "verify.sql: $(grep -c 'OK  ' /tmp/$db.log) kiểm tra đạt"; rm -f /tmp/$db.log
+node ../../scripts/db.mjs apply "$db"
+node ../../scripts/db.mjs verify --db "$db"
 q -d "$db" -v ma=$ma1 -v ten='Trường Đại học [TÊN TRƯỜNG]' -v ten_mien=lib.truong1.example -v tien_to=20.500.99999 \
   -f seed-truong-dau-tien.sql
 

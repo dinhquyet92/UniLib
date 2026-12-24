@@ -1,6 +1,7 @@
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 import type { OnlineAccess } from '../access/public.js';
 import type { CatalogReader } from '../catalog/public.js';
 import { aliasOf, INDEX_BODY, INDEX_SCHEMA, toDocument } from './instance-index.js';
@@ -22,6 +23,7 @@ export class Indexer {
   ) {}
 
   /** Xử lý một lượt hàng đợi. Trả về số biểu ghi đã làm; 0 là đã hết việc. */
+  @BackgroundJob({ name: 'Chỉ mục tìm kiếm', everyMs: 2_000, scope: 'tenant', drain: true })
   async drain(): Promise<number> {
     const { slug } = this.tenants.require();
     if ((this.checked.get(slug) ?? 0) < Date.now() - RECHECK_MS) {

@@ -183,7 +183,7 @@ Các bảng `course.course`, `course.section`, `course.enrolment`, `course.readi
 | `reading_item.suggested_id`, `rejected_ids`, `matched_by` | Gợi ý chờ thủ thư; gợi ý đã bị từ chối; ai gắn biểu ghi (`isbn`, `librarian`) |
 | Chỉ mục duy nhất một phần trên `(course_id, section_id, instance_id)` | Một biểu ghi một lần trong một danh mục |
 
-Ràng buộc trong CSDL, đều có kiểm tra trong `verify.sql`: dòng không có biểu ghi thì phải có nguyên văn đề cương; đã gắn biểu ghi thì không còn gợi ý; `citation_key` duy nhất trong một học phần.
+Ràng buộc trong CSDL, đều có kiểm tra trong `docs/database/verify/50-course.sql`: dòng không có biểu ghi thì phải có nguyên văn đề cương; đã gắn biểu ghi thì không còn gợi ý; `citation_key` duy nhất trong một học phần.
 
 ## 15.9. Màn hình
 

@@ -1,12 +1,22 @@
 # 12. Tiến độ và việc tiếp theo
 
-Cập nhật: 24/12/2026, sau khi gộp sáu nhánh vào `develop` (việc nhỏ còn nợ, nộp và duyệt luận văn, mượn trả bản in, tìm kiếm và nhập liệu, OCR và toàn văn, học liệu theo học phần) và kiểm tra lại `develop`. Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
+Cập nhật: 24/12/2026. Tệp này là bảng tóm tắt, do người điều phối cập nhật khi gộp `develop` vào `main`; nhánh tính năng không sửa ([quy trình](quy-trinh-song-song.md)). Chi tiết "đã làm, chưa làm" nằm ở tài liệu của từng phần.
 
-**Đang ở đâu:** đã xong phần lớn giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình), đã có phần lõi mượn trả bản in của giai đoạn 2. Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
+**Đang ở đâu:** đã xong phần lớn giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình) và phần lõi mượn trả bản in của giai đoạn 2. Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
 
-**Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác. `main` chưa có các phần gộp ngày 24/12.
+**Bắt đầu từ đâu:** đọc [quy trình làm song song](quy-trinh-song-song.md), tìm phần của mình ở [chia thread](ke-hoach/chia-thread.md), tách nhánh từ `develop` mới nhất. Mọi phần ở mục 12.1 đã có trong `develop`.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, `develop` sau khi gộp cả sáu nhánh (24/12/2026): `pnpm typecheck`, `pnpm build` đạt; 340 bài thử đạt (auth 22, media-gateway 34, api 284); `verify.sql` 149 kiểm tra đạt; `scripts/thu-chay.sh` đạt mọi bước, gồm luận văn, học liệu, mượn trả, OCR và tiện ích tìm kiếm. Bài thử và `thu-chay.sh` đều chạy hai lần liên tiếp, cả hai lần đạt. Nếu `thu-chay.sh` báo SeaweedFS hết chỗ tạo vùng chứa, chạy SeaweedFS với `-volume.max` cao hơn bằng tệp compose riêng trên máy.
+**Kiểm tra:** `pnpm kiem-tra`, kết quả ghi ở từng pull request. Nếu bước trọn luồng báo SeaweedFS hết chỗ tạo vùng chứa, chạy SeaweedFS với `-volume.max` cao hơn bằng tệp compose riêng trên máy.
+
+| Giai đoạn | Trạng thái | Còn lại |
+|---|---|---|
+| 1. Kho số, tìm kiếm, đọc online, LMS, luận văn, học liệu | Phần mềm gần xong | Tồn đọng ở mục 12.2; một khoa dùng thật 4 tuần |
+| 2A. Mượn trả bản in | Xong phần lõi ([tài liệu 14](14-muon-tra.md)) | Quy chế thật của trường |
+| Nền làm song song | Xong ([quy trình](quy-trinh-song-song.md)) | |
+| 2B. Sự kiện, thông báo, không nợ, thanh toán, mượn trả nâng cao | Chưa làm | [Chia thread](ke-hoach/chia-thread.md), T1, T2, T5, T6, T7 |
+| 2C. SIP2, RFID, kiểm kê, mất mạng | Chưa làm | T9, T13 |
+| 3. Mua bổ sung, phân tích, trợ lý AI | Chưa làm | T8, T10, T11, T12 |
+| 4. Liên trường, di động | Chỉ viết đặc tả | T14 |
 
 ## 12.1. Đã làm
 
@@ -18,7 +28,7 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, `de
 | Biên mục, bản in, MARC 21, SRU | `modules/catalog`, `apps/admin` | [Biên mục: phần đã làm](02-chuc-nang.md#biên-mục-phần-đã-làm) |
 | Trình đọc PDF, mượn số, watermark | `modules/access`, `apps/media-gateway`, `apps/web` | [Mục 5.3](05-bao-mat.md#53-bảo-vệ-nội-dung-số) |
 | Thủ thư tải PDF, đặt quyền đọc | `modules/repository`, `apps/admin` | [Bản đọc online: phần đã làm](02-chuc-nang.md#bản-đọc-online-phần-đã-làm) |
-| Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
+| Nhật ký theo tháng, xuất và xoá một trường | `tenancy/audit-partitions.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
 | Gợi ý khi gõ, lọc theo khoa, trích dẫn APA, BibTeX, RIS | `modules/discovery`, `modules/catalog/citation.ts`, `apps/web` | [Mục 17.1 đến 17.3](17-tim-kiem-nhap-lieu.md). Chưa có MLA, Chicago, IEEE; luận văn chưa ghi cấp bậc, bài báo chưa có tên tạp chí |
@@ -26,7 +36,7 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, `de
 | Nhận diện, danh mục khoa cho quản trị trường | `modules/settings`, `apps/admin` | [Mục 17.5](17-tim-kiem-nhap-lieu.md#175-nhận-diện-trường), vai trò `tenant_admin`. Chưa tải logo, ảnh trang chủ |
 | Bộ sưu tập; khoa và bộ sưu tập của biểu ghi | `modules/catalog/collections.ts`, `apps/admin` | [Mục 17.6](17-tim-kiem-nhap-lieu.md#176-bộ-sưu-tập) |
 | Nộp và duyệt luận văn: sinh viên nộp, GVHD và thủ thư kho số duyệt, công bố | `modules/repository/submissions*.ts`, `apps/web/.../tai-khoan/luan-van`, `apps/admin/.../luan-van` | [Tài liệu 13](13-nop-duyet-luan-van.md); chưa xem trước toàn văn khi duyệt, chưa gửi email |
-| Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `worker.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
+| Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `tenancy/audit-partitions.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
 | Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
 | Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
 | Mượn trả bản in, đặt trước, phí, xác nhận không nợ (giai đoạn 2) | `modules/circulation`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` | [Tài liệu 14](14-muon-tra.md). Luật mượn mặc định là giả định, chưa có quy chế của trường. Chưa có API không nợ cho Quản lý đào tạo, cổng thanh toán, thông báo ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)) |
@@ -35,14 +45,10 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, `de
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
-Thứ tự là đề xuất dựa trên lộ trình, người dùng chưa chốt.
+Thứ tự và cách chia ở [kế hoạch giai đoạn 2 đến 4](ke-hoach/giai-doan-2-4.md). Còn lại của giai đoạn 1:
 
-Còn lại của **giai đoạn 1**:
-
-1. **Học liệu theo học phần, phần còn lại.** Bản đầu đã có ([tài liệu 15](15-hoc-lieu-hoc-phan.md)). Còn: giảng viên tự sắp theo tuần trên cổng bạn đọc, mức sử dụng dạng tổng hợp, webhook `readinglist.updated`, bộ đọc API thay cho CSV khi Quản lý đào tạo có API.
-2. ~~OCR tiếng Việt, làm sạch PDF, tìm trong toàn văn~~: đã làm (mục 12.1). Còn lệnh xử lý lại tài liệu đã vào kho trước đó.
-
-**Giai đoạn 2:** mượn trả bản in đã làm phần lõi (mục 12.1). Còn: API không nợ cho Quản lý đào tạo, thanh toán qua cổng hoặc VietQR, thông báo sắp đến hạn và sách đã về, lịch nghỉ lễ, mượn liên cơ sở, RFID và SIP2, kiểm kê, chế độ mất mạng ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)).
+- **Học liệu theo học phần** ([tài liệu 15](15-hoc-lieu-hoc-phan.md)): giảng viên tự sắp theo tuần trên cổng bạn đọc, mức sử dụng dạng tổng hợp, webhook `readinglist.updated`, bộ đọc API thay cho CSV khi Quản lý đào tạo có API.
+- **OCR** ([tài liệu 16](16-ocr-toan-van.md)): lệnh xử lý lại tài liệu đã vào kho trước khi có OCR.
 
 Việc nhỏ còn nợ:
 

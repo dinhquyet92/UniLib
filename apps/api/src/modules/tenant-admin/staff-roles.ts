@@ -1,8 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { RoleRegistry } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { audit, invalid } from '../catalog/public.js';
-import { ADMIN, isRole, ROLES } from './roles.js';
+
+export const ADMIN = 'tenant_admin';
 
 export interface GrantView {
   readonly id: string;
@@ -24,11 +26,14 @@ const refuse = (code: string, message: string) => new ConflictException({ code, 
  * được dữ liệu nghiệp vụ (docs/09, mục 9.5); mọi thay đổi vào nhật ký.
  */
 export class StaffRoles {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly roles: RoleRegistry,
+  ) {}
 
   view(me: string) {
     return this.db.transaction(async (tx) => ({
-      roles: Object.entries(ROLES).map(([role, info]) => ({ role, ...info })),
+      roles: this.roles.list(),
       libraries: await tx.query<{ id: string; name: Record<string, string> }>(sql`SELECT id, name FROM iam.library ORDER BY code`),
       grants: await this.grants(tx, me, null),
     }));
@@ -49,10 +54,11 @@ export class StaffRoles {
     const errors: Record<string, string> = {};
     const code = cleanCode(input.code);
     if (!code) errors.code = 'Hãy nhập mã cán bộ hoặc sinh viên';
-    if (!isRole(input.role)) errors.role = 'Hãy chọn vai trò';
+    const known = this.roles.get(input.role);
+    if (!known) errors.role = 'Hãy chọn vai trò';
     const libraryId = input.libraryId === null || input.libraryId === undefined || input.libraryId === '' ? null : String(input.libraryId);
     if (libraryId && !/^[0-9a-f-]{36}$/.test(libraryId)) errors.libraryId = 'Cơ sở không đúng';
-    if (libraryId && isRole(input.role) && !ROLES[input.role].perLibrary) errors.libraryId = 'Vai trò này luôn áp dụng cho cả trường';
+    if (libraryId && known && !known.perLibrary) errors.libraryId = 'Vai trò này luôn áp dụng cho cả trường';
     const expiresOn = input.expiresOn === null || input.expiresOn === undefined || input.expiresOn === '' ? null : String(input.expiresOn);
     if (expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) errors.expiresOn = 'Ngày hết hạn không đúng';
     if (Object.keys(errors).length) throw invalid(errors);

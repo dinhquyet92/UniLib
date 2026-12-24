@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/chep-pdfjs.mjs && next dev",
-    "build": "node scripts/chep-pdfjs.mjs && next build",
+    "gen": "node ../../scripts/gen-registry.mjs web",
+    "dev": "pnpm gen && node scripts/chep-pdfjs.mjs && next dev",
+    "build": "pnpm gen && node scripts/chep-pdfjs.mjs && next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "pnpm gen && next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/source-sans-3": "^5.3.2",

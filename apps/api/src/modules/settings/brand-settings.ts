@@ -21,7 +21,7 @@ export const ON_PRIMARY = '#ffffff';
 export const ON_ACCENT = '#23181a';
 export const MIN_CONTRAST = 4.5;
 
-/** Độ tương phản WCAG 2, cùng công thức với platform.contrast() trong schema.sql. */
+/** Độ tương phản WCAG 2, cùng công thức với platform.contrast() trong docs/database/schema/15-platform.sql. */
 export function contrast(a: string, b: string): number {
   const luminance = (hex: string) =>
     [0, 1, 2].reduce((sum, i) => {

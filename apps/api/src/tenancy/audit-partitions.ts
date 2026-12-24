@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { BackgroundJob } from '../jobs/background-job.js';
 import { needsWorker } from './tenant-directory.js';
 
 const WANTED = 3; // khớp platform.ensure_audit_partitions()
@@ -6,6 +7,16 @@ const WANTED = 3; // khớp platform.ensure_audit_partitions()
 /** Giữ cho nhật ký kiểm toán luôn có chỗ ghi các tháng tới và gỡ các tháng đã hết hạn lưu trữ. Chỉ worker gọi. */
 export class AuditPartitions {
   constructor(private readonly pool: Pool) {}
+
+  @BackgroundJob({ name: 'Phân vùng nhật ký kiểm toán', everyMs: 6 * 3_600_000, scope: 'global' })
+  async maintain(): Promise<void> {
+    const problems = [await this.ensure()];
+    const dropped = await this.dropExpired();
+    if (typeof dropped === 'string') problems.push(dropped);
+    else if (dropped > 0) console.log(`Đã gỡ ${dropped} phân vùng nhật ký quá 24 tháng`);
+    const text = problems.filter((problem) => problem !== null).join('\n');
+    if (text) throw new Error(text); // worker ghi lại và thử lại sớm
+  }
 
   /** Tạo phân vùng còn thiếu. Trả về null nếu đủ, nếu không thì là câu cảnh báo cho người vận hành. */
   async ensure(): Promise<string | null> {

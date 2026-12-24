@@ -2,15 +2,11 @@
 // tất cả trên màn hình; bạn đọc tìm không dấu, thấy bản in, đăng nhập, đọc online; thủ thư ngừng hay gỡ thì bạn đọc phải dừng.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, makeBook, startMedia } from '../../web/test/doc-online.mjs';
 import { banDocOnline, datQuyen } from './ban-doc-online.mjs';
-import { tienIch } from './tien-ich.mjs';
-import { luanVan } from './luan-van.mjs';
-import { quanTriTruong } from './quan-tri-truong.mjs';
-import { taiKhoanChuaKhop } from './tai-khoan-chua-khop.mjs';
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB_PORT = 3998;
@@ -114,10 +110,13 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     console.log('Trọn luồng: thủ thư nhập, công bố, tải PDF trên màn hình; bạn đọc tìm thấy và đọc; ngừng hay gỡ thì dừng ngay');
 
     await banDocOnline({ staff, online, secrets, sql, shot });
-    await luanVan({ open, shot, web, webPort: WEB_PORT, admin, adminPort, slug, sql, idp });
-    await taiKhoanChuaKhop({ open, shot, web, webPort: WEB_PORT, admin, adminPort, slug, sql, idp });
-    await quanTriTruong({ open, shot, admin, adminPort, slug, sql, idp });
-    await tienIch({ browser, open, staff, shot, sql, slug, web, webPort: WEB_PORT, admin, adminPort, secrets, recordWithCopies: id });
+    // Bài thử của từng tính năng: thêm tệp vào tinh-nang/ với `export default async function (chung)`, không sửa tệp này.
+    // Mỗi bài tự tạo dữ liệu của mình; chạy lần lượt theo tên tệp.
+    const chung = { browser, open, staff, shot, sql, slug, idp, web, webPort: WEB_PORT, admin, adminPort, secrets, recordWithCopies: id };
+    const folder = new URL('./tinh-nang/', import.meta.url);
+    for (const name of readdirSync(folder).filter((name) => name.endsWith('.mjs')).sort()) {
+      await (await import(new URL(name, folder).href)).default(chung);
+    }
   } finally {
     await browser.close();
     portal.kill();

@@ -71,7 +71,7 @@ Tác vụ nền cũng vậy: mỗi việc trong hàng đợi mang mã trường.
 
 - Migration tạo bảng mới phải gọi `tenancy.protect_all()`.
 - View phải có `security_invoker = true`; mặc định view chạy bằng quyền của chủ sở hữu. Không dùng materialized view cho dữ liệu của trường, vì RLS không áp dụng được cho nó.
-- Hàm `SECURITY DEFINER` chỉ nằm trong schema `tenancy` (ngoại lệ: `platform.ensure_audit_partitions()`), khoá `search_path`, không mở cho `PUBLIC` và phải có người duyệt. `verify.sql` giữ danh sách đã duyệt; thêm hàm mới mà không sửa danh sách thì CI báo lỗi.
+- Hàm `SECURITY DEFINER` chỉ nằm trong schema `tenancy` (ngoại lệ: `platform.ensure_audit_partitions()`), khoá `search_path`, không mở cho `PUBLIC` và phải có người duyệt. `docs/database/verify/99-ranh-gioi.sql` giữ danh sách đã duyệt; thêm hàm mới mà không sửa danh sách thì CI báo lỗi.
 - Cột dùng để tra cứu phải là kiểu có phép so sánh `LEAKPROOF`. `citext` không đạt nên dưới RLS chỉ mục trên cột đó không được dùng; vì vậy email lưu chữ thường trong cột `text`.
 
 > **Giới hạn cần biết.** RLS chống lỗi của lập trình viên, không chống được người đã chạy được SQL tuỳ ý bằng tài khoản ứng dụng: họ có thể tự đổi `app.tenant_id`. Vì vậy mọi truy vấn phải có tham số,
@@ -191,7 +191,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **134/134 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`database/verify/`](database/verify) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **149/149 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;
