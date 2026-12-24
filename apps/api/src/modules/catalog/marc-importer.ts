@@ -76,11 +76,13 @@ export class MarcImporter {
   recent() {
     return this.db.transaction((tx) =>
       tx.query(sql`
-        SELECT m.id, m.file_name AS "fileName", m.created_at AS "createdAt", m.undone_at AS "undoneAt", p.full_name AS by,
+        SELECT m.id, m.file_name AS "fileName", m.format, m.created_at AS "createdAt", m.undone_at AS "undoneAt", p.full_name AS by,
                (SELECT count(*)::int FROM catalog.instance i WHERE i.tenant_id = m.tenant_id AND i.import_id = m.id) AS records,
                (SELECT count(*)::int FROM catalog.instance i WHERE i.tenant_id = m.tenant_id AND i.import_id = m.id
                    AND i.version = 1 AND i.visibility = 'staff'
-                   AND NOT EXISTS (SELECT FROM catalog.item t WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id)) AS untouched
+                   AND NOT EXISTS (SELECT FROM catalog.item t WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id)
+                   AND NOT EXISTS (SELECT FROM repository.digital_object o WHERE o.tenant_id = i.tenant_id AND o.instance_id = i.id)
+                   AND NOT EXISTS (SELECT FROM repository.upload u WHERE u.tenant_id = i.tenant_id AND u.instance_id = i.id)) AS untouched
           FROM catalog.marc_import m JOIN iam.person p ON (p.tenant_id, p.id) = (m.tenant_id, m.created_by)
          ORDER BY m.id DESC LIMIT 10`),
     );
@@ -98,10 +100,13 @@ export class MarcImporter {
           DELETE FROM catalog.instance i
            WHERE import_id = ${id} AND version = 1 AND visibility = 'staff' AND first_public_at IS NULL
              AND NOT EXISTS (SELECT FROM catalog.item t WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id)
+             -- Đã gắn tệp số (thường là lần nhập bảng tính kèm ZIP): giữ lại, đếm vào "giữ lại".
+             AND NOT EXISTS (SELECT FROM repository.digital_object o WHERE o.tenant_id = i.tenant_id AND o.instance_id = i.id)
+             AND NOT EXISTS (SELECT FROM repository.upload u WHERE u.tenant_id = i.tenant_id AND u.instance_id = i.id)
           RETURNING id, title`);
       } catch (error) {
         if ((error as { code?: string }).code !== '23503') throw error;
-        throw new ConflictException({ code: 'in_use', message: 'Có biểu ghi trong lô đã được gắn tệp số hoặc đưa vào học phần, nên không hoàn tác được.' });
+        throw new ConflictException({ code: 'in_use', message: 'Có biểu ghi trong lô đã được đưa vào học phần, nên không hoàn tác được.' });
       }
       await tx.query(sql`UPDATE catalog.marc_import SET undone_at = now() WHERE id = ${id}`);
       await audit(tx, actorOf(user), 'catalog.import.undo', id, { file: batch.fileName, removed });

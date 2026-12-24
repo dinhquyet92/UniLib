@@ -17,7 +17,15 @@ export interface PolicySettings {
 export interface OnlineDocument {
   readonly id: string;
   readonly label: string;
-  readonly versions: { readonly version: number; readonly pages: number | null; readonly size: number; readonly hasText: boolean | null; readonly createdAt: string }[];
+  readonly versions: {
+    readonly version: number; readonly pages: number | null; readonly size: number; readonly hasText: boolean | null; readonly createdAt: string;
+    /** Làm sạch và OCR (docs/16). null: tệp vào kho khi chưa có bộ xử lý. */
+    readonly processing: {
+      readonly removed: Readonly<Record<string, number>>;
+      readonly ocr: { readonly tried: number; readonly recognised: number; readonly skipped: number } | null;
+      readonly ocrProblem: string | null;
+    } | null;
+  }[];
   readonly policy: { readonly version: number; readonly settings: PolicySettings | null; readonly courses: number | null; readonly status: string };
 }
 export interface Upload {
@@ -134,4 +142,27 @@ export function showOnline(field: string, value: unknown): string | undefined {
     case 'affiliations': return value ? (value as string[]).map((group) => GROUPS[group] ?? group).join('; ') : 'Mọi nhóm';
     default: return undefined;
   }
+}
+
+const REMOVED: Record<string, string> = {
+  javascript: 'mã JavaScript', attachments: 'tệp đính kèm', actions: 'hành động tự chạy', forms: 'biểu mẫu XFA', media: 'âm thanh, video nhúng',
+};
+
+/** Câu cho thủ thư về việc làm sạch và OCR của một phiên bản. */
+export function processingNotes(processing: OnlineDocument['versions'][number]['processing']): { info: string[]; warning: string | null } {
+  if (!processing) return { info: [], warning: null };
+  const info: string[] = [];
+  const removed = Object.keys(processing.removed).map((kind) => REMOVED[kind] ?? kind);
+  if (removed.length) info.push(`Bản đọc đã gỡ ${removed.join(', ')}. Bản gốc giữ nguyên trong kho lưu trữ.`);
+  const { ocr } = processing;
+  if (ocr) {
+    const missed = ocr.tried - ocr.recognised;
+    info.push(`Đã nhận dạng chữ (OCR) ${ocr.recognised} trang ảnh${missed ? `, ${missed} trang không đọc ra chữ` : ''}. Bạn đọc tìm được trong nội dung.`);
+  }
+  const warning = processing.ocrProblem
+    ? 'Chưa nhận dạng được chữ vì bản quét quá nặng hoặc quá lâu. Bản đọc vẫn mở được nhưng chưa tìm trong nội dung được; có thể tách nhỏ tệp rồi tải phiên bản mới.'
+    : ocr?.skipped
+      ? `Còn ${ocr.skipped} trang chưa nhận dạng vì tệp vượt giới hạn số trang được OCR. Có thể tách tệp rồi tải lại.`
+      : null;
+  return { info, warning };
 }

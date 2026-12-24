@@ -99,6 +99,28 @@ BEGIN
    WHERE id = tenancy.current_tenant() AND status = 'closing' AND closing_at <= now() - interval '5 minutes';
   IF NOT FOUND THEN RAISE EXCEPTION 'tenant not ready to export' USING ERRCODE = 'P0001'; END IF;
 END $$;
+-- Quản trị trường đổi cấu hình đăng nhập của chính trường mình (docs/18, mục 18.4): chỉ dòng 'oidc' của trường đang
+-- đặt trong giao dịch, chỉ các khoá đã biết, và chỉ khi cấu hình vẫn đúng là bản người sửa đã xem (p_expected), để hai
+-- người sửa cùng lúc không đè nhau. API chỉ gọi hàm này từ endpoint của vai trò tenant_admin; unilib_platform không gọi được.
+CREATE FUNCTION tenancy.set_login_config(p_expected jsonb, p_config jsonb) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k text;
+BEGIN
+  IF tenancy.current_tenant() IS NULL THEN RAISE EXCEPTION 'tenant not set' USING ERRCODE = 'P0001'; END IF;
+  IF jsonb_typeof(p_config) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'login config must be an object' USING ERRCODE = '22023'; END IF;
+  FOR k IN SELECT jsonb_object_keys(p_config) LOOP
+    IF k NOT IN ('issuer','web_client_id','admin_client_id','code_claim','scope','second_factors') THEN
+      RAISE EXCEPTION 'unknown login config key %', k USING ERRCODE = '22023';
+    END IF;
+  END LOOP;
+  IF NOT (p_config ? 'issuer' AND p_config ? 'web_client_id' AND p_config ? 'code_claim')
+     OR (p_config ? 'admin_client_id' AND jsonb_array_length(coalesce(p_config->'second_factors', '[]')) = 0) THEN
+    RAISE EXCEPTION 'login config incomplete' USING ERRCODE = '22023';
+  END IF;
+  UPDATE tenancy.integration SET config = p_config
+   WHERE tenant_id = tenancy.current_tenant() AND kind = 'oidc' AND config = p_expected;
+  IF NOT FOUND THEN RAISE EXCEPTION 'login config changed meanwhile' USING ERRCODE = 'P0001'; END IF;
+END $$;
 CREATE VIEW tenancy.my_tenant WITH (security_barrier) AS
   SELECT id, slug, name, handle_prefix, storage_bytes FROM tenancy.tenant
    WHERE id = tenancy.current_tenant();
@@ -170,6 +192,32 @@ CREATE TABLE iam.role_grant (                -- vai trò nghiệp vụ, có ph�
   FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library,
   FOREIGN KEY (tenant_id, granted_by) REFERENCES iam.person
 );
+
+-- Lần đăng nhập không nối được với hồ sơ nào (docs/18, mục 18.3): mã trong token không có trong iam.person,
+-- hoặc mã đó đã nối với một tài khoản đăng nhập khác. Mỗi tài khoản đăng nhập có tối đa một dòng đang chờ;
+-- đăng nhập lại thì cập nhật dòng đó. Tên và email lấy từ ID token, chỉ để thủ thư nhận ra người.
+CREATE TABLE iam.account_mismatch (
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  idp_subject   text NOT NULL,
+  code          text NOT NULL,
+  kind          text NOT NULL CHECK (kind IN ('not_found','conflict')),
+  claimed_name  text,
+  claimed_email text,
+  first_seen    timestamptz NOT NULL DEFAULT now(),
+  last_seen     timestamptz NOT NULL DEFAULT now(),
+  attempts      integer NOT NULL DEFAULT 1 CHECK (attempts > 0),
+  resolution    text CHECK (resolution IN ('linked','relinked','auto_linked','dismissed')),
+  resolved_at   timestamptz,
+  resolved_by   uuid,                        -- NULL khi tự nối được ở lần đăng nhập sau
+  person_id     uuid,                        -- hồ sơ đã nối, nếu có
+  note          text CHECK (length(note) <= 500),
+  CHECK ((resolution IS NULL) = (resolved_at IS NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, resolved_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE SET NULL (person_id)
+);
+CREATE UNIQUE INDEX account_mismatch_open ON iam.account_mismatch (tenant_id, idp_subject) WHERE resolved_at IS NULL;
 
 -- ============================================================ CATALOG
 CREATE SCHEMA catalog;
@@ -696,6 +744,7 @@ CREATE TABLE course.course (
   code        text NOT NULL,
   title       jsonb NOT NULL,
   org_unit    text,
+  synced_at   timestamptz,                   -- lần cuối nhận từ Quản lý đào tạo (CSV hoặc API)
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, code)
 );
@@ -707,11 +756,14 @@ CREATE TABLE course.section (                -- lớp học phần theo học k�
   lti_context  text,                         -- khoá từ LMS: "{iss}|{deployment}|{context}"
   term         text NOT NULL,
   valid        daterange NOT NULL,
+  planned_size integer CHECK (planned_size >= 0),  -- sĩ số dự kiến, dùng khi chưa có danh sách lớp
+  synced_at    timestamptz,
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, course_id) REFERENCES course.course,
   UNIQUE (tenant_id, external_id),
   UNIQUE (tenant_id, lti_context)
 );
+CREATE INDEX ON course.section (tenant_id, course_id);
 CREATE TABLE course.enrolment (
   tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   section_id  uuid NOT NULL,
@@ -723,23 +775,57 @@ CREATE TABLE course.enrolment (
 );
 CREATE INDEX ON course.enrolment (tenant_id, person_id);
 
+-- Mỗi lần nhận dữ liệu học phần: tệp CSV do thủ thư nhập, hoặc sau này một lần đồng bộ qua API (docs/15).
+CREATE TABLE course.feed_import (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id          uuid NOT NULL DEFAULT uuidv7(),
+  kind        text NOT NULL CHECK (kind IN ('sections','enrolments','readings')),
+  source      text NOT NULL DEFAULT 'csv' CHECK (source IN ('csv','api')),
+  file_name   text,
+  summary     jsonb NOT NULL DEFAULT '{}',   -- số dòng thêm, sửa, bỏ qua
+  created_by  uuid,                          -- NULL: việc nền
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person,
+  CHECK ((source = 'csv') = (created_by IS NOT NULL AND file_name IS NOT NULL))
+);
+
+-- Một dòng của danh mục học liệu. Dòng từ đề cương giữ nguyên văn (citation) kể cả khi kho chưa có tài liệu đó.
 CREATE TABLE course.reading_item (
-  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
-  id           uuid NOT NULL DEFAULT uuidv7(),
-  course_id    uuid NOT NULL,
-  section_id   uuid,                           -- NULL = áp dụng cho mọi lớp
-  instance_id  uuid NOT NULL,
-  requirement  text NOT NULL CHECK (requirement IN ('textbook','required','recommended')),
-  locator      text,                         -- 'Chương 3, tr. 45-78'
-  week         smallint,
-  position     integer NOT NULL DEFAULT 0,
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  course_id     uuid NOT NULL,
+  section_id    uuid,                         -- NULL = áp dụng cho mọi lớp
+  instance_id   uuid,                         -- NULL = kho chưa có (hoặc chưa xác nhận)
+  requirement   text NOT NULL CHECK (requirement IN ('textbook','required','recommended')),
+  locator       text,                         -- 'Chương 3, tr. 45-78'
+  week          smallint CHECK (week BETWEEN 1 AND 60),
+  position      integer NOT NULL DEFAULT 0,
+  citation      jsonb,                        -- {title, authors[], year, publisher, isbn[]} như trong đề cương
+  citation_key  text,                         -- băm của mã học phần, nhan đề không dấu, năm, ISBN: nhập lại không trùng
+  suggested_id  uuid,                         -- biểu ghi gần giống, chờ thủ thư xác nhận
+  rejected_ids  uuid[] NOT NULL DEFAULT '{}', -- gợi ý thủ thư đã bảo không phải; không gợi ý lại
+  matched_by    text CHECK (matched_by IN ('isbn','librarian')),
+  import_id     uuid,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, course_id) REFERENCES course.course,
   FOREIGN KEY (tenant_id, section_id) REFERENCES course.section,
-  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance,
+  FOREIGN KEY (tenant_id, suggested_id) REFERENCES catalog.instance ON DELETE SET NULL (suggested_id),
+  FOREIGN KEY (tenant_id, import_id) REFERENCES course.feed_import,
+  UNIQUE (tenant_id, course_id, citation_key),
+  CHECK (instance_id IS NOT NULL OR citation IS NOT NULL),
+  CHECK (instance_id IS NULL OR suggested_id IS NULL),
+  CHECK ((instance_id IS NULL) = (matched_by IS NULL)),
+  CHECK (citation IS NULL OR coalesce(jsonb_typeof(citation -> 'title') = 'string', false))
 );
 CREATE INDEX ON course.reading_item (tenant_id, course_id, section_id);
 CREATE INDEX ON course.reading_item (tenant_id, instance_id);
+-- Một biểu ghi chỉ một lần trong danh mục của một học phần (hay của một lớp).
+CREATE UNIQUE INDEX one_instance_per_list ON course.reading_item
+  (tenant_id, course_id, coalesce(section_id, '00000000-0000-0000-0000-000000000000'), instance_id)
+  WHERE instance_id IS NOT NULL;
 
 -- ============================================================ SPACE (phòng, chỗ ngồi)
 CREATE SCHEMA space;
@@ -918,7 +1004,7 @@ CREATE INDEX ON platform.audit_log (tenant_id, resource, at);  -- "ai đã sửa
 -- chồng lên khoảng đó. Phân vùng theo tháng do platform.ensure_audit_partitions() tạo (xem dưới).
 
 -- Chỉ thêm: chặn sửa/xoá. Tài khoản ứng dụng không phải chủ sở hữu bảng nên
--- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE.
+-- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE (xem drop_expired_audit_partitions).
 CREATE FUNCTION platform.reject_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
@@ -1073,7 +1159,7 @@ $$;
 --   * ATTACH chỉ khoá nhẹ bảng cha: thao tác đang ghi nhật ký không phải chờ. PARTITION OF thì khoá hẳn.
 --   * Đủ phân vùng rồi thì không khoá gì. Hai worker gọi cùng lúc thì lần lượt; chờ quá 3 giây thì
 --     báo lỗi để lần sau thử lại, không bắt ai chờ theo.
--- Hết hạn lưu trữ thì DETACH rồi DROP cả phân vùng, không DELETE.
+-- Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE (platform.drop_expired_audit_partitions(), dưới).
 CREATE FUNCTION platform.ensure_audit_partitions() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '3s' AS $$
 DECLARE this_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC'); m timestamp; part text;
@@ -1093,6 +1179,36 @@ BEGIN
   RETURN platform.audit_months_ahead();
 END $$;
 SELECT platform.ensure_audit_partitions();
+
+-- Gỡ phân vùng đã quá hạn lưu trữ 24 tháng (docs/03, mục 3.4), trả về số phân vùng đã gỡ. Worker gọi
+-- cùng lúc với hàm trên. Cố ý không có tham số, cùng lý do: người gọi không chọn được bảng hay thời hạn.
+--   * Chỉ gỡ phân vùng có cả tháng nằm trước mốc "đầu tháng này theo giờ UTC lùi 24 tháng", nên luôn còn
+--     đủ 24 tháng trọn vẹn cộng tháng đang chạy. Kiểm cả tên lẫn ranh giới thật của phân vùng.
+--   * DROP một phân vùng phải khoá hẳn bảng cha. Lúc chờ khoá, thao tác ghi nhật ký mới cũng phải chờ theo,
+--     nên chỉ chờ tối đa 1 giây rồi báo lỗi để lần sau thử lại. Không có gì để gỡ thì không khoá gì.
+--   * DROP chứ không DELETE: trigger chỉ thêm vẫn chặn mọi lệnh xoá từng dòng.
+CREATE FUNCTION platform.drop_expired_audit_partitions() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '1s' AS $$
+DECLARE
+  keep_from timestamptz := (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '24 months') AT TIME ZONE 'UTC';
+  part regclass; n integer := 0;
+BEGIN
+  FOR part IN
+    SELECT c.oid::regclass FROM pg_catalog.pg_inherits h
+      JOIN pg_catalog.pg_class c ON c.oid = h.inhrelid
+      JOIN pg_catalog.pg_namespace s ON s.oid = c.relnamespace
+     WHERE h.inhparent = 'platform.audit_log'::regclass AND s.nspname = 'platform'
+       AND c.relname ~ '^audit_log_[0-9]{6}$'
+       AND to_timestamp(substr(c.relname, 11), 'YYYYMM')::timestamp AT TIME ZONE 'UTC' < keep_from
+       AND (regexp_match(pg_catalog.pg_get_expr(c.relpartbound, c.oid), 'TO \(''([^'']+)''\)'))[1]::timestamptz <= keep_from
+     ORDER BY c.relname
+  LOOP
+    IF n = 0 THEN PERFORM pg_advisory_xact_lock(hashtextextended('platform.audit_log', 0)); END IF;
+    EXECUTE format('DROP TABLE %s', part);
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END $$;
 
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 
@@ -1135,12 +1251,12 @@ GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 -- trường đó, tức xem được dữ liệu nghiệp vụ. Cấu hình đăng nhập là việc của quản trị trường.
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain TO unilib_platform;
 GRANT DELETE ON tenancy.domain TO unilib_platform;
-REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants(), tenancy.closing_tenant(text),
-  tenancy.mark_exported(), platform.ensure_audit_partitions() FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION tenancy.resolve(text) TO unilib_app;
+REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.set_login_config(jsonb, jsonb), tenancy.active_tenants(), tenancy.closing_tenant(text),
+  tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.set_login_config(jsonb, jsonb) TO unilib_app;
 -- API không liệt kê được các trường: chỉ tra được trường của tên miền đang gọi.
 GRANT  EXECUTE ON FUNCTION tenancy.active_tenants(), tenancy.closing_tenant(text),
-  tenancy.mark_exported(), platform.ensure_audit_partitions() TO unilib_worker;
+  tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() TO unilib_worker;
 
 -- Xoá hẳn một trường. Chỉ superuser chạy được (cần tắt trigger và khoá ngoại), chỉ khi
 -- trường đã ở trạng thái 'closing' đủ 30 ngày và sổ phí phạt, nhật ký đã xuất sau khi đóng
@@ -1172,5 +1288,226 @@ BEGIN
   PERFORM set_config('session_replication_role', 'origin', true);
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
+
+-- ============================================================ TÌM KIẾM VÀ NHẬP LIỆU (docs/17)
+-- Thêm sau cùng để ít đụng phần khác. Chạy bằng chủ sở hữu, sau ALTER DEFAULT PRIVILEGES nên tự có quyền cho unilib_app.
+
+-- Danh mục khoa, viện. iam.affiliation.org_unit và course.course.org_unit vốn đã ghi mã khoa dạng chữ.
+CREATE TABLE iam.org_unit (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  code        text NOT NULL CHECK (code ~ '^[A-Za-z0-9._-]{1,30}$'),
+  name        jsonb NOT NULL CHECK (name ? 'vi' AND length(name->>'vi') BETWEEN 1 AND 200),
+  active      boolean NOT NULL DEFAULT true,  -- ngừng dùng: tài liệu cũ giữ khoa, không chọn cho tài liệu mới
+  position    integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (tenant_id, code)
+);
+-- Khoa của tài liệu: khoá luận, luận văn, giáo trình do khoa biên soạn. Mã khoa không đổi được, nên không cần ON UPDATE.
+ALTER TABLE catalog.instance ADD COLUMN org_unit text;
+ALTER TABLE catalog.instance ADD FOREIGN KEY (tenant_id, org_unit) REFERENCES iam.org_unit;
+CREATE INDEX ON catalog.instance (tenant_id, org_unit) WHERE org_unit IS NOT NULL;
+CREATE FUNCTION iam.keep_org_unit_code() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.code <> OLD.code THEN RAISE EXCEPTION 'org unit code is immutable' USING ERRCODE = 'P0001'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER org_unit_keep_code BEFORE UPDATE OF code ON iam.org_unit FOR EACH ROW
+  EXECUTE FUNCTION iam.keep_org_unit_code();
+
+-- Lần nhập từ tệp MARC hay từ bảng tính (Excel, CSV). Hoàn tác dùng chung.
+ALTER TABLE catalog.marc_import ADD COLUMN format text NOT NULL DEFAULT 'marc' CHECK (format IN ('marc','sheet'));
+
+-- Bộ sưu tập không được là cha của chính nó, kể cả qua nhiều cấp.
+CREATE FUNCTION catalog.no_collection_cycle() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.parent_id IS NOT NULL AND EXISTS (
+       WITH RECURSIVE up AS (
+         SELECT id, parent_id FROM catalog.collection WHERE tenant_id = NEW.tenant_id AND id = NEW.parent_id
+         UNION
+         SELECT c.id, c.parent_id FROM catalog.collection c JOIN up ON c.tenant_id = NEW.tenant_id AND c.id = up.parent_id)
+       SELECT FROM up WHERE id = NEW.id) THEN
+    RAISE EXCEPTION 'collection cycle' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER collection_no_cycle BEFORE INSERT OR UPDATE OF parent_id ON catalog.collection FOR EACH ROW
+  EXECUTE FUNCTION catalog.no_collection_cycle();
+
+DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
+-- ============================================================ NỘP VÀ DUYỆT LUẬN VĂN (docs/13)
+-- Thêm sau cùng để ít đụng các phần khác. Bảng mới phải tự gọi tenancy.protect vì protect_all đã chạy.
+
+-- Loại tài liệu nhận nộp. Trường khai lúc cài đặt; chưa có màn hình.
+CREATE TABLE repository.submission_target (
+  tenant_id        uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id               uuid NOT NULL DEFAULT uuidv7(),
+  collection_id    uuid NOT NULL,             -- công bố xong thì vào bộ sưu tập này
+  degree           text NOT NULL CHECK (degree IN ('bachelor','master','doctor')),
+  label            jsonb NOT NULL,            -- {"vi": "Luận văn thạc sĩ"}
+  open             boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, collection_id) REFERENCES catalog.collection
+);
+
+ALTER TABLE repository.submission
+  ADD COLUMN target_id    uuid,
+  ADD COLUMN advisor_id   uuid,
+  ADD COLUMN access       jsonb,              -- quyền đọc thủ thư đặt khi duyệt, áp vào tài liệu số lúc công bố
+  ADD COLUMN created_at   timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN submitted_at timestamptz,        -- lần nộp đầu: từ đây GVHD và thư viện mới thấy
+  ADD COLUMN published_at timestamptz,
+  ADD FOREIGN KEY (tenant_id, target_id) REFERENCES repository.submission_target,
+  ADD FOREIGN KEY (tenant_id, advisor_id) REFERENCES iam.person,
+  ADD CHECK (state = 'draft' OR submitted_at IS NOT NULL),
+  ADD CHECK (state = 'draft' OR advisor_id IS NOT NULL),
+  ADD CHECK (advisor_id IS DISTINCT FROM submitter_id),
+  ADD CHECK (state NOT IN ('approved','published') OR access IS NOT NULL),
+  ADD CHECK (state <> 'published' OR published_at IS NOT NULL);
+CREATE UNIQUE INDEX one_submission_per_instance ON repository.submission (tenant_id, instance_id);
+CREATE INDEX ON repository.submission (tenant_id, submitter_id);
+CREATE INDEX ON repository.submission (tenant_id, advisor_id) WHERE advisor_id IS NOT NULL;
+
+-- Đã công bố hoặc đã từ chối là xong: không quay lại trạng thái khác.
+CREATE FUNCTION repository.submission_final() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.state IN ('published','rejected') AND NEW.state IS DISTINCT FROM OLD.state THEN
+    RAISE EXCEPTION 'submission % is final', OLD.id USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER submission_final BEFORE UPDATE OF state ON repository.submission
+  FOR EACH ROW EXECUTE FUNCTION repository.submission_final();
+
+-- Lịch sử duyệt. Chỉ thêm, không sửa, không xoá.
+CREATE TABLE repository.submission_event (
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  submission_id uuid NOT NULL,
+  actor_id      uuid NOT NULL,
+  from_state    text NOT NULL,
+  to_state      text NOT NULL,
+  note          text CHECK (length(note) <= 4000),
+  at            timestamptz NOT NULL DEFAULT now(),
+  CHECK (to_state NOT IN ('changes_requested','rejected') OR length(trim(note)) > 0),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, submission_id) REFERENCES repository.submission,
+  FOREIGN KEY (tenant_id, actor_id) REFERENCES iam.person
+);
+CREATE INDEX ON repository.submission_event (tenant_id, submission_id, at);
+CREATE TRIGGER submission_event_append_only BEFORE UPDATE OR DELETE ON repository.submission_event
+  FOR EACH ROW EXECUTE FUNCTION platform.reject_change();
+
+-- Biểu ghi của bản nộp chỉ được công khai khi bản nộp đã được thư viện duyệt, kể cả từ màn hình biên mục.
+CREATE FUNCTION repository.guard_submission_publish() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT FROM repository.submission s
+              WHERE s.tenant_id = NEW.tenant_id AND s.instance_id = NEW.id
+                AND s.state NOT IN ('approved','published')) THEN
+    RAISE EXCEPTION 'instance % belongs to a submission not yet approved', NEW.id USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER guard_submission_publish BEFORE UPDATE OF visibility ON catalog.instance
+  FOR EACH ROW WHEN (NEW.visibility = 'public' AND OLD.visibility <> 'public')
+  EXECUTE FUNCTION repository.guard_submission_publish();
+
+SELECT tenancy.protect('repository.submission_target');
+SELECT tenancy.protect('repository.submission_event');
+
+-- ============================================================ MƯỢN TRẢ (giai đoạn 2, docs/14-muon-tra.md)
+-- Thêm sau, chưa có migration vì chưa cài thật ở đâu. Các con số mặc định là giả định, sửa theo quy chế của trường.
+ALTER TABLE circulation.rule
+  ADD COLUMN max_holds        integer       NOT NULL DEFAULT 5 CHECK (max_holds >= 0),
+  ADD COLUMN hold_pickup_days integer       NOT NULL DEFAULT 3 CHECK (hold_pickup_days BETWEEN 1 AND 60),
+  ADD COLUMN max_debt         numeric(12,0) NOT NULL DEFAULT 0 CHECK (max_debt >= 0),   -- nợ vượt mức này thì chặn mượn
+  ADD COLUMN lost_fee         numeric(12,0) NOT NULL DEFAULT 0 CHECK (lost_fee >= 0),   -- gợi ý phí mất sách
+  ADD CHECK (loan_days BETWEEN 0 AND 366),
+  ADD CHECK (fine_cap IS NULL OR fine_cap >= fine_per_day);
+
+-- Lượt mượn đóng vì trả hay vì mất. Có returned_at thì phải có outcome, và ngược lại.
+ALTER TABLE circulation.loan
+  ADD COLUMN outcome text CHECK (outcome IN ('returned','lost')),
+  ADD CONSTRAINT loan_outcome CHECK ((returned_at IS NULL) = (outcome IS NULL));
+
+ALTER TABLE circulation.ledger ADD COLUMN note text CHECK (length(note) <= 500);  -- lý do miễn giảm
+-- Trả hai lần, hay hai quầy cùng nhận trả, không phạt hai lần.
+CREATE UNIQUE INDEX one_fine_per_loan ON circulation.ledger (tenant_id, loan_id) WHERE kind = 'fine';
+CREATE UNIQUE INDEX one_lost_fee_per_loan ON circulation.ledger (tenant_id, loan_id) WHERE kind = 'lost_fee';
+CREATE INDEX ON circulation.hold (tenant_id, person_id) WHERE state IN ('waiting','ready');
+CREATE INDEX ON circulation.hold (tenant_id, pickup_until) WHERE state = 'ready';
+CREATE INDEX ON circulation.loan (tenant_id, returned_at) WHERE returned_at IS NOT NULL AND person_id IS NOT NULL;
+
+-- Cuốn đang giữ cho người đặt trước thì không ai khác mượn được, và cuốn đang được mượn thì không giữ cho ai được.
+-- Cả hai trigger khoá dòng catalog.item trước khi kiểm, nên hai giao dịch đến cùng lúc phải lần lượt.
+CREATE FUNCTION circulation.hold_ready_not_on_loan() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id AND instance_id = NEW.instance_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'hold item belongs to another instance' USING ERRCODE = 'UL203';
+  END IF;
+  IF EXISTS (SELECT FROM circulation.loan
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND returned_at IS NULL) THEN
+    RAISE EXCEPTION 'item is on loan' USING ERRCODE = 'UL202';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER hold_ready_not_on_loan BEFORE INSERT OR UPDATE OF state, item_id ON circulation.hold
+  FOR EACH ROW WHEN (NEW.state = 'ready') EXECUTE FUNCTION circulation.hold_ready_not_on_loan();
+
+CREATE FUNCTION circulation.loan_not_held_for_other() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id FOR UPDATE;
+  IF EXISTS (SELECT FROM circulation.hold
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state = 'ready'
+                AND person_id IS DISTINCT FROM NEW.person_id) THEN
+    RAISE EXCEPTION 'item is held for another reader' USING ERRCODE = 'UL201';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER loan_not_held_for_other BEFORE INSERT OR UPDATE OF item_id ON circulation.loan
+  FOR EACH ROW WHEN (NEW.returned_at IS NULL) EXECUTE FUNCTION circulation.loan_not_held_for_other();
+
+-- ============================================================ TOÀN VĂN (docs/16-ocr-toan-van.md)
+-- Thêm sau cùng để không đụng phần của module khác; cài mới thì chạy cùng tệp này.
+
+-- Kết quả của bộ xử lý cách ly cho bản đọc: {"removed": {"javascript": 1, ...}, "ocr": {"tried": 12,
+-- "recognised": 11, "skipped": 0, "engine": "..."}, "ocrProblem": null}. NULL: tệp vào kho khi chưa có bộ xử lý.
+ALTER TABLE repository.file ADD COLUMN processing jsonb;
+
+-- Chữ từng trang của bản đọc mới nhất mỗi tài liệu số, có sẵn trong PDF hoặc do OCR. Nguồn để dựng
+-- chỉ mục trang và đoạn trích; OpenSearch chỉ trả về mã. Có phiên bản mới thì chữ của bản cũ bị xoá.
+CREATE TABLE repository.page_text (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  file_id   uuid NOT NULL,
+  page      integer NOT NULL CHECK (page > 0),
+  body      text NOT NULL CHECK (length(body) BETWEEN 1 AND 20000),
+  PRIMARY KEY (tenant_id, file_id, page),
+  FOREIGN KEY (tenant_id, file_id) REFERENCES repository.file ON DELETE CASCADE
+);
+
+-- Bản đọc cần cập nhật trong chỉ mục trang. Trigger ghi cùng giao dịch, giống discovery.index_queue.
+CREATE TABLE discovery.page_queue (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  file_id   uuid NOT NULL,
+  token     uuid NOT NULL DEFAULT uuidv7(),
+  PRIMARY KEY (tenant_id, file_id)
+);
+CREATE INDEX page_queue_order ON discovery.page_queue (tenant_id, token);
+
+-- Theo câu lệnh, không theo dòng: một tệp 500 trang chỉ ghi một dòng hàng đợi.
+CREATE FUNCTION discovery.touch_pages() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO discovery.page_queue (tenant_id, file_id)
+  SELECT DISTINCT tenant_id, file_id FROM changed ORDER BY 1, 2
+  ON CONFLICT (tenant_id, file_id) DO UPDATE SET token = EXCLUDED.token;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER touch_pages_added AFTER INSERT ON repository.page_text
+  REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+CREATE TRIGGER touch_pages_removed AFTER DELETE ON repository.page_text
+  REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+
+SELECT tenancy.protect('repository.page_text');
+SELECT tenancy.protect('discovery.page_queue');
+GRANT SELECT, INSERT, UPDATE, DELETE ON repository.page_text, discovery.page_queue TO unilib_app;
 
 COMMIT;

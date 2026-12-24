@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (97/97 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (134/134 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
@@ -65,6 +65,8 @@ Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến c�
 | Luật | Cơ chế |
 |---|---|
 | Một cuốn chỉ có một lượt mượn mở | Chỉ mục duy nhất một phần `one_open_loan_per_item` |
+| Cuốn đang giữ cho người đặt trước thì người khác không mượn được; cuốn đang mượn thì không giữ được | Hai trigger khoá dòng bản in rồi kiểm ([mục 14.6](14-muon-tra.md#146-dữ-liệu)) |
+| Một lượt mượn chỉ bị phạt quá hạn một lần | Chỉ mục duy nhất một phần `one_fine_per_loan` |
 | Không vượt số bản số đồng thời | `access.borrow_digital()`, khoá dòng `policy` |
 | Hai lượt tải không nhận cùng một số phiên bản | Chỉ mục duy nhất một phần trên `repository.upload` |
 | Gọi mượn hai lần không tạo hai lượt | Trả về lượt đang mở |
@@ -92,7 +94,7 @@ Lịch sử đọc cho biết quan điểm, sức khoẻ, tôn giáo của một
 | Lượt mượn số | 30 ngày sau khi hết hạn | Như trên |
 | Nhật ký tìm kiếm | Không gắn danh tính ngay từ lúc ghi | Gộp thống kê sau 90 ngày |
 | Nhật ký phiên đọc (phát hiện lạm dụng) | 30 ngày | Xoá |
-| Nhật ký kiểm toán hành động quản trị | 24 tháng | Gỡ phân vùng theo tháng (hiện làm tay) |
+| Nhật ký kiểm toán hành động quản trị | 24 tháng | Worker tự gỡ cả phân vùng tháng |
 | Sổ phí phạt | Theo quy định kế toán của trường | Lưu trữ |
 | Tài khoản người rời trường | 12 tháng, sau đó chuyển `erased` | Thay thông tin nhận dạng bằng giá trị ngẫu nhiên |
 | Ghi chú, tủ sách | Đến khi chủ nhân xoá; cho xuất trước khi rời trường | Xoá |
@@ -102,6 +104,8 @@ Lịch sử đọc cho biết quan điểm, sức khoẻ, tôn giáo của một
 ```sql
 SELECT platform.audit_months_ahead();
 ```
+
+Cùng lượt đó worker gọi `platform.drop_expired_audit_partitions()` để gỡ các phân vùng có cả tháng nằm trước mốc "đầu tháng này (UTC) lùi 24 tháng", nên luôn còn đủ 24 tháng trọn vẹn cộng tháng đang chạy: dòng cũ nhất bị gỡ khi đã được từ 24 tới 25 tháng. Gỡ là `DROP` cả phân vùng, không xoá từng dòng. Lệnh này phải khoá hẳn bảng cha trong chốc lát, nên chỉ chờ khoá 1 giây; bảng đang bận thì ghi cảnh báo và thử lại sau 10 phút. Thời hạn 24 tháng nằm trong hàm, đổi thì phải sửa `schema.sql`. Trường đang rời đi cũng theo thời hạn này, nên bản xuất nhật ký ([mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) chỉ có tối đa khoảng 25 tháng gần nhất.
 
 Bạn đọc có thể tự bật "giữ lịch sử mượn của tôi" và tắt bất cứ lúc nào. Các thời hạn là đề xuất ban đầu, cần bộ phận pháp chế duyệt.
 

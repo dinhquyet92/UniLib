@@ -152,7 +152,7 @@ Màn hình quản trị nền tảng dùng tài khoản `unilib_platform`, chỉ
 CSDL giữ quy tắc này: `unilib_platform` chỉ chạm được `tenancy.tenant` và `tenancy.domain`. Nó không sửa được cấu hình đăng nhập, vì đổi được máy chủ định danh là giả được mọi tài khoản của trường.
 
 > **Giới hạn cần biết.** Người giữ tài khoản superuser của PostgreSQL, mật khẩu của `unilib_app`, `unilib_worker` hay máy chủ vẫn đọc được dữ liệu. Các mật khẩu này chỉ để trong Vault cho tiến trình dùng, không giao cho quản trị viên; mỗi lần lấy ra phải có hai người và để lại nhật ký.
-> **Chưa có** màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, nên hiện hai việc này vẫn phải chạy lệnh SQL lúc cài đặt.
+> Quản trị trường cấp vai trò và sửa cấu hình đăng nhập ở ứng dụng thủ thư ([mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường)), không tự cấp vai trò cho chính mình được. Cấu hình đăng nhập đi qua hàm hẹp `tenancy.set_login_config`, chỉ đổi dòng `oidc` của trường đang đặt; `unilib_platform` không gọi được. Quản trị trường đầu tiên vẫn cấp bằng SQL lúc cài đặt.
 
 ## 9.6. Thêm, khôi phục và gỡ một trường
 
@@ -191,7 +191,7 @@ Giấy phép tài liệu mua của nhà xuất bản thường theo từng trư�
 
 ## 9.8. Đã kiểm chứng
 
-[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **97/97 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
+[`verify.sql`](database/verify.sql) chạy bằng tài khoản ứng dụng `unilib_app` trên PostgreSQL 18.7: **134/134 kiểm tra đạt**. Phần ranh giới giữa các trường gồm:
 
 - trường 2 đếm **mọi** bảng nghiệp vụ và không thấy dòng nào của trường 1; quên đặt trường cũng thấy 0 dòng;
 - trường 2 không mượn được sách hay tài liệu số của trường 1 dù biết đúng mã;

@@ -19,6 +19,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     pagesPerHour: positive('READ_PAGES_PER_HOUR', env.READ_PAGES_PER_HOUR, 1000),
     /** Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. */
     allowHttp: env.ALLOW_HTTP === '1',
+    /**
+     * Bộ xử lý tệp cách ly: làm sạch PDF và OCR (docs/16). Không đặt ảnh: tệp có mã chạy bị từ chối,
+     * tệp quét vào kho không có lớp chữ, như trước khi có bộ xử lý.
+     */
+    fileProcessor: env.FILE_PROCESSOR_IMAGE
+      ? {
+          image: env.FILE_PROCESSOR_IMAGE,
+          /** docker hoặc podman, đường dẫn đầy đủ cũng được. */
+          runtime: env.FILE_PROCESSOR_RUNTIME || 'docker',
+          /** Ví dụ runsc (gVisor) để cách ly thêm một lớp nhân; trống là runtime mặc định. */
+          ociRuntime: env.FILE_PROCESSOR_OCI_RUNTIME || null,
+          cpus: positive('FILE_PROCESSOR_CPUS', env.FILE_PROCESSOR_CPUS, 2),
+          ocrMaxPages: positive('OCR_MAX_PAGES', env.OCR_MAX_PAGES, 2000),
+          ocrMinutes: positive('OCR_TIMEOUT_MINUTES', env.OCR_TIMEOUT_MINUTES, 120),
+        }
+      : null,
   };
 }
 

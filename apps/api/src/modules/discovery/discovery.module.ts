@@ -5,6 +5,7 @@ import { TenantContext } from '../../tenancy/tenant-context.js';
 import { AccessModule, OnlineAccess } from '../access/public.js';
 import { CatalogModule, CatalogReader } from '../catalog/public.js';
 import { CirculationModule, ItemStates } from '../circulation/public.js';
+import { SearchExtensions } from './extensions.js';
 import { Indexer } from './indexer.js';
 import { OpenSearch } from './opensearch.js';
 import { SearchController } from './search.controller.js';
@@ -23,9 +24,10 @@ const OPENSEARCH = Symbol('OPENSEARCH');
         return openSearchUrl ? new OpenSearch(openSearchUrl) : null;
       },
     },
+    { provide: SearchExtensions, useFactory: () => new SearchExtensions() }, // mỗi ứng dụng một chỗ cắm riêng
     {
       provide: SearchService,
-      inject: [TenantContext, CatalogReader, OnlineAccess, ItemStates, OPENSEARCH],
+      inject: [TenantContext, CatalogReader, OnlineAccess, ItemStates, OPENSEARCH, SearchExtensions],
       useFactory: (...args: ConstructorParameters<typeof SearchService>) => new SearchService(...args),
     },
     {
@@ -35,6 +37,6 @@ const OPENSEARCH = Symbol('OPENSEARCH');
         search && new Indexer(db, tenants, catalog, online, search),
     },
   ],
-  exports: [Indexer, SearchService],
+  exports: [Indexer, SearchService, SearchExtensions],
 })
 export class DiscoveryModule {}

@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang thiết kế. Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Chưa có mượn trả bản in, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** đang phát triển, giữa giai đoạn 1; đã chạy được trên máy phát triển, chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Chưa có nộp luận văn và mượn trả bản in, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -22,6 +22,12 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [10. Liên thông hệ sinh thái](docs/10-lien-thong-he-sinh-thai.md) | SSO, đồng bộ người dùng, tra cứu chéo, LTI, OAI-PMH, SCORM với LMS | Backend, đội LMS |
 | [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà schema.sql, đề xuất chỉnh | Backend |
 | [12. Tiến độ](docs/12-tien-do.md) | Đã làm, chưa làm, việc tiếp theo, đang chờ ai | Mọi người, và AI làm tiếp ([quy tắc](AGENTS.md)) |
+| [13. Nộp và duyệt luận văn](docs/13-nop-duyet-luan-van.md) | Quy trình, quyền, API, màn hình, tiêu chí nghiệm thu | Thư viện, backend |
+| [14. Mượn trả bản in](docs/14-muon-tra.md) | Luật mượn, mượn, trả, gia hạn, đặt trước, phí, xác nhận không nợ: quy trình, quyền, API, màn hình | Thư viện, backend |
+| [15. Học liệu theo học phần](docs/15-hoc-lieu-hoc-phan.md) | Nhập CSV từ Quản lý đào tạo, đối chiếu với kho, cảnh báo thiếu bản | Thư viện, backend |
+| [16. OCR và tìm trong toàn văn](docs/16-ocr-toan-van.md) | Bộ xử lý tệp cách ly, OCR tiếng Việt, làm sạch PDF, chỉ mục trang | Backend, DevOps, thư viện |
+| [17. Tìm kiếm và nhập liệu](docs/17-tim-kiem-nhap-lieu.md) | Gợi ý khi gõ, lọc theo khoa, trích dẫn, nhập bảng tính kèm ZIP, nhận diện, bộ sưu tập | Backend, frontend, thủ thư |
+| [18. Các việc nhỏ còn nợ](docs/18-viec-nho-con-no.md) | Gỡ nhật ký cũ, hạn mức dung lượng, tài khoản chưa khớp, phân quyền và đăng nhập cho quản trị trường | Backend, frontend, quản trị trường |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
 

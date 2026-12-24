@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { Reader, Refused } from '../../../../components/reader';
 import { readingObject, readingPosition } from '../../../../lib/reading-api';
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 const find = cache(readingObject);
 
@@ -13,12 +13,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: object?.title ? `Đọc: ${object.title}` : 'Đọc online', robots: { index: false } };
 }
 
-export default async function ReaderPage({ params }: Props) {
+export default async function ReaderPage({ params, searchParams }: Props) {
   const { id } = await params;
+  // Từ kết quả tìm trong nội dung: mở ở trang khớp và tìm sẵn từ đó (docs/16).
+  const { trang, tim } = await searchParams;
+  const start = typeof trang === 'string' && /^\d{1,5}$/.test(trang) ? Number(trang) : null;
+  const lookFor = typeof tim === 'string' && tim.trim() ? tim.trim().slice(0, 200) : null;
   const object = await find(id);
   if (!object) notFound();
   const title = object.title ?? 'Tài liệu đã gỡ';
   const back = object.title ? `/vi/tai-lieu/${object.instanceId}` : '/vi/tim-kiem';
   if (!object.allow) return <Refused reading={object} title={title} id={id} back={back} />;
-  return <Reader id={id} title={title} label={object.label} back={back} page={await readingPosition(id)} />;
+  return <Reader id={id} title={title} label={object.label} back={back} page={start ?? (await readingPosition(id))} find={lookFor} />;
 }

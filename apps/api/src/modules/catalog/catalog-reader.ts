@@ -22,6 +22,7 @@ export interface IndexableInstance extends InstanceCard {
   readonly identifiers: string[];
   readonly publicSince: string;
   readonly collections: string[];
+  readonly orgUnit: string | null;
 }
 
 /** Đọc danh mục. Không câu nào nhắc tới tenant_id: RLS lọc theo trường của giao dịch. */
@@ -49,7 +50,7 @@ export class CatalogReader {
     return this.db.transaction((tx) =>
       tx.query<IndexableInstance>(sql`
         SELECT id, kind, title, subtitle, language, published_year AS "publishedYear", abstract,
-               first_public_at::text AS "publicSince",
+               first_public_at::text AS "publicSince", org_unit AS "orgUnit",
                ARRAY(SELECT DISTINCT n FROM catalog.contribution c
                        LEFT JOIN catalog.authority a ON (a.tenant_id, a.id) = (c.tenant_id, c.authority_id),
                        unnest(ARRAY[c.display_name, a.label] || a.variants) n
@@ -63,6 +64,33 @@ export class CatalogReader {
                ARRAY(SELECT collection_id::text FROM catalog.instance_collection m
                       WHERE m.tenant_id = i.tenant_id AND m.instance_id = i.id) AS collections
           FROM catalog.instance i WHERE id = ANY(${ids}::uuid[]) AND visibility = 'public'`),
+    );
+  }
+
+  /** Gợi ý khi OpenSearch hỏng: đầu nhan đề không dấu, dùng chỉ mục (tenant_id, title_key); hoặc đúng ISBN, DOI. */
+  async titlePrefix(q: string, identifiers: readonly string[], limit: number): Promise<string[]> {
+    const rows = await this.db.transaction(async (tx) => {
+      await tx.query(sql`SELECT set_config('statement_timeout', '1000', true)`);
+      const [{ key = '' } = {}] = await tx.query<{ key: string }>(sql`SELECT catalog.title_key(${q}) AS key`);
+      // title_key chỉ còn chữ, số và dấu cách, nên không có % hay _ lọt vào mẫu LIKE. Mẫu là giá trị có sẵn
+      // (không phải biểu thức) để PostgreSQL dùng được chỉ mục cho phần đầu.
+      return tx.query<{ id: string }>(sql`
+        SELECT id FROM (
+          SELECT id, 0 AS rank, length(title) AS size FROM catalog.instance
+           WHERE visibility = 'public' AND id IN (SELECT instance_id FROM catalog.identifier WHERE value = ANY (${identifiers}))
+          UNION ALL
+          SELECT id, 1, length(title) FROM catalog.instance
+           WHERE visibility = 'public' AND ${key} <> '' AND title_key LIKE ${`${key}%`}
+        ) x ORDER BY rank, size, id DESC LIMIT ${limit}`);
+    });
+    return [...new Set(rows.map(({ id }) => id))];
+  }
+
+  /** Tên khoa theo mã, kể cả khoa đã ngừng dùng: tài liệu cũ vẫn lọc được theo khoa đó. */
+  orgUnits(codes: readonly string[]) {
+    return this.db.transaction((tx) =>
+      tx.query<{ code: string; name: { vi: string; en?: string }; position: number }>(sql`
+        SELECT code, name, position FROM iam.org_unit WHERE code = ANY (${codes}::text[])`),
     );
   }
 
@@ -102,6 +130,8 @@ export class CatalogReader {
     const [row] = await this.db.transaction((tx) =>
       tx.query(sql`
         SELECT id, kind, title, subtitle, language, publisher, published_year AS "publishedYear", abstract,
+               (SELECT jsonb_build_object('code', u.code, 'name', u.name) FROM iam.org_unit u
+                 WHERE (u.tenant_id, u.code) = (i.tenant_id, i.org_unit)) AS "orgUnit",
                coalesce((SELECT jsonb_agg(jsonb_build_object('name', display_name, 'role', role) ORDER BY position)
                   FROM catalog.contribution c WHERE c.tenant_id = i.tenant_id AND c.instance_id = i.id), '[]') AS contributors,
                ARRAY(SELECT a.label FROM catalog.instance_subject s

@@ -7,6 +7,8 @@ export interface PdfReport {
   readonly pages: number;
   /** false: bản quét chưa có lớp văn bản, trình đọc màn hình không đọc được. */
   readonly hasText: boolean;
+  /** Mã JavaScript, tệp đính kèm, hành động tự chạy: phải gỡ trước khi phát. Rỗng là không có. */
+  readonly active: readonly string[];
 }
 export type Inspection = ({ readonly ok: true } & PdfReport) | { readonly ok: false; readonly problem: string };
 
@@ -16,7 +18,7 @@ const TIMEOUT_MS = 5 * 60_000;
 /**
  * Mở thử PDF trong một tiến trình con bị tước quyền: chỉ đọc được thư viện PDF.js, không
  * ghi đĩa, không gọi chương trình khác, không thấy biến môi trường, có trần bộ nhớ và thời
- * gian. Vẫn còn mạng; bản dùng thật phải chạy trong container không mạng (docs/05 mục 5.4).
+ * gian. Vẫn còn mạng; phần nặng (làm sạch, OCR) chạy trong container không mạng (file-processor.ts).
  */
 export async function inspectPdf(content: AsyncIterable<Buffer>, size: number, signal?: AbortSignal): Promise<Inspection> {
   signal?.throwIfAborted();

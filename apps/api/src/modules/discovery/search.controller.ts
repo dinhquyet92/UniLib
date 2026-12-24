@@ -1,5 +1,5 @@
 import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
-import { Access } from '../../auth/public.js';
+import { Access, MaybeUser, type Principal } from '../../auth/public.js';
 import { KINDS, type KindGroup, MAX_PAGE, type Period, periods } from './query.js';
 import { SearchService } from './search.service.js';
 
@@ -9,10 +9,17 @@ type Raw = Record<string, string | string[] | undefined>;
 export class SearchController {
   constructor(@Inject(SearchService) private readonly search: SearchService) {}
 
-  /** ?q=&kind=thesis&period=recent&lang=vi&ready=1&sort=newest&page=2; kind, period, lang lặp lại được. */
-  @Get()
+  /** ?q=giao+tr. Câu ngắn quá, dài quá: danh sách rỗng, không báo lỗi. */
+  @Get('suggest')
   @Access('public')
-  run(@Query() raw: Raw) {
+  suggest(@Query('q') q: unknown) {
+    return this.search.suggest(typeof q === 'string' ? q : '');
+  }
+
+  /** ?q=&kind=thesis&period=recent&lang=vi&unit=CNTT&ready=1&sort=newest&page=2; kind, period, lang, unit lặp lại được. */
+  @Get()
+  @Access('anyone') // có token thì tìm thêm trong nội dung các tài liệu chỉ thành viên được đọc
+  run(@Query() raw: Raw, @MaybeUser() viewer: Principal | null) {
     const one = (name: string) => {
       const value = raw[name];
       if (Array.isArray(value)) throw new BadRequestException(`"${name}" chỉ dùng một lần`);
@@ -34,9 +41,10 @@ export class SearchController {
       kinds: many<KindGroup>('kind', (v) => Object.hasOwn(KINDS, v)),
       periods: many<Period>('period', (v) => Object.hasOwn(periods(), v)),
       languages: many('lang', (v) => /^[a-z]{2,3}$/.test(v)),
+      units: many('unit', (v) => /^[A-Za-z0-9._-]{1,30}$/.test(v)),
       ready: one('ready') === '1',
       sort,
       page,
-    });
+    }, viewer);
   }
 }

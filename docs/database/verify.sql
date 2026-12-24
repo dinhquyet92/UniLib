@@ -90,6 +90,36 @@ SELECT pg_temp.must_fail('Trả sách không thể trước lúc mượn', $q$
   UPDATE circulation.loan SET returned_at = checked_out_at - interval '1 day' $q$, '23514');
 SELECT pg_temp.must_fail('Số lần gia hạn không âm', $q$
   UPDATE circulation.loan SET renewals = -1 $q$, '23514');
+SELECT pg_temp.must_fail('Đóng lượt mượn phải ghi là trả hay mất', $q$
+  UPDATE circulation.loan SET returned_at = now() $q$, '23514');
+SELECT pg_temp.must_fail('Luật mượn: trần phạt không nhỏ hơn mức phạt một ngày', $q$
+  INSERT INTO circulation.rule (priority, max_loans, loan_days, max_renewals, fine_per_day, fine_cap)
+  VALUES (1, 5, 14, 2, 5000, 1000) $q$, '23514');
+INSERT INTO catalog.item (id, instance_id, library_id, barcode) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000a1', 'BC0002');
+SELECT pg_temp.must_fail('Cuốn đang có người mượn thì không giữ cho người đặt trước được', $q$
+  INSERT INTO circulation.hold (instance_id, person_id, pickup_library, item_id, state, pickup_until) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c1', 'ready', now() + interval '3 days') $q$, 'UL202');
+INSERT INTO circulation.hold (instance_id, person_id, pickup_library, item_id, state, pickup_until) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c2', 'ready', now() + interval '3 days');
+SELECT pg_temp.must_fail('Cuốn đang giữ cho người đặt trước thì người khác không mượn được', $q$
+  INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000003',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}') $q$, 'UL201');
+INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}');
+SELECT pg_temp.must_be('Chính người đặt trước mượn được cuốn đang giữ cho mình',
+  (SELECT count(*) FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2') = 1);
+UPDATE circulation.hold SET state = 'fulfilled' WHERE item_id = '00000000-0000-0000-0000-0000000000c2';
+INSERT INTO circulation.ledger (person_id, loan_id, kind, amount)
+  SELECT person_id, id, 'fine', 2000 FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.must_fail('Một lượt mượn chỉ bị phạt quá hạn một lần', $q$
+  INSERT INTO circulation.ledger (person_id, loan_id, kind, amount)
+  SELECT person_id, id, 'fine', 2000 FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2' $q$, '23505');
 
 -- Tìm kiếm -------------------------------------------------------------
 CREATE FUNCTION pg_temp.queued(change text) RETURNS boolean LANGUAGE plpgsql AS $$
@@ -170,6 +200,31 @@ SELECT pg_temp.must_be('Trang đang đọc dở: chỉ chủ nhân thấy và gh
 INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
   ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
 
+-- Toàn văn (docs/16) -------------------------------------------------------------
+INSERT INTO repository.digital_object (id, instance_id, label) VALUES
+  ('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000000b1', 'Bản quét');
+INSERT INTO repository.file (id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status, processing)
+VALUES ('00000000-0000-0000-0000-0000000000e9', '00000000-0000-0000-0000-0000000000d9', 1, 'reading', 'quet-1', 'application/pdf', 1,
+        sha256('q'), 'clean', '{"removed": {}, "ocr": {"tried": 2, "recognised": 2, "skipped": 0}, "ocrProblem": null}');
+DELETE FROM discovery.page_queue;
+INSERT INTO repository.page_text (file_id, page, body) VALUES
+  ('00000000-0000-0000-0000-0000000000e9', 1, 'đồng bằng sông Cửu Long'), ('00000000-0000-0000-0000-0000000000e9', 2, 'tỉnh Đồng Tháp');
+SELECT pg_temp.must_be('Ghi chữ của một tệp nhiều trang: hàng đợi chỉ mục trang có đúng một dòng',
+  (SELECT count(*) FROM discovery.page_queue WHERE file_id = '00000000-0000-0000-0000-0000000000e9') = 1);
+SELECT pg_temp.must_fail('Không lưu trang chữ rỗng', $q$
+  INSERT INTO repository.page_text (file_id, page, body) VALUES ('00000000-0000-0000-0000-0000000000e9', 3, '') $q$, '23514');
+SELECT pg_temp.must_fail('Không lưu chữ cho tệp không có', $q$
+  INSERT INTO repository.page_text (file_id, page, body) VALUES (uuidv7(), 1, 'x') $q$, '23503');
+DELETE FROM discovery.page_queue;
+DELETE FROM repository.page_text WHERE page = 2;
+SELECT pg_temp.must_be('Xoá chữ (có phiên bản mới) cũng báo chỉ mục trang', EXISTS (SELECT FROM discovery.page_queue));
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy chữ hay hàng đợi chỉ mục trang của trường 1',
+  NOT EXISTS (SELECT FROM repository.page_text) AND NOT EXISTS (SELECT FROM discovery.page_queue));
+SELECT pg_temp.must_fail('Trường 2 không ghi được chữ vào tệp của trường 1', $q$
+  INSERT INTO repository.page_text (file_id, page, body) VALUES ('00000000-0000-0000-0000-0000000000e9', 5, 'x') $q$, '23503');
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+
 -- Tải tệp lên --------------------------------------------------------------
 INSERT INTO repository.upload (id, instance_id, digital_object_id, is_new, file_name, byte_size, part_size, state, version)
 VALUES ('00000000-0000-0000-0000-000000000a01', '00000000-0000-0000-0000-0000000000b1',
@@ -186,6 +241,38 @@ INSERT INTO catalog.collection (id, code, name) VALUES
 SELECT pg_temp.must_fail('Không nộp được khi chưa đồng ý thoả thuận bản quyền', $q$
   INSERT INTO repository.submission (submitter_id, collection_id, metadata, state) VALUES
   ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000c01', '{}', 'submitted') $q$, '23514');
+-- Nộp và duyệt luận văn (docs/13)
+INSERT INTO catalog.instance (id, kind, title) VALUES
+  ('00000000-0000-0000-0000-0000000000b9', 'thesis', 'Luận văn đang duyệt');
+INSERT INTO repository.submission (id, submitter_id, instance_id, collection_id, metadata) VALUES
+  ('00000000-0000-0000-0000-000000000e01', '00000000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-0000000000b9', '00000000-0000-0000-0000-000000000c01', '{}');
+SELECT pg_temp.must_fail('Nộp rồi thì phải có giảng viên hướng dẫn', $q$
+  UPDATE repository.submission SET state = 'advisor_review', licence_agreed_at = now(), submitted_at = now()
+   WHERE id = '00000000-0000-0000-0000-000000000e01' $q$, '23514');
+SELECT pg_temp.must_fail('Không tự làm giảng viên hướng dẫn cho mình', $q$
+  UPDATE repository.submission SET advisor_id = submitter_id WHERE id = '00000000-0000-0000-0000-000000000e01' $q$, '23514');
+SELECT pg_temp.must_fail('Một biểu ghi chỉ thuộc một bản nộp', $q$
+  INSERT INTO repository.submission (submitter_id, instance_id, collection_id, metadata) VALUES
+  ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000b9', '00000000-0000-0000-0000-000000000c01', '{}') $q$, '23505');
+UPDATE repository.submission SET advisor_id = '00000000-0000-0000-0000-000000000002', state = 'library_review',
+       licence_agreed_at = now(), submitted_at = now() WHERE id = '00000000-0000-0000-0000-000000000e01';
+SELECT pg_temp.must_fail('Biểu ghi của bản nộp chưa duyệt không công khai được, kể cả từ biên mục', $q$
+  UPDATE catalog.instance SET visibility = 'public', first_public_at = now() WHERE id = '00000000-0000-0000-0000-0000000000b9' $q$, 'P0001');
+SELECT pg_temp.must_fail('Duyệt thì phải có quyền đọc do thủ thư đặt', $q$
+  UPDATE repository.submission SET state = 'approved' WHERE id = '00000000-0000-0000-0000-000000000e01' $q$, '23514');
+SELECT pg_temp.must_fail('Trả lại mà không ghi chú thì bị từ chối', $q$
+  INSERT INTO repository.submission_event (submission_id, actor_id, from_state, to_state, note) VALUES
+  ('00000000-0000-0000-0000-000000000e01', '00000000-0000-0000-0000-000000000002', 'library_review', 'changes_requested', ' ') $q$, '23514');
+INSERT INTO repository.submission_event (submission_id, actor_id, from_state, to_state, note) VALUES
+  ('00000000-0000-0000-0000-000000000e01', '00000000-0000-0000-0000-000000000002', 'library_review', 'rejected', 'Nộp nhầm');
+SELECT pg_temp.must_fail('Lịch sử duyệt không sửa được', $q$
+  UPDATE repository.submission_event SET note = 'khác' $q$, 'P0001');
+SELECT pg_temp.must_fail('Lịch sử duyệt không xoá được', $q$
+  DELETE FROM repository.submission_event $q$, 'P0001');
+UPDATE repository.submission SET state = 'rejected' WHERE id = '00000000-0000-0000-0000-000000000e01';
+SELECT pg_temp.must_fail('Đã từ chối thì không quay lại trạng thái khác', $q$
+  UPDATE repository.submission SET state = 'library_review' WHERE id = '00000000-0000-0000-0000-000000000e01' $q$, 'P0001');
 
 -- Công bố và liên thông ----------------------------------------------------
 SELECT pg_temp.must_be('Biểu ghi mới không tự công khai',
@@ -296,6 +383,39 @@ SELECT pg_temp.must_be('Quay lại được bản cũ',
   (SELECT primary_color FROM platform.brand WHERE status = 'published') = '#6b1426');
 SELECT pg_temp.must_fail('Mã màu lạ bị từ chối (chống chèn CSS)',
   $q$ SELECT pg_temp.new_brand(9, 'red;}body{', '#e8c987') $q$, '23514');
+
+-- Học liệu theo học phần (docs/15) -----------------------------------------
+INSERT INTO course.course (id, code, title) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', 'MAT101', '{"vi":"Giải tích 1"}');
+INSERT INTO catalog.instance (id, kind, title) VALUES
+  ('00000000-0000-0000-0000-0000000000b7', 'book', 'Bài tập giải tích'),
+  ('00000000-0000-0000-0000-0000000000b8', 'book', 'Bài tập giải tích, bản khác');
+INSERT INTO course.reading_item (course_id, instance_id, requirement, matched_by) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000b1', 'textbook', 'isbn');
+INSERT INTO course.reading_item (course_id, requirement, citation, citation_key, suggested_id) VALUES
+  ('00000000-0000-0000-0000-0000000000f1', 'required', '{"title":"Bai tap giai tich"}', 'k1', '00000000-0000-0000-0000-0000000000b8');
+SELECT pg_temp.must_fail('Dòng học liệu không có biểu ghi thì phải có nguyên văn đề cương',
+  $q$ INSERT INTO course.reading_item (course_id, requirement) VALUES ('00000000-0000-0000-0000-0000000000f1', 'required') $q$, '23514');
+SELECT pg_temp.must_fail('Đã gắn biểu ghi thì không còn gợi ý',
+  $q$ UPDATE course.reading_item SET instance_id = '00000000-0000-0000-0000-0000000000b7', matched_by = 'librarian' WHERE citation_key = 'k1' $q$, '23514');
+SELECT pg_temp.must_fail('Gắn biểu ghi thì phải ghi ai gắn',
+  $q$ UPDATE course.reading_item SET instance_id = '00000000-0000-0000-0000-0000000000b7', suggested_id = NULL WHERE citation_key = 'k1' $q$, '23514');
+SELECT pg_temp.must_fail('Nhập lại cùng dòng đề cương không sinh dòng thứ hai',
+  $q$ INSERT INTO course.reading_item (course_id, requirement, citation, citation_key)
+      VALUES ('00000000-0000-0000-0000-0000000000f1', 'required', '{"title":"x"}', 'k1') $q$, '23505');
+SELECT pg_temp.must_fail('Một biểu ghi chỉ một lần trong danh mục của một học phần',
+  $q$ INSERT INTO course.reading_item (course_id, instance_id, requirement, matched_by)
+      VALUES ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000b1', 'recommended', 'librarian') $q$, '23505');
+SELECT pg_temp.must_fail('Nguyên văn đề cương phải có nhan đề',
+  $q$ INSERT INTO course.reading_item (course_id, requirement, citation, citation_key)
+      VALUES ('00000000-0000-0000-0000-0000000000f1', 'required', '{"year":2020}', 'k2') $q$, '23514');
+SELECT pg_temp.must_fail('Lần nhập tệp phải ghi ai nhập và tên tệp',
+  $q$ INSERT INTO course.feed_import (kind, source) VALUES ('readings', 'csv') $q$, '23514');
+SELECT pg_temp.must_fail('Biểu ghi đang có trong học phần thì không xoá được',
+  $q$ DELETE FROM catalog.instance WHERE id = '00000000-0000-0000-0000-0000000000b1' $q$, '23503');
+DELETE FROM catalog.instance WHERE id = '00000000-0000-0000-0000-0000000000b8';
+SELECT pg_temp.must_be('Xoá biểu ghi đang được gợi ý chỉ bỏ gợi ý, giữ dòng đề cương',
+  (SELECT suggested_id IS NULL AND citation->>'title' = 'Bai tap giai tich' FROM course.reading_item WHERE citation_key = 'k1'));
 
 -- Ranh giới giữa các trường ---------------------------------------------------
 -- Đếm dòng ở MỌI bảng nghiệp vụ theo quyền và ngữ cảnh của người gọi.
@@ -412,6 +532,48 @@ SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vư
   (SELECT count(*) FROM iam.person) = 1);
 RESET ROLE;
 
+-- Quản trị trường đổi cấu hình đăng nhập (docs/18, mục 18.4) --------------------------------------
+INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
+  ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"issuer":"https://idp.mau2.example","web_client_id":"w2","code_claim":"c"}');
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: khoá lạ bị từ chối', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau1.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","client_secret":"x"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: có ứng dụng quản trị thì phải khai bước hai', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau1.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","admin_client_id":"a"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: người khác vừa sửa thì không ghi đè', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://cu.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+SELECT tenancy.set_login_config('{"issuer":"https://idp.mau1.example"}',
+  '{"issuer":"https://moi.mau1.example","web_client_id":"w1","code_claim":"ma_sv","admin_client_id":"a1","second_factors":["totp"]}') \g /dev/null
+SELECT pg_temp.must_be('Cấu hình đăng nhập: chỉ đổi dòng của trường đang đặt',
+  (SELECT config->>'issuer' FROM tenancy.my_integration WHERE kind = 'oidc') = 'https://moi.mau1.example');
+SELECT set_config('app.tenant_id', '', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: chưa đặt trường thì không đổi được gì', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau2.example","web_client_id":"w2","code_claim":"c"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+RESET ROLE;
+SELECT pg_temp.must_be('Cấu hình đăng nhập của trường 2 còn nguyên',
+  (SELECT config->>'issuer' FROM tenancy.integration WHERE tenant_id = '0000000b-0000-0000-0000-000000000000') = 'https://idp.mau2.example');
+SET LOCAL ROLE unilib_platform;
+SELECT pg_temp.must_fail('Người vận hành nền tảng không đổi được cấu hình đăng nhập', $q$ SELECT tenancy.set_login_config('{}', '{}') $q$, '42501');
+RESET ROLE;
+
+-- Tài khoản chưa khớp (docs/18, mục 18.3) ---------------------------------------------------------
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-X', 'not_found');
+SELECT pg_temp.must_fail('Mỗi tài khoản đăng nhập chỉ có một dòng đang chờ', $q$
+  INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-Y', 'conflict') $q$, '23505');
+SELECT pg_temp.must_fail('Đã xử lý thì phải có thời điểm, và ngược lại', $q$
+  UPDATE iam.account_mismatch SET resolution = 'dismissed' WHERE idp_subject = 'sub-x' $q$, '23514');
+UPDATE iam.account_mismatch SET resolution = 'dismissed', resolved_at = now() WHERE idp_subject = 'sub-x';
+INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-X', 'not_found');
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Đóng dòng cũ thì mở được dòng mới; trường khác không thấy',
+  (SELECT count(*) FROM iam.account_mismatch) = 0);
+RESET ROLE;
+SELECT pg_temp.must_be('Có hai dòng của tài khoản đó ở trường 1, một đã đóng',
+  (SELECT count(*) FILTER (WHERE resolved_at IS NULL) = 1 AND count(*) = 2 FROM iam.account_mismatch WHERE idp_subject = 'sub-x'));
+
 -- Nhật ký kiểm toán: phân vùng theo tháng -----------------------------------------------------
 SELECT pg_temp.must_be('Nhật ký có chỗ ghi cho tháng này và 3 tháng tới', platform.audit_months_ahead() = 3);
 -- Giả làm lúc sắp hết chỗ: gỡ hai tháng cuối.
@@ -452,6 +614,63 @@ SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm v
            (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
       FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
 
+-- Gỡ phân vùng quá 24 tháng. Giả làm hệ thống đã chạy lâu: thêm phân vùng của 26 và 24 tháng trước.
+CREATE FUNCTION pg_temp.old_part(i int) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE m timestamp := date_trunc('month', now() AT TIME ZONE 'UTC') - make_interval(months => i);
+BEGIN
+  EXECUTE format('CREATE TABLE platform.%I (LIKE platform.audit_log INCLUDING ALL)', 'audit_log_' || to_char(m, 'YYYYMM'));
+  EXECUTE format('ALTER TABLE platform.audit_log ATTACH PARTITION platform.%I FOR VALUES FROM (%L) TO (%L)',
+                 'audit_log_' || to_char(m, 'YYYYMM'), to_char(m, 'YYYY-MM-DD "00:00+00"'),
+                 to_char(m + interval '1 month', 'YYYY-MM-DD "00:00+00"'));
+END $$;
+SELECT pg_temp.old_part(26), pg_temp.old_part(25), pg_temp.old_part(24) \g /dev/null
+SELECT tenancy.protect_all() \g /dev/null
+INSERT INTO platform.audit_log (tenant_id, at, actor_kind, action, resource) VALUES
+  ('0000000a-0000-0000-0000-000000000000', now() - interval '26 months', 'system', 'cu', 'x'),
+  ('0000000a-0000-0000-0000-000000000000', date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '24 months', 'system', 'vua', 'x');
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_fail('Tài khoản API không gỡ được phân vùng nhật ký', 'SELECT platform.drop_expired_audit_partitions()', '42501');
+SET LOCAL ROLE unilib_worker;
+SET LOCAL timezone = 'Pacific/Kiritimati';
+SELECT pg_temp.must_be('Worker gỡ đúng hai phân vùng quá 24 tháng, giữ tháng vừa tròn 24 tháng',
+  platform.drop_expired_audit_partitions() = 2);
+RESET ROLE;
+RESET timezone;
+SELECT pg_temp.must_be('Còn tháng vừa tròn 24 tháng và dòng của nó; dòng 26 tháng trước đã đi cùng phân vùng',
+  to_regclass('platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '24 months', 'YYYYMM')) IS NOT NULL
+  AND to_regclass('platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '25 months', 'YYYYMM')) IS NULL
+  AND (SELECT array_agg(action) FROM platform.audit_log WHERE action IN ('cu','vua')) = ARRAY['vua']);
+SET LOCAL ROLE unilib_worker;
+SELECT pg_temp.must_be('Gọi lại không gỡ thêm gì', platform.drop_expired_audit_partitions() = 0);
+RESET ROLE;
+
+-- Khoa, bộ sưu tập (docs/17) -----------------------------------------------
+CREATE TEMP TABLE tenant_before AS SELECT current_setting('app.tenant_id') AS id;
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+INSERT INTO iam.org_unit (code, name) VALUES ('CNTT', '{"vi":"Khoa Công nghệ thông tin"}');
+INSERT INTO catalog.collection (id, code, name) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', 'goc', '{"vi":"Gốc"}'),
+  ('00000000-0000-0000-0000-0000000000c2', 'con', '{"vi":"Con"}');
+UPDATE catalog.collection SET parent_id = '00000000-0000-0000-0000-0000000000c1' WHERE id = '00000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.must_fail('Bộ sưu tập không là cha của chính nó, kể cả qua bộ con', $q$
+  UPDATE catalog.collection SET parent_id = '00000000-0000-0000-0000-0000000000c2'
+   WHERE id = '00000000-0000-0000-0000-0000000000c1' $q$, '23514');
+SELECT pg_temp.must_fail('Mã khoa không đổi được sau khi tạo',
+  $q$ UPDATE iam.org_unit SET code = 'IT' WHERE code = 'CNTT' $q$, 'P0001');
+SELECT pg_temp.must_fail('Mã khoa chỉ gồm chữ không dấu, số, chấm, gạch',
+  $q$ INSERT INTO iam.org_unit (code, name) VALUES ('Công nghệ', '{"vi":"x"}') $q$, '23514');
+SELECT pg_temp.must_fail('Khoa phải có tên tiếng Việt',
+  $q$ INSERT INTO iam.org_unit (code, name) VALUES ('KT', '{"en":"Economics"}') $q$, '23514');
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy khoa của trường 1', NOT EXISTS (SELECT FROM iam.org_unit));
+SELECT pg_temp.must_fail('Tài liệu trường 2 không gắn được khoa chỉ có ở trường 1', $q$
+  INSERT INTO catalog.instance (kind, title, org_unit) VALUES ('book', 'x', 'CNTT') $q$, '23503');
+INSERT INTO iam.org_unit (code, name) VALUES ('CNTT', '{"vi":"Khoa CNTT của trường 2"}');
+SELECT pg_temp.must_be('Hai trường dùng trùng mã khoa được', (SELECT count(*) FROM iam.org_unit) = 1);
+RESET ROLE;
+SELECT set_config('app.tenant_id', id, true) FROM tenant_before \g /dev/null
+
 -- Quyền của worker và các hàm chạy bằng quyền chủ sở hữu -------------------------------------------
 SET LOCAL ROLE unilib_app;
 SELECT pg_temp.must_fail('Tài khoản API không liệt kê được các trường', 'SELECT * FROM tenancy.active_tenants()', '42501');
@@ -462,8 +681,9 @@ SELECT pg_temp.must_be('Worker liệt kê được trường, nhưng vẫn qua R
 RESET ROLE;
 SELECT pg_temp.must_be('Hàm SECURITY DEFINER: đúng danh sách đã duyệt, khoá search_path, không mở cho PUBLIC',
   (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text COLLATE "C") = ARRAY[
-     'platform.ensure_audit_partitions()', 'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
-     'tenancy.mark_exported()', 'tenancy.resolve(text)']
+     'platform.drop_expired_audit_partitions()', 'platform.ensure_audit_partitions()',
+     'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
+     'tenancy.mark_exported()', 'tenancy.resolve(text)', 'tenancy.set_login_config(jsonb,jsonb)']
      AND bool_and('search_path=""' = ANY (p.proconfig))
      AND NOT bool_or(EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0))
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

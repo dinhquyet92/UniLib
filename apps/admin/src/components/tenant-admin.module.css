@@ -1,0 +1,6 @@
+.check { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; margin: 12px 0 0; font-weight: 600; }
+.check input { width: 22px; height: 22px; flex: none; margin: 2px 0 0; accent-color: var(--primary); }
+.danger { border-color: #7a1f06; background: #7a1f06; color: #fff; }
+.notice { margin: 0 0 18px; }
+.notice p { margin: 0; }
+.who small { display: block; color: var(--muted); font-size: 15px; font-weight: 400; }

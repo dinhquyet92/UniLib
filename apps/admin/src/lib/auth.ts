@@ -88,9 +88,22 @@ export const me = cache(async (): Promise<Me | null> => {
 });
 
 /** Gọi ở đầu mỗi trang nghiệp vụ. Đây chỉ là để hiện đúng trang; API mới là nơi quyết định quyền. */
-export async function requireCataloger(path: string): Promise<{ user: Me; token: string }> {
+export function requireCataloger(path: string): Promise<{ user: Me; token: string }> {
+  return requireRole('cataloger', path);
+}
+
+/** Trang cấu hình của quản trị trường. Vai trò này không mở được trang biên mục, và ngược lại. */
+export function requireTenantAdmin(path: string): Promise<{ user: Me; token: string }> {
+  return requireRole('tenant_admin', path);
+}
+
+export async function requireRole(role: string, path: string): Promise<{ user: Me; token: string }> {
   const [user, token] = await Promise.all([me(), accessToken()]);
   if (!user || !token) redirect(`/api/auth/login?ve=${encodeURIComponent(path)}`);
-  if (!user.roles.some(({ role }) => role === 'cataloger')) redirect('/');
+  if (!user.roles.some((grant) => grant.role === role)) redirect('/');
   return { user, token };
 }
+
+export const hasRole = (user: Me, role: string) => user.roles.some((grant) => grant.role === role);
+/** Biên mục toàn trường: bộ sưu tập, khoa của biểu ghi, nhập bảng tính. */
+export const wholeSchool = (user: Me) => user.roles.some(({ role, libraryId }) => role === 'cataloger' && libraryId === null);

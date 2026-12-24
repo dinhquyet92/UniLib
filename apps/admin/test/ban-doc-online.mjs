@@ -47,7 +47,7 @@ export async function banDocOnline({ staff, online, secrets, sql, shot }) {
   // Tệp xấu: nói rõ lý do, không vào kho
   const before = objects();
   for (const [name, buffer, text] of [
-    ['nhiem.pdf', makePdf({ attachment: EICAR }), /mã độc/], ['script.pdf', makePdf({ javascript: true }), /JavaScript/], ['dinh-kem.pdf', makePdf({ attachment: 'xin chao' }), /đính kèm/],
+    ['nhiem.pdf', makePdf({ attachment: EICAR }), /mã độc/], ['hong.pdf', Buffer.from('%PDF-1.7\n1 0 obj\nkhông phải PDF'), /hỏng/],
   ]) {
     await openForm();
     await add.getByRole('radio', { name: 'Chưa cho ai đọc' }).check();
@@ -60,7 +60,16 @@ export async function banDocOnline({ staff, online, secrets, sql, shot }) {
   }
   assert.equal(objects(), before);
   await staff.getByText('tải lên một tệp nhiễm virus, đã chặn').first().waitFor();
-  console.log('Màn hình tải PDF: mặc định không ai đọc; tệp nhiễm, có JavaScript, có đính kèm đều bị chặn và nói rõ vì sao');
+  // Có JavaScript, có đính kèm: bộ xử lý cách ly gỡ khỏi bản đọc, thủ thư được báo (docs/16).
+  await openForm();
+  await add.getByRole('radio', { name: 'Chưa cho ai đọc' }).check();
+  await pick('script.pdf', makePdf({ javascript: true, attachment: 'xin chao' }));
+  await add.getByLabel('Tên hiện cho bạn đọc').fill('Có mã chạy');
+  await upload.click();
+  await online.getByText('Đã quét sạch và đưa vào kho: Có mã chạy.').waitFor({ timeout: 60_000 });
+  await online.getByText('Bản đọc đã gỡ mã JavaScript, tệp đính kèm. Bản gốc giữ nguyên trong kho lưu trữ.').waitFor();
+  await shot(staff, 'online-da-lam-sach');
+  console.log('Màn hình tải PDF: mặc định không ai đọc; tệp nhiễm, tệp hỏng bị chặn và nói rõ vì sao; JavaScript, đính kèm được gỡ khỏi bản đọc');
 
   // Đứt mạng giữa chừng: tự gửi lại đúng phần dở, tệp vẫn nguyên vẹn. Thả tệp bằng chuột, bản quét không có chữ.
   const big = makePdf({ pages: 3, padding: 7 * 1024 * 1024, text: false });
@@ -80,7 +89,7 @@ export async function banDocOnline({ staff, online, secrets, sql, shot }) {
   await online.getByText('Đã quét sạch và đưa vào kho: Bản quét.').waitFor({ timeout: 90_000 });
   assert.deepEqual(parts, [1, 2, 2, 3]);
   assert.equal(sql(`SELECT count(*) FROM repository.file f JOIN repository.digital_object o ON o.id = f.digital_object_id
-    WHERE o.instance_id = '${id}' AND o.label = 'Bản quét' AND f.byte_size = ${big.length}`).trim(), '2');
+    WHERE o.instance_id = '${id}' AND o.label = 'Bản quét' AND f.role = 'original' AND f.byte_size = ${big.length}`).trim(), '1');
   await online.getByText('Tệp này chỉ có ảnh chụp trang').waitFor();
   await staff.unroute('**/uploads/*/parts/*');
 

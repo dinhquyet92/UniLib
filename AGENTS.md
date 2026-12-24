@@ -36,6 +36,10 @@ docker compose up -d --wait
 ```
 
 ```bash
+docker build -t unilib/file-processor:dev apps/file-processor
+```
+
+```bash
 pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
 ```
 
@@ -47,10 +51,15 @@ TEST_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres pnpm test
 PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
 ```
 
+Ảnh `unilib/file-processor:dev` (OCR, làm sạch PDF, [tài liệu 16](docs/16-ocr-toan-van.md)) cần cho bài thử và lệnh cuối; dựng lại khi sửa `apps/file-processor`. Máy sau proxy có chứng chỉ riêng: thêm `--network host --build-arg HTTPS_PROXY=... --secret id=ca,src=<tệp chứng chỉ>`.
 Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt thật; đặt `CHROMIUM_PATH` nếu máy không có Chrome. Nó cần các cổng 3995 đến 3999 còn trống. Bài thử lúc đạt lúc hỏng thì tìm nguyên nhân thật: đã có lần đó là lỗi của trình đọc, không phải của bài thử.
 
 ## Git
 
-- Nhánh mặc định: `main`. Tách nhánh mới từ đó, merge xong thì xoá nhánh.
+- **Mọi thay đổi vào `develop` trước, không bao giờ thẳng vào `main`.** `develop` là nơi hợp nhất và kiểm tra; `main` là bản để triển khai.
+  1. Tách nhánh việc từ `develop` mới nhất.
+  2. Mở pull request vào `develop`. GitHub chọn sẵn `main` làm nhánh đích, nên phải tự đổi.
+  3. Gộp xong thì chạy lại mọi kiểm tra ở trên với `develop`. Đạt hết mới mở pull request từ `develop` vào `main`.
+  4. Xoá nhánh việc đã gộp. Không xoá `develop` và `main`.
 - Hỏi người dùng trước khi mở hay merge pull request. Merge bằng **Create a merge commit**.
 - Không ghi vào kho mã: bí mật, IP máy chủ LMS, tên trường có thật, thông tin cá nhân của người dùng.

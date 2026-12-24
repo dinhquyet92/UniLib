@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
+import { HoldButton } from '../../../../../components/hold-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
-import { type Instance, instance } from '../../../../../lib/catalog';
+import { citation, type Instance, instance } from '../../../../../lib/catalog';
 import { documentPath, kindLabel, languageLabel } from '../../../../../lib/labels';
 import { refusal, usage } from '../../../../../lib/reading';
 import { readings } from '../../../../../lib/reading-api';
@@ -41,19 +43,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function DocumentPage({ params }: Props) {
-  const { id, slug } = await params;
+export default async function DocumentPage({ params, searchParams }: Props & { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ id, slug }, query] = await Promise.all([params, searchParams]);
   const item = await instance(id);
   if (!item) notFound();
   const path = documentPath(item.id, item.title);
   // Nhan đề đổi thì địa chỉ cũ chuyển hướng vĩnh viễn, liên kết đã chia sẻ không hỏng.
   if (`/vi/tai-lieu/${id}${slug ? `/${slug.join('/')}` : ''}` !== path) permanentRedirect(path);
 
-  const online = await readings(item.id);
+  const [online, cited] = await Promise.all([readings(item.id), citation(item.id)]);
   const onShelf = item.copies.filter(({ state }) => state === 'on_shelf').length;
   const names = authors(item);
   const facts: [string, string | null][] = [
     ...item.contributors.filter(({ role }) => role !== 'author').map(({ name, role }): [string, string] => [ROLE[role] ?? role, name]),
+    ['Khoa', item.orgUnit?.name.vi ?? null],
     ['Nhà xuất bản', item.publisher],
     ['Năm', item.publishedYear ? String(item.publishedYear) : null],
     ['Ngôn ngữ', languageLabel(item.language)],
@@ -128,6 +131,7 @@ export default async function DocumentPage({ params }: Props) {
                     <span className="muted">Mượn tại quầy thư viện.</span>
                   </div>
                   <span className={onShelf ? 'tag shelf' : 'tag'}>{onShelf ? `Còn ${onShelf} bản trên kệ` : 'Đang được mượn hết'}</span>
+                  <HoldButton instanceId={item.id} back={path} outcome={typeof query['ket-qua'] === 'string' ? query['ket-qua'] : undefined} />
                 </div>
               )}
               {online.length + item.copies.length === 0 && <p>Thư viện hiện chưa có bản in hay bản đọc online của tài liệu này.</p>}
@@ -160,6 +164,7 @@ export default async function DocumentPage({ params }: Props) {
             <dl>
               {facts.map(([name, value], i) => value && <div key={i}><dt>{name}</dt><dd>{value}</dd></div>)}
             </dl>
+            {cited && <Cite id={item.id} apa={cited.apa} />}
           </aside>
         </div>
       </main>

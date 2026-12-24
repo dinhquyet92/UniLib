@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { when } from '../lib/cataloging';
-import { BASES, dmy, type OnlineDocument, type OnlineSection, shiftDay, sizeOf, type Upload, whoReads } from '../lib/online';
+import { BASES, dmy, type OnlineDocument, type OnlineSection, processingNotes, shiftDay, sizeOf, type Upload, whoReads } from '../lib/online';
 import { explain, type Problem, send } from '../lib/send';
 import { checkFile, transfer } from '../lib/transfer';
 import { Field } from './field';
@@ -193,6 +193,7 @@ function Document({ document: { label, versions, policy }, section, published, c
   const { settings, courses, status } = policy;
   const who = now ? whoReads(settings, { ...section, published, courses }) : { open: false, text: 'Không ai đọc được: chưa có tệp nào quét sạch.' };
   const open = status === 'ok' && who.open;
+  const notes = processingNotes(now?.processing ?? null);
   return (
     <li>
       <div className="online-head"><h3>{label}</h3><span className={`tag ${open ? 'public' : 'withdrawn'}`}>{open ? 'Đang cho đọc' : 'Không ai đọc được'}</span></div>
@@ -203,7 +204,9 @@ function Document({ document: { label, versions, policy }, section, published, c
           {BASES[settings.basis] ?? settings.basis}: {settings.licenceName}. Hiệu lực từ {dmy(settings.validFrom)}{settings.validUntil ? ` đến hết ${dmy(shiftDay(settings.validUntil, -1))}` : ', không thời hạn'}.
         </p>
       )}
-      {now?.hasText === false && (
+      {notes.info.map((text) => <p key={text} className="muted">{text}</p>)}
+      {notes.warning && <p className="notice">{notes.warning}</p>}
+      {now?.hasText === false && !now.processing?.ocrProblem && (
         <p className="notice">Tệp này chỉ có ảnh chụp trang, không có chữ. Bạn đọc không tìm được trong tài liệu và người khiếm thị không nghe đọc được. Nên thay bằng bản đã nhận dạng chữ (OCR).</p>
       )}
       {older.length > 0 && (
@@ -218,7 +221,7 @@ function Document({ document: { label, versions, policy }, section, published, c
 }
 
 const STEPS: Partial<Record<Upload['state'], string>> = {
-  queued: 'Đã nhận đủ tệp, đang chờ quét virus.', scanning: 'Đang quét virus và kiểm tra tệp.', storing: 'Tệp sạch, đang cất vào kho.',
+  queued: 'Đã nhận đủ tệp, đang chờ quét virus.', scanning: 'Đang quét virus, làm sạch tệp và nhận dạng chữ nếu là bản quét. Bản quét dài có thể mất vài phút.', storing: 'Tệp sạch, đang cất vào kho.',
 };
 const SLOW_MS = 5 * 60_000;
 

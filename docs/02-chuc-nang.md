@@ -93,29 +93,29 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 
 - Bản in trong trường 852 không tự thành bản in khi nhập, và không được ghi vào tệp xuất.
 - Tệp bảng mã MARC-8 bị từ chối, phải đổi sang UTF-8 trước. Mỗi tệp tối đa 10 MB và 1.000 biểu ghi.
-- Z39.50; công bố nhiều biểu ghi một lần; xoá một bản nháp lẻ (chỉ hoàn tác được theo lần nhập).
+- Z39.50; công bố nhiều biểu ghi một lần; xoá một bản nháp lẻ (chỉ hoàn tác được theo lần nhập). Hoàn tác giữ lại biểu ghi đã gắn tệp số.
 - Công bố thì cấp handle ngay nếu trường đã có tiền tố; gỡ rồi công bố lại vẫn giữ handle cũ. Chưa phát sự kiện cho webhook. Cổng bạn đọc mới hiện tóm tắt tiếng Việt.
 - Tìm gần trùng dựa vào đầu và cuối nhan đề, nên bỏ sót nhan đề gõ sai ở cả hai đầu.
 
 ### Bản đọc online: phần đã làm
 
 - Trong trang sửa biểu ghi, thủ thư kéo thả hoặc chọn PDF (tối đa 200 MB), xem tiến độ, huỷ được. Đứt mạng thì tự gửi tiếp phần dở. Gửi xong có thể đóng trang, máy chủ quét virus và cất vào kho sau.
-- Tệp bị từ chối thì nói rõ vì sao: nhiễm virus, có JavaScript hay tệp đính kèm, không phải PDF, có mật khẩu, hỏng, quá lớn. Tệp chỉ có ảnh, không có lớp chữ, vẫn nhận nhưng có cảnh báo.
+- Tệp bị từ chối thì nói rõ vì sao: nhiễm virus, không phải PDF, có mật khẩu, hỏng, quá lớn. JavaScript, tệp đính kèm, hành động tự chạy được gỡ khỏi bản đọc; bản quét được OCR tiếng Việt ([tài liệu 16](16-ocr-toan-van.md)). OCR không xong thì vẫn nhận nhưng có cảnh báo.
 - Quyền đọc đặt bằng lời thường và có câu “Kết quả” nói rõ ai đọc được. Mặc định là chưa cho ai đọc. Căn cứ bản quyền và tên giấy phép là bắt buộc khi mở cho đọc.
 - Đổi quyền và ngừng cho đọc có hiệu lực ngay với người đang đọc. Tải phiên bản mới thì người đang đọc giữ bản cũ tới khi mở lại; quyền không đổi. Mọi thay đổi có trong lịch sử của biểu ghi.
 - Hai người cùng đổi quyền thì người lưu sau được báo và tải lại, không đè lên nhau. “Ngừng cho đọc” luôn thắng.
 - Tài liệu số không thuộc cơ sở nào, nên chỉ `cataloger` toàn trường được tải và đổi quyền; người phụ trách một cơ sở chỉ xem.
+- Hạn mức dung lượng của trường (`storage_bytes`) được kiểm lúc bắt đầu tải: hết chỗ thì thủ thư được báo đã dùng bao nhiêu trên bao nhiêu và còn chỗ cho tệp cỡ nào ([mục 18.2](18-viec-nho-con-no.md#182-hạn-mức-dung-lượng-theo-trường)).
 
 **Chưa làm:**
 
-- OCR, làm sạch và dựng lại PDF; EPUB, âm thanh, video.
+- EPUB, âm thanh, video. OCR, làm sạch PDF và tìm trong toàn văn đã làm ([tài liệu 16](16-ocr-toan-van.md)); tài liệu vào kho trước đó chưa được xử lý lại.
 - Giới hạn theo học phần chưa sửa được trên màn hình; quyền cũ có giới hạn này vẫn được giữ và hiện ra.
 - Đóng thẻ khi đang gửi thì phải gửi lại từ đầu. Chưa tải nhiều tệp một lượt, chưa xoá được tài liệu số (chỉ ngừng cho đọc), chưa quay lại phiên bản cũ.
-- Hạn mức dung lượng của từng trường (`storage_bytes`) chưa được áp dụng.
 
 ## 2.5. Học liệu theo học phần
 
-Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire.
+Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire. Đặc tả chi tiết và phần đã làm: [tài liệu 15](15-hoc-lieu-hoc-phan.md).
 
 1. Đề cương học phần được đồng bộ hoặc nhập vào. Hệ thống so với kho và báo tài liệu nào đã có, chưa có.
 2. Giảng viên sắp danh mục theo tuần, thêm từ ô tìm kiếm của UniLib. Trong LMS, giảng viên tìm và gắn từng tài liệu vào bài học qua [giao diện tương thích DSpace](08-tuong-thich-dspace.md).

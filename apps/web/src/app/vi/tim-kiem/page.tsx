@@ -12,7 +12,7 @@ const FORM = 'tim-kiem';
 async function read(searchParams: Params): Promise<URLSearchParams> {
   const raw = await searchParams;
   const query = new URLSearchParams();
-  for (const name of ['q', 'kind', 'period', 'lang', 'ready', 'sort', 'page']) {
+  for (const name of ['q', 'kind', 'unit', 'period', 'lang', 'ready', 'sort', 'page']) {
     for (const value of [raw[name] ?? []].flat()) if (value) query.append(name, value);
   }
   return query;
@@ -51,7 +51,7 @@ export default async function SearchResults({ searchParams }: { searchParams: Pa
 }
 
 function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) {
-  const filtered = ['kind', 'period', 'lang', 'ready'].some((name) => query.has(name));
+  const filtered = ['kind', 'unit', 'period', 'lang', 'ready'].some((name) => query.has(name));
   const pages = Math.min(50, Math.ceil(page.total / page.pageSize));
   const at = (number: number) => {
     const next = new URLSearchParams(query);
@@ -91,7 +91,7 @@ function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) 
           </p>
         )}
         <ul className="result-list">
-          {page.results.map((result) => <Result key={result.id} result={result} />)}
+          {page.results.map((result) => <Result key={result.id} result={result} q={query.get('q') ?? ''} />)}
         </ul>
         {pages > 1 && (
           <nav className="pages" aria-label="Trang kết quả">
@@ -110,6 +110,7 @@ function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>;
   const year = new Date().getFullYear();
   const groups = [
     { name: 'kind', legend: 'Loại tài liệu', options: facets.kinds.map(({ key, count }) => ({ key, count, label: KIND_GROUPS[key] ?? key })) },
+    { name: 'unit', legend: 'Khoa', options: (facets.units ?? []).map(({ key, count, label }) => ({ key, count, label })) },
     {
       name: 'period',
       legend: 'Năm',
@@ -153,7 +154,7 @@ function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>;
   );
 }
 
-function Result({ result }: { result: SearchResult }) {
+function Result({ result, q }: { result: SearchResult; q: string }) {
   const title = result.title.map(({ text }) => text).join('');
   const { copies, online } = result;
   const facts = [kindLabel(result.kind), result.publishedYear, result.language !== 'vi' && languageLabel(result.language)];
@@ -167,6 +168,14 @@ function Result({ result }: { result: SearchResult }) {
         </h2>
         {result.authors.length > 0 && <div>{result.authors.join(', ')}</div>}
         {result.summary && <p className="muted"><Marked segments={result.summary} /></p>}
+        {result.inText && (
+          <p className="in-text">
+            <a href={`/vi/doc/${result.inText.objectId}?trang=${result.inText.page}&tim=${encodeURIComponent(q)}`}>
+              Khớp ở trang {result.inText.page}{result.inText.pages > 1 ? ` và ${result.inText.pages - 1} trang khác` : ''}
+            </a>
+            <span><Marked segments={result.inText.excerpt} /></span>
+          </p>
+        )}
         <div className="tags">
           {online && <span className={online === 'restricted' ? 'tag' : 'tag good'}>{ONLINE[online]}</span>}
           {copies.onShelf > 0 && <span className="tag shelf">Còn {copies.onShelf} bản trên kệ</span>}
