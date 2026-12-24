@@ -35,6 +35,27 @@ SELECT pg_temp.must_be('Quay lại được bản cũ',
 SELECT pg_temp.must_fail('Mã màu lạ bị từ chối (chống chèn CSS)',
   $q$ SELECT pg_temp.new_brand(9, 'red;}body{', '#e8c987') $q$, '23514');
 
+-- Sự kiện và cờ tính năng (docs/dac-ta/events.md)
+INSERT INTO platform.outbox (id, type, subject, data) VALUES
+  ('15000000-0000-0000-0000-000000000001', 'vn.edu.unilib.loan.created.v1', 'loans/x', '{}');
+SELECT pg_temp.must_fail('Loại sự kiện sai dạng bị từ chối, vì sẽ không consumer nào nhận',
+  $q$ INSERT INTO platform.outbox (type, subject, data) VALUES ('loan.created', 'loans/x', '{}') $q$, '23514');
+SELECT pg_temp.must_fail('Sự kiện không thể vừa giao xong vừa bị bỏ',
+  $q$ UPDATE platform.outbox SET published_at = now(), failed_at = now() WHERE id = '15000000-0000-0000-0000-000000000001' $q$, '23514');
+INSERT INTO platform.inbox (event_id, consumer) VALUES
+  ('15000000-0000-0000-0000-000000000001', 'mot'), ('15000000-0000-0000-0000-000000000001', 'hai');
+SELECT pg_temp.must_fail('Một consumer không ghi nhận hai lần cùng một sự kiện',
+  $q$ INSERT INTO platform.inbox (event_id, consumer) VALUES ('15000000-0000-0000-0000-000000000001', 'mot') $q$, '23505');
+INSERT INTO platform.feature (key, enabled) VALUES ('thu_nghiem', true);
+SELECT pg_temp.must_fail('Khoá cờ tính năng sai dạng bị từ chối',
+  $q$ INSERT INTO platform.feature (key, enabled) VALUES ('Thử nghiệm', true) $q$, '23514');
+SET LOCAL app.tenant_id = '0000000b-0000-0000-0000-000000000000';
+SELECT pg_temp.must_be('Trường 2 không thấy sự kiện hay cờ của trường 1',
+  NOT EXISTS (SELECT FROM platform.outbox) AND NOT EXISTS (SELECT FROM platform.inbox) AND NOT EXISTS (SELECT FROM platform.feature));
+INSERT INTO platform.feature (key, enabled) VALUES ('thu_nghiem', false);
+SET LOCAL app.tenant_id = '0000000a-0000-0000-0000-000000000000';
+SELECT pg_temp.must_be('Hai trường đặt cờ độc lập', (SELECT enabled FROM platform.feature WHERE key = 'thu_nghiem'));
+
 -- Phân vùng nhật ký theo tháng
 RESET ROLE;
 SELECT pg_temp.must_be('Nhật ký có chỗ ghi cho tháng này và 3 tháng tới', platform.audit_months_ahead() = 3);

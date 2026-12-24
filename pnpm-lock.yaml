@@ -59,6 +59,9 @@ importers:
       '@nestjs/platform-fastify':
         specifier: ^12.7.0
         version: 12.7.0(@nestjs/common@12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.0(@nestjs/common@12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))(rxjs@7.8.2)
+      '@unilib/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@unilib/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -201,6 +204,15 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
+
+  packages/contracts:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
 
   packages/storage:
     dependencies:
