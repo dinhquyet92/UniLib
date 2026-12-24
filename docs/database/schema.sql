@@ -99,6 +99,28 @@ BEGIN
    WHERE id = tenancy.current_tenant() AND status = 'closing' AND closing_at <= now() - interval '5 minutes';
   IF NOT FOUND THEN RAISE EXCEPTION 'tenant not ready to export' USING ERRCODE = 'P0001'; END IF;
 END $$;
+-- Quản trị trường đổi cấu hình đăng nhập của chính trường mình (docs/18, mục 18.4): chỉ dòng 'oidc' của trường đang
+-- đặt trong giao dịch, chỉ các khoá đã biết, và chỉ khi cấu hình vẫn đúng là bản người sửa đã xem (p_expected), để hai
+-- người sửa cùng lúc không đè nhau. API chỉ gọi hàm này từ endpoint của vai trò tenant_admin; unilib_platform không gọi được.
+CREATE FUNCTION tenancy.set_login_config(p_expected jsonb, p_config jsonb) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k text;
+BEGIN
+  IF tenancy.current_tenant() IS NULL THEN RAISE EXCEPTION 'tenant not set' USING ERRCODE = 'P0001'; END IF;
+  IF jsonb_typeof(p_config) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'login config must be an object' USING ERRCODE = '22023'; END IF;
+  FOR k IN SELECT jsonb_object_keys(p_config) LOOP
+    IF k NOT IN ('issuer','web_client_id','admin_client_id','code_claim','scope','second_factors') THEN
+      RAISE EXCEPTION 'unknown login config key %', k USING ERRCODE = '22023';
+    END IF;
+  END LOOP;
+  IF NOT (p_config ? 'issuer' AND p_config ? 'web_client_id' AND p_config ? 'code_claim')
+     OR (p_config ? 'admin_client_id' AND jsonb_array_length(coalesce(p_config->'second_factors', '[]')) = 0) THEN
+    RAISE EXCEPTION 'login config incomplete' USING ERRCODE = '22023';
+  END IF;
+  UPDATE tenancy.integration SET config = p_config
+   WHERE tenant_id = tenancy.current_tenant() AND kind = 'oidc' AND config = p_expected;
+  IF NOT FOUND THEN RAISE EXCEPTION 'login config changed meanwhile' USING ERRCODE = 'P0001'; END IF;
+END $$;
 CREATE VIEW tenancy.my_tenant WITH (security_barrier) AS
   SELECT id, slug, name, handle_prefix, storage_bytes FROM tenancy.tenant
    WHERE id = tenancy.current_tenant();
@@ -170,6 +192,32 @@ CREATE TABLE iam.role_grant (                -- vai trò nghiệp vụ, có ph�
   FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library,
   FOREIGN KEY (tenant_id, granted_by) REFERENCES iam.person
 );
+
+-- Lần đăng nhập không nối được với hồ sơ nào (docs/18, mục 18.3): mã trong token không có trong iam.person,
+-- hoặc mã đó đã nối với một tài khoản đăng nhập khác. Mỗi tài khoản đăng nhập có tối đa một dòng đang chờ;
+-- đăng nhập lại thì cập nhật dòng đó. Tên và email lấy từ ID token, chỉ để thủ thư nhận ra người.
+CREATE TABLE iam.account_mismatch (
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  idp_subject   text NOT NULL,
+  code          text NOT NULL,
+  kind          text NOT NULL CHECK (kind IN ('not_found','conflict')),
+  claimed_name  text,
+  claimed_email text,
+  first_seen    timestamptz NOT NULL DEFAULT now(),
+  last_seen     timestamptz NOT NULL DEFAULT now(),
+  attempts      integer NOT NULL DEFAULT 1 CHECK (attempts > 0),
+  resolution    text CHECK (resolution IN ('linked','relinked','auto_linked','dismissed')),
+  resolved_at   timestamptz,
+  resolved_by   uuid,                        -- NULL khi tự nối được ở lần đăng nhập sau
+  person_id     uuid,                        -- hồ sơ đã nối, nếu có
+  note          text CHECK (length(note) <= 500),
+  CHECK ((resolution IS NULL) = (resolved_at IS NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, resolved_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE SET NULL (person_id)
+);
+CREATE UNIQUE INDEX account_mismatch_open ON iam.account_mismatch (tenant_id, idp_subject) WHERE resolved_at IS NULL;
 
 -- ============================================================ CATALOG
 CREATE SCHEMA catalog;
@@ -918,7 +966,7 @@ CREATE INDEX ON platform.audit_log (tenant_id, resource, at);  -- "ai đã sửa
 -- chồng lên khoảng đó. Phân vùng theo tháng do platform.ensure_audit_partitions() tạo (xem dưới).
 
 -- Chỉ thêm: chặn sửa/xoá. Tài khoản ứng dụng không phải chủ sở hữu bảng nên
--- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE.
+-- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE (xem drop_expired_audit_partitions).
 CREATE FUNCTION platform.reject_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
@@ -1073,7 +1121,7 @@ $$;
 --   * ATTACH chỉ khoá nhẹ bảng cha: thao tác đang ghi nhật ký không phải chờ. PARTITION OF thì khoá hẳn.
 --   * Đủ phân vùng rồi thì không khoá gì. Hai worker gọi cùng lúc thì lần lượt; chờ quá 3 giây thì
 --     báo lỗi để lần sau thử lại, không bắt ai chờ theo.
--- Hết hạn lưu trữ thì DETACH rồi DROP cả phân vùng, không DELETE.
+-- Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE (platform.drop_expired_audit_partitions(), dưới).
 CREATE FUNCTION platform.ensure_audit_partitions() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '3s' AS $$
 DECLARE this_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC'); m timestamp; part text;
@@ -1093,6 +1141,36 @@ BEGIN
   RETURN platform.audit_months_ahead();
 END $$;
 SELECT platform.ensure_audit_partitions();
+
+-- Gỡ phân vùng đã quá hạn lưu trữ 24 tháng (docs/03, mục 3.4), trả về số phân vùng đã gỡ. Worker gọi
+-- cùng lúc với hàm trên. Cố ý không có tham số, cùng lý do: người gọi không chọn được bảng hay thời hạn.
+--   * Chỉ gỡ phân vùng có cả tháng nằm trước mốc "đầu tháng này theo giờ UTC lùi 24 tháng", nên luôn còn
+--     đủ 24 tháng trọn vẹn cộng tháng đang chạy. Kiểm cả tên lẫn ranh giới thật của phân vùng.
+--   * DROP một phân vùng phải khoá hẳn bảng cha. Lúc chờ khoá, thao tác ghi nhật ký mới cũng phải chờ theo,
+--     nên chỉ chờ tối đa 1 giây rồi báo lỗi để lần sau thử lại. Không có gì để gỡ thì không khoá gì.
+--   * DROP chứ không DELETE: trigger chỉ thêm vẫn chặn mọi lệnh xoá từng dòng.
+CREATE FUNCTION platform.drop_expired_audit_partitions() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '1s' AS $$
+DECLARE
+  keep_from timestamptz := (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '24 months') AT TIME ZONE 'UTC';
+  part regclass; n integer := 0;
+BEGIN
+  FOR part IN
+    SELECT c.oid::regclass FROM pg_catalog.pg_inherits h
+      JOIN pg_catalog.pg_class c ON c.oid = h.inhrelid
+      JOIN pg_catalog.pg_namespace s ON s.oid = c.relnamespace
+     WHERE h.inhparent = 'platform.audit_log'::regclass AND s.nspname = 'platform'
+       AND c.relname ~ '^audit_log_[0-9]{6}$'
+       AND to_timestamp(substr(c.relname, 11), 'YYYYMM')::timestamp AT TIME ZONE 'UTC' < keep_from
+       AND (regexp_match(pg_catalog.pg_get_expr(c.relpartbound, c.oid), 'TO \(''([^'']+)''\)'))[1]::timestamptz <= keep_from
+     ORDER BY c.relname
+  LOOP
+    IF n = 0 THEN PERFORM pg_advisory_xact_lock(hashtextextended('platform.audit_log', 0)); END IF;
+    EXECUTE format('DROP TABLE %s', part);
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END $$;
 
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 
@@ -1135,12 +1213,12 @@ GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 -- trường đó, tức xem được dữ liệu nghiệp vụ. Cấu hình đăng nhập là việc của quản trị trường.
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain TO unilib_platform;
 GRANT DELETE ON tenancy.domain TO unilib_platform;
-REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants(), tenancy.closing_tenant(text),
-  tenancy.mark_exported(), platform.ensure_audit_partitions() FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION tenancy.resolve(text) TO unilib_app;
+REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.set_login_config(jsonb, jsonb), tenancy.active_tenants(), tenancy.closing_tenant(text),
+  tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.set_login_config(jsonb, jsonb) TO unilib_app;
 -- API không liệt kê được các trường: chỉ tra được trường của tên miền đang gọi.
 GRANT  EXECUTE ON FUNCTION tenancy.active_tenants(), tenancy.closing_tenant(text),
-  tenancy.mark_exported(), platform.ensure_audit_partitions() TO unilib_worker;
+  tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() TO unilib_worker;
 
 -- Xoá hẳn một trường. Chỉ superuser chạy được (cần tắt trigger và khoá ngoại), chỉ khi
 -- trường đã ở trạng thái 'closing' đủ 30 ngày và sổ phí phạt, nhật ký đã xuất sau khi đóng

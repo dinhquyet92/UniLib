@@ -437,6 +437,48 @@ SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vư
   (SELECT count(*) FROM iam.person) = 1);
 RESET ROLE;
 
+-- Quản trị trường đổi cấu hình đăng nhập (docs/18, mục 18.4) --------------------------------------
+INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
+  ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"issuer":"https://idp.mau2.example","web_client_id":"w2","code_claim":"c"}');
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: khoá lạ bị từ chối', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau1.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","client_secret":"x"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: có ứng dụng quản trị thì phải khai bước hai', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau1.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","admin_client_id":"a"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: người khác vừa sửa thì không ghi đè', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://cu.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+SELECT tenancy.set_login_config('{"issuer":"https://idp.mau1.example"}',
+  '{"issuer":"https://moi.mau1.example","web_client_id":"w1","code_claim":"ma_sv","admin_client_id":"a1","second_factors":["totp"]}') \g /dev/null
+SELECT pg_temp.must_be('Cấu hình đăng nhập: chỉ đổi dòng của trường đang đặt',
+  (SELECT config->>'issuer' FROM tenancy.my_integration WHERE kind = 'oidc') = 'https://moi.mau1.example');
+SELECT set_config('app.tenant_id', '', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: chưa đặt trường thì không đổi được gì', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau2.example","web_client_id":"w2","code_claim":"c"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+RESET ROLE;
+SELECT pg_temp.must_be('Cấu hình đăng nhập của trường 2 còn nguyên',
+  (SELECT config->>'issuer' FROM tenancy.integration WHERE tenant_id = '0000000b-0000-0000-0000-000000000000') = 'https://idp.mau2.example');
+SET LOCAL ROLE unilib_platform;
+SELECT pg_temp.must_fail('Người vận hành nền tảng không đổi được cấu hình đăng nhập', $q$ SELECT tenancy.set_login_config('{}', '{}') $q$, '42501');
+RESET ROLE;
+
+-- Tài khoản chưa khớp (docs/18, mục 18.3) ---------------------------------------------------------
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-X', 'not_found');
+SELECT pg_temp.must_fail('Mỗi tài khoản đăng nhập chỉ có một dòng đang chờ', $q$
+  INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-Y', 'conflict') $q$, '23505');
+SELECT pg_temp.must_fail('Đã xử lý thì phải có thời điểm, và ngược lại', $q$
+  UPDATE iam.account_mismatch SET resolution = 'dismissed' WHERE idp_subject = 'sub-x' $q$, '23514');
+UPDATE iam.account_mismatch SET resolution = 'dismissed', resolved_at = now() WHERE idp_subject = 'sub-x';
+INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-X', 'not_found');
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Đóng dòng cũ thì mở được dòng mới; trường khác không thấy',
+  (SELECT count(*) FROM iam.account_mismatch) = 0);
+RESET ROLE;
+SELECT pg_temp.must_be('Có hai dòng của tài khoản đó ở trường 1, một đã đóng',
+  (SELECT count(*) FILTER (WHERE resolved_at IS NULL) = 1 AND count(*) = 2 FROM iam.account_mismatch WHERE idp_subject = 'sub-x'));
+
 -- Nhật ký kiểm toán: phân vùng theo tháng -----------------------------------------------------
 SELECT pg_temp.must_be('Nhật ký có chỗ ghi cho tháng này và 3 tháng tới', platform.audit_months_ahead() = 3);
 -- Giả làm lúc sắp hết chỗ: gỡ hai tháng cuối.
@@ -477,6 +519,36 @@ SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm v
            (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
       FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
 
+-- Gỡ phân vùng quá 24 tháng. Giả làm hệ thống đã chạy lâu: thêm phân vùng của 26 và 24 tháng trước.
+CREATE FUNCTION pg_temp.old_part(i int) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE m timestamp := date_trunc('month', now() AT TIME ZONE 'UTC') - make_interval(months => i);
+BEGIN
+  EXECUTE format('CREATE TABLE platform.%I (LIKE platform.audit_log INCLUDING ALL)', 'audit_log_' || to_char(m, 'YYYYMM'));
+  EXECUTE format('ALTER TABLE platform.audit_log ATTACH PARTITION platform.%I FOR VALUES FROM (%L) TO (%L)',
+                 'audit_log_' || to_char(m, 'YYYYMM'), to_char(m, 'YYYY-MM-DD "00:00+00"'),
+                 to_char(m + interval '1 month', 'YYYY-MM-DD "00:00+00"'));
+END $$;
+SELECT pg_temp.old_part(26), pg_temp.old_part(25), pg_temp.old_part(24) \g /dev/null
+SELECT tenancy.protect_all() \g /dev/null
+INSERT INTO platform.audit_log (tenant_id, at, actor_kind, action, resource) VALUES
+  ('0000000a-0000-0000-0000-000000000000', now() - interval '26 months', 'system', 'cu', 'x'),
+  ('0000000a-0000-0000-0000-000000000000', date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '24 months', 'system', 'vua', 'x');
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_fail('Tài khoản API không gỡ được phân vùng nhật ký', 'SELECT platform.drop_expired_audit_partitions()', '42501');
+SET LOCAL ROLE unilib_worker;
+SET LOCAL timezone = 'Pacific/Kiritimati';
+SELECT pg_temp.must_be('Worker gỡ đúng hai phân vùng quá 24 tháng, giữ tháng vừa tròn 24 tháng',
+  platform.drop_expired_audit_partitions() = 2);
+RESET ROLE;
+RESET timezone;
+SELECT pg_temp.must_be('Còn tháng vừa tròn 24 tháng và dòng của nó; dòng 26 tháng trước đã đi cùng phân vùng',
+  to_regclass('platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '24 months', 'YYYYMM')) IS NOT NULL
+  AND to_regclass('platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '25 months', 'YYYYMM')) IS NULL
+  AND (SELECT array_agg(action) FROM platform.audit_log WHERE action IN ('cu','vua')) = ARRAY['vua']);
+SET LOCAL ROLE unilib_worker;
+SELECT pg_temp.must_be('Gọi lại không gỡ thêm gì', platform.drop_expired_audit_partitions() = 0);
+RESET ROLE;
+
 -- Quyền của worker và các hàm chạy bằng quyền chủ sở hữu -------------------------------------------
 SET LOCAL ROLE unilib_app;
 SELECT pg_temp.must_fail('Tài khoản API không liệt kê được các trường', 'SELECT * FROM tenancy.active_tenants()', '42501');
@@ -487,8 +559,9 @@ SELECT pg_temp.must_be('Worker liệt kê được trường, nhưng vẫn qua R
 RESET ROLE;
 SELECT pg_temp.must_be('Hàm SECURITY DEFINER: đúng danh sách đã duyệt, khoá search_path, không mở cho PUBLIC',
   (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text COLLATE "C") = ARRAY[
-     'platform.ensure_audit_partitions()', 'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
-     'tenancy.mark_exported()', 'tenancy.resolve(text)']
+     'platform.drop_expired_audit_partitions()', 'platform.ensure_audit_partitions()',
+     'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
+     'tenancy.mark_exported()', 'tenancy.resolve(text)', 'tenancy.set_login_config(jsonb,jsonb)']
      AND bool_and('search_path=""' = ANY (p.proconfig))
      AND NOT bool_or(EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0))
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

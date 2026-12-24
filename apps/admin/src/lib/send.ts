@@ -8,10 +8,15 @@ export interface Problem {
 export type Sent<T> = { readonly ok: true; readonly data: T } | { readonly ok: false; readonly problem: Problem };
 
 /** Gọi API qua máy chủ của ứng dụng này. Không bao giờ ném: mất mạng cũng thành một lời báo cho thủ thư. */
-export async function send<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: object | Blob): Promise<Sent<T>> {
+export function send<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: object | Blob): Promise<Sent<T>> {
+  return sendTo<T>('bien-muc', method, path, body);
+}
+
+/** Như send, qua cầu nối khác của ứng dụng này, ví dụ 'luan-van'. */
+export async function sendTo<T>(bridge: string, method: 'GET' | 'POST' | 'PUT', path: string, body?: object | Blob): Promise<Sent<T>> {
   try {
     const file = body instanceof Blob;
-    const response = await fetch(`/api/bien-muc/${path}`, {
+    const response = await fetch(`/api/${bridge}/${path}`, {
       method,
       headers: { 'x-unilib': '1', ...(body && { 'content-type': file ? 'application/octet-stream' : 'application/json' }) },
       ...(body && { body: file ? body : JSON.stringify(body) }),

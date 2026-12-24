@@ -62,7 +62,7 @@ flowchart LR
      scopes = ["internal_user_mgt_update"]
      ```
 - Không tự nối theo email.
-- Không tìm thấy mã, hoặc mã đã thuộc về tài khoản khác: vẫn cho vào với quyền khách và ghi vào nhật ký, không tự tạo hồ sơ sinh viên. Màn hình để thủ thư xử lý các trường hợp này chưa làm.
+- Không tìm thấy mã, hoặc mã đã thuộc về tài khoản khác: vẫn cho vào với quyền khách và ghi vào nhật ký, không tự tạo hồ sơ sinh viên. Thủ thư xử lý ở màn hình "Tài khoản chưa khớp" ([mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên)).
 
 **Ai quyết định gì.** WSO2 nói "bạn là ai". UniLib tự quyết "bạn được làm gì" từ dữ liệu đào tạo và phân quyền của mình; không đưa quyền nghiệp vụ vào token.
 

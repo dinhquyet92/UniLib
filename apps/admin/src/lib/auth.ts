@@ -88,9 +88,13 @@ export const me = cache(async (): Promise<Me | null> => {
 });
 
 /** Gọi ở đầu mỗi trang nghiệp vụ. Đây chỉ là để hiện đúng trang; API mới là nơi quyết định quyền. */
-export async function requireCataloger(path: string): Promise<{ user: Me; token: string }> {
+export function requireCataloger(path: string): Promise<{ user: Me; token: string }> {
+  return requireRole('cataloger', path);
+}
+
+export async function requireRole(role: string, path: string): Promise<{ user: Me; token: string }> {
   const [user, token] = await Promise.all([me(), accessToken()]);
   if (!user || !token) redirect(`/api/auth/login?ve=${encodeURIComponent(path)}`);
-  if (!user.roles.some(({ role }) => role === 'cataloger')) redirect('/');
+  if (!user.roles.some((grant) => grant.role === role)) redirect('/');
   return { user, token };
 }
