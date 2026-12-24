@@ -8,7 +8,7 @@ import { UploadWorker } from './modules/repository/public.js';
 import { AuditPartitions } from './tenancy/audit-partitions.js';
 import { TenantRunner } from './tenancy/tenant-runner.js';
 
-// Việc nền: cập nhật chỉ mục tìm kiếm, đóng phiên đọc hết hạn, cấp bù handle, tạo trước phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
+// Việc nền: cập nhật chỉ mục tìm kiếm, đóng phiên đọc hết hạn, cấp bù handle, tạo trước và gỡ phân vùng nhật ký, quét tệp tải lên. `node dist/worker.js --reindex <mã trường>` dựng lại
 // chỉ mục của một trường rồi thoát.
 const IDLE_MS = 2_000;
 const CLEAN_UP_MS = 10 * 60_000;
@@ -53,7 +53,10 @@ while (!stopping) {
   if (Date.now() >= auditAt) {
     const warning = await audit.ensure();
     if (warning) console.error(warning);
-    auditAt = Date.now() + (warning ? CLEAN_UP_MS : AUDIT_MS); // chưa xong thì thử lại sớm và nhắc lại
+    const dropped = await audit.dropExpired();
+    if (typeof dropped === 'string') console.error(dropped);
+    else if (dropped > 0) console.log(`Đã gỡ ${dropped} phân vùng nhật ký quá 24 tháng`);
+    auditAt = Date.now() + (warning || typeof dropped === 'string' ? CLEAN_UP_MS : AUDIT_MS); // chưa xong thì thử lại sớm và nhắc lại
   }
   if (Date.now() >= cleanUpAt) {
     cleanUpAt = Date.now() + CLEAN_UP_MS;

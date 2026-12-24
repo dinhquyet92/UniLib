@@ -452,6 +452,36 @@ SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm v
            (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
       FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
 
+-- Gỡ phân vùng quá 24 tháng. Giả làm hệ thống đã chạy lâu: thêm phân vùng của 26 và 24 tháng trước.
+CREATE FUNCTION pg_temp.old_part(i int) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE m timestamp := date_trunc('month', now() AT TIME ZONE 'UTC') - make_interval(months => i);
+BEGIN
+  EXECUTE format('CREATE TABLE platform.%I (LIKE platform.audit_log INCLUDING ALL)', 'audit_log_' || to_char(m, 'YYYYMM'));
+  EXECUTE format('ALTER TABLE platform.audit_log ATTACH PARTITION platform.%I FOR VALUES FROM (%L) TO (%L)',
+                 'audit_log_' || to_char(m, 'YYYYMM'), to_char(m, 'YYYY-MM-DD "00:00+00"'),
+                 to_char(m + interval '1 month', 'YYYY-MM-DD "00:00+00"'));
+END $$;
+SELECT pg_temp.old_part(26), pg_temp.old_part(25), pg_temp.old_part(24) \g /dev/null
+SELECT tenancy.protect_all() \g /dev/null
+INSERT INTO platform.audit_log (tenant_id, at, actor_kind, action, resource) VALUES
+  ('0000000a-0000-0000-0000-000000000000', now() - interval '26 months', 'system', 'cu', 'x'),
+  ('0000000a-0000-0000-0000-000000000000', date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '24 months', 'system', 'vua', 'x');
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_fail('Tài khoản API không gỡ được phân vùng nhật ký', 'SELECT platform.drop_expired_audit_partitions()', '42501');
+SET LOCAL ROLE unilib_worker;
+SET LOCAL timezone = 'Pacific/Kiritimati';
+SELECT pg_temp.must_be('Worker gỡ đúng hai phân vùng quá 24 tháng, giữ tháng vừa tròn 24 tháng',
+  platform.drop_expired_audit_partitions() = 2);
+RESET ROLE;
+RESET timezone;
+SELECT pg_temp.must_be('Còn tháng vừa tròn 24 tháng và dòng của nó; dòng 26 tháng trước đã đi cùng phân vùng',
+  to_regclass('platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '24 months', 'YYYYMM')) IS NOT NULL
+  AND to_regclass('platform.audit_log_' || to_char(date_trunc('month', now() AT TIME ZONE 'UTC') - interval '25 months', 'YYYYMM')) IS NULL
+  AND (SELECT array_agg(action) FROM platform.audit_log WHERE action IN ('cu','vua')) = ARRAY['vua']);
+SET LOCAL ROLE unilib_worker;
+SELECT pg_temp.must_be('Gọi lại không gỡ thêm gì', platform.drop_expired_audit_partitions() = 0);
+RESET ROLE;
+
 -- Quyền của worker và các hàm chạy bằng quyền chủ sở hữu -------------------------------------------
 SET LOCAL ROLE unilib_app;
 SELECT pg_temp.must_fail('Tài khoản API không liệt kê được các trường', 'SELECT * FROM tenancy.active_tenants()', '42501');
@@ -462,7 +492,8 @@ SELECT pg_temp.must_be('Worker liệt kê được trường, nhưng vẫn qua R
 RESET ROLE;
 SELECT pg_temp.must_be('Hàm SECURITY DEFINER: đúng danh sách đã duyệt, khoá search_path, không mở cho PUBLIC',
   (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text COLLATE "C") = ARRAY[
-     'platform.ensure_audit_partitions()', 'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
+     'platform.drop_expired_audit_partitions()', 'platform.ensure_audit_partitions()',
+     'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
      'tenancy.mark_exported()', 'tenancy.resolve(text)']
      AND bool_and('search_path=""' = ANY (p.proconfig))
      AND NOT bool_or(EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0))

@@ -918,7 +918,7 @@ CREATE INDEX ON platform.audit_log (tenant_id, resource, at);  -- "ai đã sửa
 -- chồng lên khoảng đó. Phân vùng theo tháng do platform.ensure_audit_partitions() tạo (xem dưới).
 
 -- Chỉ thêm: chặn sửa/xoá. Tài khoản ứng dụng không phải chủ sở hữu bảng nên
--- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE.
+-- không tắt được trigger. Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE (xem drop_expired_audit_partitions).
 CREATE FUNCTION platform.reject_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION '% is append-only', TG_TABLE_NAME USING ERRCODE = 'P0001';
@@ -1073,7 +1073,7 @@ $$;
 --   * ATTACH chỉ khoá nhẹ bảng cha: thao tác đang ghi nhật ký không phải chờ. PARTITION OF thì khoá hẳn.
 --   * Đủ phân vùng rồi thì không khoá gì. Hai worker gọi cùng lúc thì lần lượt; chờ quá 3 giây thì
 --     báo lỗi để lần sau thử lại, không bắt ai chờ theo.
--- Hết hạn lưu trữ thì DETACH rồi DROP cả phân vùng, không DELETE.
+-- Hết hạn lưu trữ thì gỡ cả phân vùng, không DELETE (platform.drop_expired_audit_partitions(), dưới).
 CREATE FUNCTION platform.ensure_audit_partitions() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '3s' AS $$
 DECLARE this_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC'); m timestamp; part text;
@@ -1093,6 +1093,36 @@ BEGIN
   RETURN platform.audit_months_ahead();
 END $$;
 SELECT platform.ensure_audit_partitions();
+
+-- Gỡ phân vùng đã quá hạn lưu trữ 24 tháng (docs/03, mục 3.4), trả về số phân vùng đã gỡ. Worker gọi
+-- cùng lúc với hàm trên. Cố ý không có tham số, cùng lý do: người gọi không chọn được bảng hay thời hạn.
+--   * Chỉ gỡ phân vùng có cả tháng nằm trước mốc "đầu tháng này theo giờ UTC lùi 24 tháng", nên luôn còn
+--     đủ 24 tháng trọn vẹn cộng tháng đang chạy. Kiểm cả tên lẫn ranh giới thật của phân vùng.
+--   * DROP một phân vùng phải khoá hẳn bảng cha. Lúc chờ khoá, thao tác ghi nhật ký mới cũng phải chờ theo,
+--     nên chỉ chờ tối đa 1 giây rồi báo lỗi để lần sau thử lại. Không có gì để gỡ thì không khoá gì.
+--   * DROP chứ không DELETE: trigger chỉ thêm vẫn chặn mọi lệnh xoá từng dòng.
+CREATE FUNCTION platform.drop_expired_audit_partitions() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET lock_timeout = '1s' AS $$
+DECLARE
+  keep_from timestamptz := (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '24 months') AT TIME ZONE 'UTC';
+  part regclass; n integer := 0;
+BEGIN
+  FOR part IN
+    SELECT c.oid::regclass FROM pg_catalog.pg_inherits h
+      JOIN pg_catalog.pg_class c ON c.oid = h.inhrelid
+      JOIN pg_catalog.pg_namespace s ON s.oid = c.relnamespace
+     WHERE h.inhparent = 'platform.audit_log'::regclass AND s.nspname = 'platform'
+       AND c.relname ~ '^audit_log_[0-9]{6}$'
+       AND to_timestamp(substr(c.relname, 11), 'YYYYMM')::timestamp AT TIME ZONE 'UTC' < keep_from
+       AND (regexp_match(pg_catalog.pg_get_expr(c.relpartbound, c.oid), 'TO \(''([^'']+)''\)'))[1]::timestamptz <= keep_from
+     ORDER BY c.relname
+  LOOP
+    IF n = 0 THEN PERFORM pg_advisory_xact_lock(hashtextextended('platform.audit_log', 0)); END IF;
+    EXECUTE format('DROP TABLE %s', part);
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END $$;
 
 DO $$ BEGIN PERFORM tenancy.protect_all(); END $$;
 
@@ -1136,11 +1166,11 @@ GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain TO unilib_platform;
 GRANT DELETE ON tenancy.domain TO unilib_platform;
 REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants(), tenancy.closing_tenant(text),
-  tenancy.mark_exported(), platform.ensure_audit_partitions() FROM PUBLIC;
+  tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION tenancy.resolve(text) TO unilib_app;
 -- API không liệt kê được các trường: chỉ tra được trường của tên miền đang gọi.
 GRANT  EXECUTE ON FUNCTION tenancy.active_tenants(), tenancy.closing_tenant(text),
-  tenancy.mark_exported(), platform.ensure_audit_partitions() TO unilib_worker;
+  tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() TO unilib_worker;
 
 -- Xoá hẳn một trường. Chỉ superuser chạy được (cần tắt trigger và khoá ngoại), chỉ khi
 -- trường đã ở trạng thái 'closing' đủ 30 ngày và sổ phí phạt, nhật ký đã xuất sau khi đóng
