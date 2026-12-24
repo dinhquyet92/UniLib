@@ -74,3 +74,12 @@ SELECT pg_temp.must_be('Trường 2 không thấy chữ hay hàng đợi chỉ m
 SELECT pg_temp.must_fail('Trường 2 không ghi được chữ vào tệp của trường 1', $q$
   INSERT INTO repository.page_text (file_id, page, body) VALUES ('00000000-0000-0000-0000-0000000000e9', 5, 'x') $q$, '23503');
 SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+
+-- Nhật ký tìm kiếm ẩn danh
+INSERT INTO discovery.search_log (query, results) VALUES ('mạng cảm biến', 0);
+SELECT pg_temp.must_be('Nhật ký tìm kiếm không có cột nào chỉ ra người tìm',
+  (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute WHERE attrelid = 'discovery.search_log'::regclass AND attnum > 0)
+  = ARRAY['tenant_id', 'id', 'searched_at', 'query', 'results', 'patron_group']);
+SELECT pg_temp.must_fail('Nhật ký tìm kiếm chỉ nhận giờ đã làm tròn',
+  $q$ INSERT INTO discovery.search_log (query, results, searched_at) VALUES ('x', 0, '2026-01-01 10:20:30+07') $q$, '23514');
+INSERT INTO discovery.search_weekly (week, query, searches, misses) VALUES ('2026-01-05', '', 7, 2);

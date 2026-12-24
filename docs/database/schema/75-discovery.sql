@@ -95,3 +95,27 @@ CREATE TRIGGER touch_pages_added AFTER INSERT ON repository.page_text
   REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
 CREATE TRIGGER touch_pages_removed AFTER DELETE ON repository.page_text
   REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
+
+-- Nhật ký tìm kiếm ẩn danh (docs/dac-ta/events.md, mục 3). Cố ý không có người tìm, địa chỉ IP hay giờ chính xác, để không
+-- ghép được với nhật ký truy cập. Mã dòng cũng vì vậy mà ngẫu nhiên: uuidv7 chứa thời điểm tới mili giây.
+CREATE TABLE discovery.search_log (
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT gen_random_uuid(),
+  searched_at  timestamptz NOT NULL DEFAULT date_trunc('hour', now(), 'UTC')
+               CHECK (searched_at = date_trunc('hour', searched_at, 'UTC')),
+  query        text NOT NULL CHECK (query <> ''),
+  results      integer NOT NULL CHECK (results >= 0), -- số tài liệu khớp đúng; chỉ có kết quả gần giống thì là 0
+  patron_group text,                                  -- iam.affiliation.kind; NULL: chưa đăng nhập
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX search_log_time ON discovery.search_log (tenant_id, searched_at);
+
+-- Phần còn lại sau 90 ngày. query = '': mọi câu hiếm trong tuần cộng lại.
+CREATE TABLE discovery.search_weekly (
+  tenant_id uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  week      date NOT NULL,                            -- thứ hai, theo giờ Việt Nam
+  query     text NOT NULL,
+  searches  bigint NOT NULL CHECK (searches > 0),
+  misses    bigint NOT NULL CHECK (misses BETWEEN 0 AND searches),
+  PRIMARY KEY (tenant_id, week, query)
+);

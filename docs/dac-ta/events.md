@@ -57,7 +57,22 @@ UPDATE platform.outbox SET failed_at = NULL, attempts = 0, next_attempt_at = now
 
 ## 3. Nhật ký tìm kiếm ẩn danh (lát cắt 2)
 
-Bảng `discovery.search_log`: truy vấn đã chuẩn hoá, số kết quả, giờ (làm tròn), nhóm bạn đọc. Không có `person_id`, địa chỉ IP hay mã phiên. Truy vấn trông như thông tin cá nhân (email, dãy số dài) thì không ghi. Chi tiết xoá sau 90 ngày, chỉ còn số gộp theo ngày. Ghi hỏng thì không ảnh hưởng tìm kiếm.
+Trả lời "bạn đọc tìm gì mà không có", đầu vào cho mua bổ sung và báo cáo. Ghi từ `SearchService.run()` vào `discovery.search_log`.
+
+| Cột | Nội dung |
+|---|---|
+| `query` | Chữ thường, giữ dấu, bỏ dấu câu |
+| `results` | Số tài liệu khớp đúng. Chỉ có kết quả gần giống thì ghi 0 |
+| `patron_group` | Nhóm bạn đọc (`iam.affiliation.kind`), trống nếu chưa đăng nhập |
+| `searched_at` | Làm tròn tới giờ |
+
+- **Không biết ai tìm:** không có mã người, địa chỉ IP hay mã phiên. Mã dòng là số ngẫu nhiên, vì `uuidv7` chứa thời điểm tới mili giây, đủ để ghép với nhật ký truy cập.
+- **Không ghi** câu có email hoặc dãy số dài (điện thoại, căn cước, mã sinh viên). ISBN-13 thì ghi.
+- **Một câu tìm một dòng:** chỉ ghi trang 1, chưa lọc, thứ tự mặc định. Gợi ý khi gõ, giao diện DSpace và OAI-PMH không ghi.
+- **Ghi hỏng** thì tìm kiếm vẫn trả lời.
+- **Sau 90 ngày** (làm tròn theo tuần nên tới 97 ngày), chi tiết bị xoá, chỉ còn số lượt và số lần không ra kết quả của từng câu theo tuần ở `discovery.search_weekly`. Câu dưới 5 lượt trong tuần gộp chung vào dòng `query = ''`, vì câu hiếm có thể là tên một người.
+
+Giới hạn: tên người gõ thẳng vào ô tìm vẫn được ghi trong 90 ngày, vì không phân biệt được với tên tác giả. Mốc 90 ngày và ngưỡng 5 là đề xuất, chờ bộ phận pháp chế duyệt.
 
 ## 4. Webhook (lát cắt 3)
 
@@ -74,6 +89,6 @@ Theo [mục 4.6](../04-tich-hop.md#46-sự-kiện-và-webhook): một consumer n
 
 ## 6. Trạng thái
 
-**Đã làm:** lát cắt 1 (mục 1 và 2). Bài thử ở `apps/api/test/events.test.ts` và `docs/database/verify/15-platform.sql`.
+**Đã làm:** lát cắt 1 (mục 1 và 2), bài thử ở `apps/api/test/events.test.ts` và `docs/database/verify/15-platform.sql`; lát cắt 2 (mục 3), bài thử ở `apps/api/test/search-log.test.ts` và `docs/database/verify/75-discovery.sql`.
 
-**Chưa làm:** lát cắt 2, 3; màn hình bật tắt cờ (làm cùng tính năng đầu tiên có cờ); `circulation` và `repository` vẫn ghi `platform.outbox` bằng câu lệnh riêng, chuyển sang `emitter` khi thread sở hữu sửa tới.
+**Chưa làm:** lát cắt 3; màn hình bật tắt cờ (làm cùng tính năng đầu tiên có cờ); `circulation` và `repository` vẫn ghi `platform.outbox` bằng câu lệnh riêng, chuyển sang `emitter` khi thread sở hữu sửa tới.
