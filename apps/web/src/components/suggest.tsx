@@ -7,7 +7,7 @@ const slug = (title: string) =>
   title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd').replace(/[^a-z0-9]+/g, '-').slice(0, 80).replace(/^-+|-+$/g, '');
 
 /**
- * Gắn gợi ý vào ô tìm có sẵn, theo mẫu combobox của WAI-ARIA (docs/13, mục 13.1). Không có JavaScript thì ô tìm
+ * Gắn gợi ý vào ô tìm có sẵn, theo mẫu combobox của WAI-ARIA (docs/17, mục 17.1). Không có JavaScript thì ô tìm
  * chạy như cũ; có thì gõ hai ký tự trở lên sẽ hiện tối đa 6 tài liệu.
  */
 export function Suggest({ input }: { input: string }) {

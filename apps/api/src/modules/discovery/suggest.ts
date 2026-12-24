@@ -1,6 +1,6 @@
 import { identifierForms, words } from './text.js';
 
-/** Gợi ý khi gõ (docs/13, mục 13.1). */
+/** Gợi ý khi gõ (docs/17, mục 17.1). */
 export const SUGGEST_SIZE = 6;
 export const SUGGEST_MIN = 2;
 export const SUGGEST_MAX = 100;

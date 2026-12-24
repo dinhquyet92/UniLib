@@ -1,4 +1,4 @@
-# 13. Tiện ích tìm kiếm và nhập liệu
+# 17. Tiện ích tìm kiếm và nhập liệu
 
 Đặc tả cho việc 4 của [mục 12.2](12-tien-do.md#122-chưa-làm-theo-thứ-tự-đề-xuất): gợi ý khi gõ, lọc theo khoa, trích dẫn, nhập hàng loạt
 Excel/CSV kèm ZIP, màn hình chỉnh nhận diện; thêm màn hình bộ sưu tập và sửa bảng bản in trên điện thoại.
@@ -19,7 +19,7 @@ chưa có câu trả lời của nhà trường; đổi được mà không ph�
 `tenant_admin` không kèm quyền xem biểu ghi hay bạn đọc ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)); `cataloger` không sửa được nhận diện.
 Mọi endpoint dưới đây khai `@Access`; trường luôn suy ra từ tên miền.
 
-## 13.1. Gợi ý khi gõ
+## 17.1. Gợi ý khi gõ
 
 **Quy trình.** Bạn đọc gõ từ hai ký tự trở lên vào ô tìm. Sau 150 ms không gõ thêm, cổng hỏi gợi ý; câu cũ chưa về thì huỷ. Danh sách hiện
 dưới ô, tối đa 6 tài liệu: nhan đề, tác giả đầu, năm. Chọn một dòng là mở trang tài liệu; Enter khi chưa chọn dòng nào là tìm như cũ.
@@ -40,7 +40,7 @@ Không có JavaScript thì ô tìm chạy như trước.
 **Nghiệm thu.** `giao tr` ra "Giáo trình …" đầu danh sách; gõ không dấu ra tài liệu có dấu; ISBN đúng lên đầu; tài liệu nháp, đã gỡ và của
 trường khác không bao giờ hiện; OpenSearch tắt vẫn có gợi ý theo đầu nhan đề; chọn bằng bàn phím mở đúng trang.
 
-## 13.2. Lọc theo khoa
+## 17.2. Lọc theo khoa
 
 **Dữ liệu.** Bảng mới `iam.org_unit (tenant_id, code, name, active, position)`: danh mục khoa, viện của trường. `iam.affiliation.org_unit`
 và `course.course.org_unit` vốn đã là mã khoa dạng chữ, nên dùng chung mã này. Biểu ghi có cột mới `catalog.instance.org_unit`, khoá ngoại
@@ -74,7 +74,7 @@ không bị gián đoạn. Đổi tên khoa không cần lập chỉ mục lại
 **Nghiệm thu.** Lọc một khoa chỉ ra tài liệu của khoa đó; số đếm theo khoa tính theo các bộ lọc khác; trường B không thấy khoa hay tài liệu
 của trường A dù cùng mã; khoa ngừng dùng không chọn được nhưng vẫn lọc được.
 
-## 13.3. Trích dẫn
+## 17.3. Trích dẫn
 
 **Quy trình.** Trang tài liệu có khung "Trích dẫn": câu trích dẫn APA 7 hiện sẵn, nút "Chép", và hai nút "Tải BibTeX", "Tải RIS".
 Tệp RIS mở thẳng bằng Zotero, EndNote, Mendeley. Zotero còn tự đọc các thẻ `citation_*` sẵn có trong trang.
@@ -106,7 +106,7 @@ chung "[Luận văn, …]" và chưa có phần tạp chí. Khi biểu mẫu có
 **Nghiệm thu.** Bộ mẫu trong bài thử khớp từng ký tự cho sách, luận văn, bài báo, nhiều tác giả, không năm, tên có dấu phẩy và không;
 BibTeX thoát được `{ } & % $ # _`; RIS mỗi dòng đúng dạng `XX  - …` và kết thúc bằng `ER  - `; tài liệu chưa công bố trả 404.
 
-## 13.4. Nhập hàng loạt Excel/CSV kèm ZIP
+## 17.4. Nhập hàng loạt Excel/CSV kèm ZIP
 
 **Quy trình** (giống nhập MARC: xem trước, chọn, nhập):
 
@@ -168,7 +168,7 @@ trong danh mục; tên tệp không phải `.pdf`; ô dài quá giới hạn c�
 **Nghiệm thu.** Bài thử với tệp `.xlsx` tạo bằng LibreOffice và tệp CSV dấu `;`; dòng lỗi không vào; gửi lại không trùng; tệp sửa sau khi xem
 trước bị từ chối; người phụ trách một cơ sở và trường khác bị từ chối; trình duyệt thật nhập bảng tính kèm ZIP hai PDF, PDF vào đúng biểu ghi.
 
-## 13.5. Nhận diện trường
+## 17.5. Nhận diện trường
 
 Theo [mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu), lược đồ `platform.brand` đã có sẵn, nay thêm API và màn hình.
 
@@ -206,7 +206,7 @@ Mọi thao tác ghi nhật ký `platform.brand.*`.
 **Nghiệm thu.** Quản trị trường lưu nháp, xem thử, công bố, dùng lại bản cũ; cổng đổi màu ở lần mở sau; màu kém tương phản không công bố
 được kể cả khi gọi thẳng API; `cataloger`, `admin`, `support` và người trường khác bị từ chối.
 
-## 13.6. Bộ sưu tập
+## 17.6. Bộ sưu tập
 
 Bộ sưu tập (`catalog.collection`) là "scope" của giao diện DSpace và "set" của OAI-PMH, LMS đã lọc được theo nó.
 
@@ -218,7 +218,7 @@ và xoá bộ trống, không có bộ con. Mã không đổi sau khi tạo, vì
 (`{ name, parentId }`), `DELETE /v1/cataloging/collections/:id`, `PUT /v1/cataloging/records/:id/placement`
 (`{ orgUnit, collections: [id] }`; không đổi số phiên bản của biểu ghi, nên không chặn người đang sửa biểu mẫu). Chuyển một bộ vào chính nó hay bộ con của nó: 400. Xoá bộ còn tài liệu hay bộ con: 409.
 
-## 13.7. Bảng bản in trên điện thoại
+## 17.7. Bảng bản in trên điện thoại
 
 Dưới 640 px, mỗi bản in trong trang sửa biểu ghi hiện thành một thẻ: mã vạch và tình trạng ở dòng đầu, các cột còn lại thành cặp
 "tên: giá trị", nút sửa ở cuối thẻ. Trên màn hình rộng vẫn là bảng.

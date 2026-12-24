@@ -18,7 +18,7 @@ import { TenantDirectory } from '../src/tenancy/tenant-directory.js';
 import { TenantRunner } from '../src/tenancy/tenant-runner.js';
 import { createSchool, type School } from './schools.js';
 
-// Tiện ích tìm kiếm và nhập liệu: docs/13-tim-kiem-nhap-lieu.md
+// Tiện ích tìm kiếm và nhập liệu: docs/17-tim-kiem-nhap-lieu.md
 
 const OPENSEARCH = process.env.TEST_OPENSEARCH_URL ?? 'http://127.0.0.1:9200';
 

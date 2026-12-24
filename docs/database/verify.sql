@@ -452,7 +452,7 @@ SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm v
            (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
       FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
 
--- Khoa, bộ sưu tập (docs/13) -----------------------------------------------
+-- Khoa, bộ sưu tập (docs/17) -----------------------------------------------
 CREATE TEMP TABLE tenant_before AS SELECT current_setting('app.tenant_id') AS id;
 SET LOCAL ROLE unilib_app;
 SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null

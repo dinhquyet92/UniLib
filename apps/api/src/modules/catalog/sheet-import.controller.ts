@@ -9,7 +9,7 @@ interface Reply {
 }
 type Raw = Record<string, unknown>;
 
-/** Nhập bảng tính Excel/CSV (docs/13, mục 13.4). Hoàn tác dùng chung imports/:id/undo của nhập MARC. */
+/** Nhập bảng tính Excel/CSV (docs/17, mục 17.4). Hoàn tác dùng chung imports/:id/undo của nhập MARC. */
 @Controller('v1/cataloging/sheet-imports')
 @Access({ roles: ['cataloger'] })
 export class SheetImportController {

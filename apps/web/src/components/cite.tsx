@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 
-/** Khung trích dẫn trên trang tài liệu (docs/13, mục 13.3): APA hiện sẵn, chép được, tải BibTeX và RIS. */
+/** Khung trích dẫn trên trang tài liệu (docs/17, mục 17.3): APA hiện sẵn, chép được, tải BibTeX và RIS. */
 export function Cite({ id, apa }: { id: string; apa: { text: string; italic: boolean }[] }) {
   const [said, setSaid] = useState('');
   const text = apa.map(({ text }) => text).join('');

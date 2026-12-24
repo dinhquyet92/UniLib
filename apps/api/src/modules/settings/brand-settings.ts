@@ -41,7 +41,7 @@ const fieldsOf = (row: Row): BrandFields => ({
 const tokenOf = (row: Row) => createHash('sha256').update(JSON.stringify([row.version, fieldsOf(row)])).digest('hex').slice(0, 16);
 const stale = () => new ConflictException({ code: 'conflict', message: 'Người khác vừa đổi nhận diện. Hãy tải lại để xem bản mới nhất.' });
 
-/** Nhận diện của trường: nháp, công bố, quay lại bản cũ (docs/09, mục 9.4 và docs/13, mục 13.5). */
+/** Nhận diện của trường: nháp, công bố, quay lại bản cũ (docs/09, mục 9.4 và docs/17, mục 17.5). */
 @Injectable()
 export class BrandSettings {
   constructor(@Inject(Database) private readonly db: Database) {}

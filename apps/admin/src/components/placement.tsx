@@ -4,7 +4,7 @@ import { type Collection, flatten, type Placement } from '../lib/cataloging';
 import { explain, type Problem, send } from '../lib/send';
 import { Field } from './field';
 
-/** Khoa và bộ sưu tập của một biểu ghi (docs/13, mục 13.2 và 13.6). Lưu riêng, không đổi số phiên bản của biểu mẫu. */
+/** Khoa và bộ sưu tập của một biểu ghi (docs/17, mục 17.2 và 17.6). Lưu riêng, không đổi số phiên bản của biểu mẫu. */
 export function PlacementFields({ recordId, initial, units, collections, editable }: {
   recordId: string; initial: Placement; units: { code: string; name: { vi: string } }[]; collections: Collection[]; editable: boolean;
 }) {

@@ -1,5 +1,5 @@
 /**
- * Trích dẫn APA 7, BibTeX và RIS từ biểu ghi đã công bố (docs/13, mục 13.3). Chỉ là hàm thuần,
+ * Trích dẫn APA 7, BibTeX và RIS từ biểu ghi đã công bố (docs/17, mục 17.3). Chỉ là hàm thuần,
  * để bài thử so được từng ký tự.
  */
 

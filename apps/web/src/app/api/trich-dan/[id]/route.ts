@@ -6,7 +6,7 @@ const FORMATS = {
   ris: { type: 'application/x-research-info-systems; charset=utf-8', extension: 'ris' },
 } as const;
 
-/** Tải trích dẫn BibTeX hoặc RIS để mở bằng Zotero, EndNote, Mendeley (docs/13, mục 13.3). */
+/** Tải trích dẫn BibTeX hoặc RIS để mở bằng Zotero, EndNote, Mendeley (docs/17, mục 17.3). */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await params;
   const format = new URL(request.url).searchParams.get('dinh-dang');

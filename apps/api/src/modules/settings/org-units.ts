@@ -13,7 +13,7 @@ export interface OrgUnit {
 
 const CODE = /^[A-Za-z0-9._-]{1,30}$/;
 
-/** Danh mục khoa, viện của trường (docs/13, mục 13.2). Mã là khoá mà nơi khác dùng nên không đổi được. */
+/** Danh mục khoa, viện của trường (docs/17, mục 17.2). Mã là khoá mà nơi khác dùng nên không đổi được. */
 @Injectable()
 export class OrgUnits {
   constructor(@Inject(Database) private readonly db: Database) {}

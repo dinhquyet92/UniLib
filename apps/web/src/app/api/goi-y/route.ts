@@ -1,6 +1,6 @@
 import { callApi } from '../../../lib/api';
 
-/** Gợi ý khi gõ (docs/13, mục 13.1). Không có gì riêng tư nên cache riêng ở trình duyệt một phút. */
+/** Gợi ý khi gõ (docs/17, mục 17.1). Không có gì riêng tư nên cache riêng ở trình duyệt một phút. */
 export async function GET(request: Request): Promise<Response> {
   const q = new URL(request.url).searchParams.get('q') ?? '';
   if (q.length < 2 || q.length > 100) return answer({ suggestions: [] });

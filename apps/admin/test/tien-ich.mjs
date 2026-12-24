@@ -1,4 +1,4 @@
-// Tiện ích tìm kiếm và nhập liệu (docs/13) bằng trình duyệt thật: quản trị trường sửa danh mục khoa và nhận diện,
+// Tiện ích tìm kiếm và nhập liệu (docs/17) bằng trình duyệt thật: quản trị trường sửa danh mục khoa và nhận diện,
 // biên mục viên tạo bộ sưu tập, nhập bảng tính kèm ZIP hai PDF; bạn đọc dùng gợi ý khi gõ, lọc theo khoa, chép trích dẫn.
 // Bảng bản in trên điện thoại không phải kéo ngang. Do tron-luong.mjs gọi, dùng chung trình duyệt và hai ứng dụng đang chạy.
 import assert from 'node:assert/strict';

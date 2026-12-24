@@ -7,7 +7,7 @@ import { Field } from './field';
 type Values = { code: string; vi: string; en: string; parentId: string };
 const empty: Values = { code: '', vi: '', en: '', parentId: '' };
 
-/** Danh sách bộ sưu tập dạng cây (docs/13, mục 13.6). Chỉ biên mục viên toàn trường được sửa. */
+/** Danh sách bộ sưu tập dạng cây (docs/17, mục 17.6). Chỉ biên mục viên toàn trường được sửa. */
 export function CollectionsEditor({ initial, editable }: { initial: Collection[]; editable: boolean }) {
   const [collections, setCollections] = useState(initial);
   const [values, setValues] = useState<Values>(empty);

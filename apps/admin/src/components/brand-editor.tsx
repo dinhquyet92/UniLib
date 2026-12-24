@@ -27,7 +27,7 @@ const bodyOf = (d: Draft) => ({
 const hex = (value: string) => /^#[0-9a-f]{6}$/i.test(value.trim());
 const ratio = (value: number) => `${value.toFixed(1).replace('.', ',')} : 1`;
 
-/** Màn hình Cấu hình > Nhận diện (docs/13, mục 13.5): biểu mẫu bên trái, xem thử bên phải, lịch sử bên dưới. */
+/** Màn hình Cấu hình > Nhận diện (docs/17, mục 17.5): biểu mẫu bên trái, xem thử bên phải, lịch sử bên dưới. */
 export function BrandEditor({ initial }: { initial: BrandView }) {
   const router = useRouter();
   const [view, setView] = useState(initial);

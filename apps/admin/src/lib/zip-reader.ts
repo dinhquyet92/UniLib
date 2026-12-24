@@ -1,4 +1,4 @@
-// Đọc tệp ZIP ngay trong trình duyệt, không gửi nguyên khối lên máy chủ (docs/13, mục 13.4).
+// Đọc tệp ZIP ngay trong trình duyệt, không gửi nguyên khối lên máy chủ (docs/17, mục 17.4).
 // Chỉ đọc mục lục và từng tệp khi cần, nên ZIP vài GB vẫn mở được. Hỗ trợ ZIP64, nén store và deflate.
 
 export interface ZipFile {

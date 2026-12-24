@@ -93,7 +93,7 @@ const TEMPLATE: string[][] = [
 ];
 
 /**
- * Nhập biểu ghi từ bảng tính Excel (.xlsx) hoặc CSV (docs/13, mục 13.4). Hai lần gửi cùng một tệp như nhập MARC:
+ * Nhập biểu ghi từ bảng tính Excel (.xlsx) hoặc CSV (docs/17, mục 17.4). Hai lần gửi cùng một tệp như nhập MARC:
  * xem trước rồi nhập những dòng đã chọn. Tệp PDF trong ZIP do trình duyệt tải riêng vào từng biểu ghi.
  */
 @Injectable()

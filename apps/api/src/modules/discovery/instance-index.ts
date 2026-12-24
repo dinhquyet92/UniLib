@@ -56,7 +56,7 @@ export const INDEX_BODY = {
       language: { type: 'keyword' },
       year: { type: 'short' },
       collections: { type: 'keyword' },
-      orgUnit: { type: 'keyword' }, // mã khoa (docs/13, mục 13.2); tên khoa đọc từ PostgreSQL
+      orgUnit: { type: 'keyword' }, // mã khoa (docs/17, mục 17.2); tên khoa đọc từ PostgreSQL
       digital: { type: 'boolean' }, // có bản số, kể cả bản hạn chế hay chưa tới ngày mở
       publicSince: { type: 'date', format: 'yyyy-MM-dd' },
       ready: { type: 'date_range', format: 'yyyy-MM-dd' }, // các khoảng ngày đọc online được

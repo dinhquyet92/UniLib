@@ -7,7 +7,7 @@ import { Field } from './field';
 type Values = { code: string; vi: string; en: string; position: string };
 const empty: Values = { code: '', vi: '', en: '', position: '' };
 
-/** Cấu hình > Danh mục khoa (docs/13, mục 13.2). Mã không đổi được; khoa không dùng nữa thì ngừng dùng, không xoá. */
+/** Cấu hình > Danh mục khoa (docs/17, mục 17.2). Mã không đổi được; khoa không dùng nữa thì ngừng dùng, không xoá. */
 export function OrgUnitsEditor({ initial }: { initial: OrgUnit[] }) {
   const [units, setUnits] = useState(initial);
   const [values, setValues] = useState<Values>(empty);

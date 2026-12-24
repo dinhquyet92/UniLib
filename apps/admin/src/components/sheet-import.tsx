@@ -31,7 +31,7 @@ type Job = { number: number; id: string; title: string; file: string; state: 'wa
 const STATUS = { new: 'Sẵn sàng', duplicate: 'Có thể trùng', imported: 'Đã nhập trước đây', error: 'Lỗi' };
 const MAX_PDF = 200 * 1024 * 1024;
 
-/** Nhập bảng tính Excel/CSV kèm ZIP các PDF (docs/13, mục 13.4). */
+/** Nhập bảng tính Excel/CSV kèm ZIP các PDF (docs/17, mục 17.4). */
 export function SheetImport({ recent }: { recent: ImportBatch[] }) {
   const router = useRouter();
   const [sheet, setSheet] = useState<File | null>(null);

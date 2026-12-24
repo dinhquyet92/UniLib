@@ -1173,7 +1173,7 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
 
--- ============================================================ TÌM KIẾM VÀ NHẬP LIỆU (docs/13)
+-- ============================================================ TÌM KIẾM VÀ NHẬP LIỆU (docs/17)
 -- Thêm sau cùng để ít đụng phần khác. Chạy bằng chủ sở hữu, sau ALTER DEFAULT PRIVILEGES nên tự có quyền cho unilib_app.
 
 -- Danh mục khoa, viện. iam.affiliation.org_unit và course.course.org_unit vốn đã ghi mã khoa dạng chữ.

@@ -32,7 +32,7 @@ export function wholeSchool(user: Principal): string {
   return actorOf(user);
 }
 
-/** Bộ sưu tập (catalog.collection) và chỗ của từng biểu ghi trong đó. Xem docs/13, mục 13.6. */
+/** Bộ sưu tập (catalog.collection) và chỗ của từng biểu ghi trong đó. Xem docs/17, mục 17.6. */
 @Injectable()
 export class Collections {
   constructor(@Inject(Database) private readonly db: Database) {}
