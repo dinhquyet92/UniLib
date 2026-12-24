@@ -97,12 +97,26 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await shot(staff, 'luan-van-thu-thu');
   await staff.getByRole('button', { name: 'Duyệt', exact: true }).click();
   await staff.getByText('Đã duyệt. Bấm Công bố khi trường cho phép.').waitFor();
-  assert.equal(sql(`SELECT count(*) FROM platform.outbox WHERE subject = 'submissions/${id}'`).trim(), '1');
+  assert.equal(sql(`SELECT count(*) FROM platform.outbox WHERE subject = 'submissions/${id}' AND type = 'vn.edu.unilib.submission.approved.v1'`).trim(), '1');
   await staff.getByRole('button', { name: 'Công bố' }).click();
   await staff.getByText('Đã công bố.').first().waitFor();
   assert.equal(sql(`SELECT visibility FROM catalog.instance WHERE id = '${instance}'`).trim(), 'public');
   await shot(staff, 'luan-van-cong-bo');
   console.log('Luận văn: thủ thư sửa thông tin, duyệt kèm quyền đọc, công bố; sự kiện cho đào tạo nằm trong outbox');
+
+  // Thủ thư kho số tự khai loại nhận nộp
+  await staff.getByRole('link', { name: 'Loại nhận nộp' }).click();
+  await staff.getByRole('button', { name: 'Thêm loại' }).click();
+  await staff.getByText('Hãy chọn bậc').waitFor();
+  await staff.getByLabel('Tên loại').fill('Khoá luận tốt nghiệp');
+  await staff.getByLabel('Bậc').selectOption('bachelor');
+  await staff.getByLabel('Bộ sưu tập khi công bố').selectOption({ label: 'Luận văn thạc sĩ' });
+  await staff.getByRole('button', { name: 'Thêm loại' }).click();
+  await staff.getByText('Đã thêm loại “Khoá luận tốt nghiệp”.').waitFor();
+  await shot(staff, 'luan-van-loai-nop');
+  await staff.getByRole('button', { name: 'Đóng loại Khoá luận tốt nghiệp' }).click();
+  await staff.getByText('Đã đóng loại “Khoá luận tốt nghiệp”.').waitFor();
+  console.log('Luận văn: thủ thư kho số thêm và đóng loại nhận nộp trên màn hình');
 
   // Bạn đọc tìm thấy; học viên thấy đã công bố
   const reader = await open();

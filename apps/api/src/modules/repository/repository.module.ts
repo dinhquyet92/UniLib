@@ -10,6 +10,7 @@ import { OnlineDocuments } from './online-documents.js';
 import { RepositoryController } from './repository.controller.js';
 import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
 import { Submissions } from './submissions.js';
+import { SubmissionTargets, SubmissionTargetsController } from './targets.js';
 import { Uploads } from './uploads.js';
 import { VirusScanner } from './virus-scanner.js';
 
@@ -21,8 +22,9 @@ const storage = (identity: 'upload' | 'worker') => {
 
 @Module({
   imports: [AccessModule],
-  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController],
+  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController],
   providers: [
+    SubmissionTargets,
     {
       provide: Uploads,
       inject: [Database, TenantContext],

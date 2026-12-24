@@ -327,3 +327,29 @@ describe('Ai được làm', () => {
     expect((await admin.query('SELECT visibility FROM catalog.instance WHERE id = $1', [view.instanceId])).rows[0].visibility).toBe('staff');
   });
 });
+
+describe('Loại nhận nộp', () => {
+  const path = '/v1/repository/submission-targets';
+  const fields = () => ({ label: 'Khoá luận tốt nghiệp', degree: 'bachelor', collectionId: collection, open: true });
+
+  it('Thủ thư kho số thêm, đóng loại; đóng rồi thì sinh viên không chọn được', async () => {
+    const added = await call(librarian, 'POST', `${path}/new`, fields());
+    expect(added.status, added.text).toBe(200);
+    const made = added.body.targets.find(({ label }: { label: string }) => label === 'Khoá luận tốt nghiệp');
+    const choices = async () => (await call(student, 'GET', '/v1/submissions/targets')).body.map(({ id }: { id: string }) => id);
+    expect(await choices()).toContain(made.id);
+    expect((await call(librarian, 'PUT', `${path}/${made.id}`, { ...fields(), open: false })).status).toBe(200);
+    expect(await choices()).not.toContain(made.id);
+    expect((await call(student, 'POST', '/v1/submissions', { targetId: made.id })).status).toBe(422);
+  });
+
+  it('Vai trò khác, trường khác không làm được; thiếu mục thì chỉ đúng mục', async () => {
+    for (const user of [cataloger, student, advisor]) expect((await call(user, 'GET', path)).status).toBe(403);
+    const bad = await call(librarian, 'POST', `${path}/new`, {});
+    expect(Object.keys(bad.body.fields).sort()).toEqual(['collectionId', 'degree', 'label', 'open']);
+    // Loại và bộ sưu tập của trường B không thấy được từ trường A.
+    expect((await call(librarian, 'PUT', `${path}/${targetB}`, fields())).status).toBe(404);
+    const other = (await admin.query('SELECT collection_id AS id FROM repository.submission_target WHERE id = $1', [targetB])).rows[0].id;
+    expect((await call(librarian, 'POST', `${path}/new`, { ...fields(), collectionId: other })).status).toBe(422);
+  });
+});
