@@ -135,7 +135,7 @@ flowchart LR
 
 Luật ranh giới, được CI kiểm tra bằng `dependency-cruiser`:
 
-- Module khác chỉ được import từ `modules/<tên>/public.ts`. Không import repository, entity hay service nội bộ.
+- Module khác chỉ được import từ `modules/<tên>/public.ts` hoặc `modules/<tên>/public/<chủ đề>.ts`. Không import repository, entity hay service nội bộ.
 - Đồ thị phụ thuộc không có vòng. Cần gọi ngược thì phát sự kiện.
 - Mỗi module chỉ ghi vào schema của mình. Đọc dữ liệu module khác qua API công khai của nó, không `JOIN` xuyên schema.
   Ngoại lệ duy nhất là module `analytics`, đọc từ bản sao chỉ đọc.
@@ -150,14 +150,14 @@ Luật ranh giới, được CI kiểm tra bằng `dependency-cruiser`:
 apps/
   web/            Next.js: cổng công khai, trang cá nhân, trình đọc
   admin/          Next.js: thủ thư, quản trị
-  api/            NestJS: main.ts (HTTP) và worker.ts (hàng đợi)
+  api/            NestJS: main.ts (HTTP) và worker.ts (việc nền, tự tìm phương thức có @BackgroundJob)
     src/modules/<tên>/
+      manifest.ts       tự đăng ký module và vai trò (docs/quy-trinh-song-song.md)
       public.ts         API công khai của module
       domain/           quy tắc nghiệp vụ thuần, không phụ thuộc NestJS
       application/      use case, giao dịch
       infrastructure/   ORM, S3, OpenSearch
       http/             controller, DTO
-      migrations/       chỉ đụng schema của module
   media-gateway/
   sip-bridge/
   file-processor/ Python, đóng container riêng

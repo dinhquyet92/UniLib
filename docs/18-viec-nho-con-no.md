@@ -83,7 +83,7 @@ với màn hình nhận diện ở tài liệu 13) làm ở ứng dụng thủ t
 **Phân quyền.** Bảng người đang có vai trò (người, vai trò, phạm vi, hạn, người cấp) và biểu mẫu cấp:
 
 - Nhập đúng mã cán bộ hoặc sinh viên, bấm Tra để thấy tên trước khi cấp.
-- Chọn vai trò trong danh sách có sẵn ([`roles.ts`](../apps/api/src/modules/tenant-admin/roles.ts)), kèm một câu nói vai trò làm được gì.
+- Chọn vai trò trong danh sách có sẵn (mỗi module khai vai trò của mình ở `manifest.ts`, [`RoleRegistry`](../apps/api/src/auth/roles.ts) gom lại), kèm một câu nói vai trò làm được gì.
   Biên mục và quầy mượn trả giới hạn được trong một cơ sở; các vai trò khác luôn cho cả trường.
 - Hạn (không bắt buộc): hết ngày đó theo giờ Việt Nam thì mất quyền, trong vòng 10 năm. Dùng cho người hỗ trợ kỹ thuật tạm thời.
 - **Không tự cấp vai trò cho chính mình**, nên quản trị trường không tự mở được dữ liệu nghiệp vụ. Hai quản trị trường cấp cho nhau thì vẫn

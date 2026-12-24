@@ -105,7 +105,7 @@ Lịch sử đọc cho biết quan điểm, sức khoẻ, tôn giáo của một
 SELECT platform.audit_months_ahead();
 ```
 
-Cùng lượt đó worker gọi `platform.drop_expired_audit_partitions()` để gỡ các phân vùng có cả tháng nằm trước mốc "đầu tháng này (UTC) lùi 24 tháng", nên luôn còn đủ 24 tháng trọn vẹn cộng tháng đang chạy: dòng cũ nhất bị gỡ khi đã được từ 24 tới 25 tháng. Gỡ là `DROP` cả phân vùng, không xoá từng dòng. Lệnh này phải khoá hẳn bảng cha trong chốc lát, nên chỉ chờ khoá 1 giây; bảng đang bận thì ghi cảnh báo và thử lại sau 10 phút. Thời hạn 24 tháng nằm trong hàm, đổi thì phải sửa `schema.sql`. Trường đang rời đi cũng theo thời hạn này, nên bản xuất nhật ký ([mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) chỉ có tối đa khoảng 25 tháng gần nhất.
+Cùng lượt đó worker gọi `platform.drop_expired_audit_partitions()` để gỡ các phân vùng có cả tháng nằm trước mốc "đầu tháng này (UTC) lùi 24 tháng", nên luôn còn đủ 24 tháng trọn vẹn cộng tháng đang chạy: dòng cũ nhất bị gỡ khi đã được từ 24 tới 25 tháng. Gỡ là `DROP` cả phân vùng, không xoá từng dòng. Lệnh này phải khoá hẳn bảng cha trong chốc lát, nên chỉ chờ khoá 1 giây; bảng đang bận thì ghi cảnh báo và thử lại sau 10 phút. Thời hạn 24 tháng nằm trong hàm, đổi thì phải sửa `docs/database/schema/15-platform.sql`. Trường đang rời đi cũng theo thời hạn này, nên bản xuất nhật ký ([mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) chỉ có tối đa khoảng 25 tháng gần nhất.
 
 Bạn đọc có thể tự bật "giữ lịch sử mượn của tôi" và tắt bất cứ lúc nào. Các thời hạn là đề xuất ban đầu, cần bộ phận pháp chế duyệt.
 

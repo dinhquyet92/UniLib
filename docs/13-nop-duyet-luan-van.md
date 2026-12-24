@@ -170,5 +170,4 @@ Trên mọi màn hình: trạng thái viết bằng lời thường ("Chờ gi�
 - Duyệt nhiều cấp, cấu hình theo khoa; kiểm tra trùng lặp (Turnitin, DoiT); màn hình cấu hình loại nhận nộp.
 - Xoá hẳn một tệp đã tải (hiện chỉ thay bằng phiên bản mới); sinh viên tự rút bản nộp.
 - Lấy tên GVHD từ Quản lý đào tạo thay vì sinh viên tự nhập email.
-- Chạy bài thử trình duyệt `apps/admin/test/luan-van.mjs` (gọi từ `tron-luong.mjs`): đã viết, chưa chạy vì máy làm việc không có Chrome.
 - Phân trang hàng chờ của thư viện (hiện tối đa 200 dòng mỗi trạng thái).

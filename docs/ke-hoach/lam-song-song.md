@@ -41,34 +41,33 @@ Không chọn: chuyển sang microservices hoặc nhiều kho (đã loại ở [
 ## 3. Quy tắc làm việc (áp dụng ngay, không cần mã)
 
 1. **Mỗi thread sở hữu một vùng tệp** (cột "Sở hữu" ở [chia thread](chia-thread.md)). Sửa ngoài vùng của mình chỉ khi có trong cột "Được chạm" và theo đúng cách đã ghi.
-2. **Tệp đóng băng** (chỉ thread Nền được sửa, đến khi hết giai đoạn): `apps/api/src/app.ts`, `worker.ts`, `apps/admin/src/components/shell.tsx`, `apps/admin/src/app/page.tsx`, `apps/web/src/app/tai-khoan/page.tsx`, `docs/12-tien-do.md`, `README.md`, `docs/database/schema.sql`/`verify.sql` (sau khi đã tách, xem mục 4.2). Cần thêm gì vào đó thì dùng cơ chế đăng ký ở mục 4.
+2. **Tệp đóng băng** (chỉ thread Nền được sửa, đến khi hết giai đoạn): `apps/api/src/app.ts`, `worker.ts`, `apps/admin/src/components/shell.tsx`, `apps/admin/src/app/page.tsx`, `apps/web/src/app/tai-khoan/page.tsx`, `docs/12-tien-do.md`, `README.md`, tệp `00` và `99` của lược đồ. Danh sách đủ, và là nơi duy nhất cần sửa khi đổi, ở `scripts/kiem-tep-dung-chung.mjs`. Cần thêm gì vào đó thì dùng cơ chế đăng ký ở mục 4.
 3. **Tài liệu**: tính năng mới viết `docs/dac-ta/<tên-module>.md`, **không đánh số** (đã phải đổi số ở bốn nhánh). Trạng thái "đã làm/chưa làm" nằm ở cuối chính tệp đó. Không sửa `docs/02-chuc-nang.md`, `docs/03-du-lieu.md` từ nhánh tính năng; chỉ tài liệu của mình. Người điều phối cập nhật `docs/12-tien-do.md` và README khi gộp `develop` vào `main`.
 4. **Nhánh ngắn.** Tách từ `develop` mới nhất; mỗi PR một lát cắt chạy được (dưới khoảng 800 dòng mã, không tính bài thử); gộp `develop` vào nhánh một lần ngay trước khi mở PR, không gộp liên tục. Tính năng chưa xong thì giấu sau cờ theo trường (mục 4.4), không giữ nhánh mở lâu.
-5. **Thứ tự gộp** do người điều phối: lần lượt từng PR vào `develop`, sau mỗi lần gộp chạy lại toàn bộ kiểm tra (typecheck, `verify.sql`, `pnpm test`, `thu-chay.sh`). PR sau gộp `develop` mới, chạy lại phần đụng tới, rồi mới tới lượt.
+5. **Thứ tự gộp** do người điều phối: lần lượt từng PR vào `develop`, sau mỗi lần gộp chạy lại toàn bộ kiểm tra (`pnpm kiem-tra`). PR sau gộp `develop` mới, chạy lại phần đụng tới, rồi mới tới lượt.
 6. **Tệp dùng chung ghi trong mô tả PR**: mục "Tệp dùng chung đã sửa" (thường là "không"). Có script kiểm (mục 4.3).
 
 ## 4. Đặc tả kỹ thuật phần nền
 
-Làm theo bốn việc, **theo thứ tự**, mỗi việc một PR vào `develop`. N1 đến N3 do một thread (thread Nền), N4 do thread Sự kiện. Khi N1 và N2 chưa gộp thì chưa mở các thread tính năng sửa module (xem [kế hoạch](giai-doan-2-4.md#4-thứ-tự-và-cổng-gộp)).
+Làm theo bốn việc, **theo thứ tự**. N1 đến N3 chung một PR, mỗi việc commit riêng; N4 PR riêng. N1 đến N3 do một thread (thread Nền), N4 do thread Sự kiện. Khi N1 và N2 chưa gộp thì chưa mở các thread tính năng sửa module (xem [kế hoạch](giai-doan-2-4.md#4-thứ-tự-và-cổng-gộp)).
 
 ### 4.1. N1: đăng ký tự động, không sửa tệp dùng chung
 
 **Mục tiêu:** thêm một module/tính năng chỉ bằng cách **thêm tệp mới**, không sửa tệp nào đã có.
 
 **API (NestJS).**
-- Mỗi module có `apps/api/src/modules/<tên>/manifest.ts` với `export { <Tên>Module as default } from './<tên>.module.js'`.
-- `scripts/gen-registry.mjs` quét `modules/*/manifest.ts` (sắp theo tên) và ghi `apps/api/src/modules.generated.ts` (`export const MODULES: Type[]`). Tệp sinh **không commit** (đưa vào `.gitignore`).
-- `app.ts` đổi một lần thành `imports: [TenancyModule, AuthModule, ...MODULES]`. Module lõi (`tenancy`, `auth`) vẫn viết tay.
-- **Việc nền**: thay `worker.ts` tập trung bằng bộ chạy chung. Decorator `@BackgroundJob({ name, everyMs, scope: 'tenant' | 'global' })` đặt trên provider; worker dùng `DiscoveryService` của Nest để tìm mọi provider có decorator, chạy theo chu kỳ, `scope: 'tenant'` thì chạy lần lượt từng trường qua `TenantRunner` (như `forEach` hiện nay). Mỗi việc hiện có (dọn phiên đọc, hết hạn đặt trước, ẩn danh lượt mượn, cấp handle, phân vùng nhật ký, chỉ mục) chuyển thành provider trong module của nó. Giữ nguyên hành vi, nhịp và lệnh `--reindex`.
-- **Vai trò**: `RoleRegistry.register({ role, label, scope })` gọi trong `onModuleInit` của module sở hữu vai trò; `tenant-admin/roles.ts` đọc từ registry thay cho danh sách cố định.
-- **Export công khai**: giữ `public.ts` cũ nguyên. Export mới đặt ở `modules/<tên>/public/<chủ-đề>.ts`; module khác import từ đường dẫn đó. `boundaries.test.ts` chấp nhận `public.ts` và `public/*`, vẫn cấm import sâu hơn.
+- Mỗi module có `apps/api/src/modules/<tên>/manifest.ts` xuất module Nest (`default`) và vai trò của nó (`roles`).
+- `scripts/gen-registry.mjs` quét `modules/*/manifest.ts` (sắp theo tên) và ghi `apps/api/src/modules.generated.ts`. Tệp sinh **không commit**. Thư mục thiếu `manifest.ts` thì báo lỗi ngay, không âm thầm bỏ qua.
+- `app.ts` nạp module lõi (`tenancy`, `auth`) viết tay cùng mọi module trong danh sách sinh ra.
+- **Việc nền**: `@BackgroundJob({ name, everyMs, scope: 'tenant' | 'global', drain? })` đặt trên **phương thức** của provider. Worker dùng `DiscoveryService` của Nest để tìm, mỗi việc một vòng riêng nên việc chậm không bắt việc khác chờ. Giữ nhịp cũ và lệnh `--reindex`.
+- **Vai trò**: `RoleRegistry` dựng từ `roles` của các manifest; khai trùng tên thì API không khởi động.
+- **Export công khai**: giữ `public.ts` cũ nguyên. Export mới đặt ở `modules/<tên>/public/<chủ-đề>.ts`; `boundaries.test.ts` chấp nhận cả hai, vẫn cấm import sâu hơn.
 
 **Giao diện.**
-- Admin: mỗi tính năng có `apps/admin/src/features/<tên>/feature.ts` xuất `nav: { href, label, roles, order }[]` và tuỳ chọn `home: { title, description, href, roles }`. Trình sinh gom thành `features.generated.ts` (không commit). `shell.tsx` và `app/page.tsx` đọc từ đó. Tuyến (`app/<đường dẫn>/page.tsx`) vẫn theo quy ước thư mục của Next.js, thêm tuyến là thêm tệp.
+- Admin: mỗi tính năng có `apps/admin/src/features/<tên>/feature.ts` xuất `nav` (mục menu) và tuỳ chọn `home` (trang mở đầu theo vai trò). `shell.tsx` và `app/page.tsx` đọc từ `features.generated.ts`. Tuyến vẫn theo quy ước thư mục của Next.js.
 - Web: `apps/web/src/features/<tên>/account-section.tsx` (component máy chủ, kèm `order`) cho trang tài khoản.
-- Lệnh sinh chạy trong `pnpm packages`, và trước `typecheck`, `build`, `test`, `dev` (hook `pre*`), nên không ai phải nhớ chạy tay.
-
-**Chuyển các mục hiện có** (17 mục menu, các việc nền, các vai trò, các mục tài khoản) sang cơ chế mới, không đổi hành vi.
+- Bài thử trình duyệt: `apps/admin/test/tinh-nang/<tên>.mjs`, `tron-luong.mjs` tự chạy hết.
+- `pnpm gen` nằm trong `dev`, `typecheck`, `build`; `vitest` tự sinh lúc bắt đầu. Không ai phải nhớ chạy tay.
 
 **Kiểm nhận.** `pnpm typecheck`, `pnpm build`, `pnpm test`, `verify.sql`, `thu-chay.sh` cho kết quả như trước (develop hiện: typecheck đạt, `verify.sql` 149 OK, api 239 bài đạt, chưa tính ba tệp thử cần file-processor và SeaweedFS mà máy kiểm không dựng được); menu, trang chủ, tài khoản, việc nền giống hệt; thêm một module giả trong bài thử (thư mục tạm) và thấy nó tự được nạp mà không sửa tệp nào.
 
@@ -76,11 +75,11 @@ Làm theo bốn việc, **theo thứ tự**, mỗi việc một PR vào `develop
 
 **Mục tiêu:** hai nhánh thêm bảng cho hai module khác nhau không bao giờ sửa cùng một tệp.
 
-- `docs/database/schema/NN-<module>.sql` và `docs/database/verify/NN-<module>.sql`. Số `NN` là **tầng phụ thuộc**, không phải thứ tự thêm: `00` tenancy, `10` iam, `20` catalog, `30` repository, `35` access, `40` circulation, `50` course, `60` space, `65` engagement, `70` platform, `75` discovery; module mới chọn số trống trong tầng của nó (vd. `45-acquisition`, `55-notification`). Module chỉ tham chiếu bảng ở tầng thấp hơn; nạp sai thứ tự là lỗi ngay.
-- Phần cắt ngang (`tenancy.protect_all()`, cấp quyền, vai trò, `purge_tenant`) ở `90-bao-ve.sql`, nạp sau cùng; `protect_all()` chạy lại sau khi mọi bảng đã có.
-- `scripts/db.mjs`: `pnpm db:schema` in tệp nối theo thứ tự tên, `pnpm db:apply <tên CSDL>` nạp, `pnpm db:verify` chạy kiểm tra. `verify/00-helpers.sql` (hàm `must_be`, `must_fail`) và `00-fixture.sql` (hai trường mẫu) nạp đầu; mỗi module dùng dải UUID riêng (`NN` là tiền tố byte đầu) để dữ liệu thử không đụng nhau.
-- Cập nhật nơi đang đọc `schema.sql`: `apps/api/test/global-setup.ts`, `scripts/thu-chay.sh`, `.github/workflows/ci.yml`, README, AGENTS.md, các tài liệu nhắc đường dẫn. `docs/database/schema.sql` **bỏ khỏi kho** (nếu giữ bản nối thì lại thành tệp ai cũng sửa).
-- Chưa làm migration: AGENTS.md ghi `schema.sql` là bản cài mới vì chưa cài ở đâu. **Ngay trước lần cài đầu tiên** (cổng giai đoạn 1) đóng băng lược đồ làm bản gốc và chuyển sang migration mở rộng rồi thu gọn như [mục 6.1](../06-van-hanh-lo-trinh.md#61-triển-khai); việc này nằm ở thread Vận hành.
+- `docs/database/schema/NN-<module>.sql` và `docs/database/verify/NN-<module>.sql`. Số `NN` là **tầng phụ thuộc**, không phải thứ tự thêm: `00` tenancy, `10` iam, `15` platform, `20` catalog, `30` repository, `35` access, `40` circulation, `50` course, `60` space, `65` engagement, `75` discovery, `99` bảo vệ; module mới chọn số trống trong tầng của nó (vd. `45-acquisition`, `55-notification`). Module chỉ tham chiếu bảng ở tầng thấp hơn; nạp sai thứ tự, trùng số hay thiếu tệp `verify` cùng số là lỗi ngay.
+- Phần cắt ngang (`tenancy.protect_all()`, cấp quyền, vai trò, `purge_tenant`) ở `99-bao-ve.sql`, nạp sau cùng và áp cho mọi schema nghiệp vụ tìm thấy, nên module mới không phải sửa tệp này.
+- `scripts/db.mjs`: `pnpm db:schema` in tệp nối theo thứ tự tên, `pnpm db:apply <tên CSDL>` nạp, `pnpm db:verify [số]` chạy kiểm tra trên CSDL tạm. `verify/00-nen.sql` (hàm `must_be`, `must_fail`, hai trường mẫu) luôn chạy trước; mã UUID của dữ liệu thử bắt đầu bằng số của tệp để không đụng nhau. `verify/99-ranh-gioi.sql` đếm ranh giới ở mọi bảng, kể cả bảng thêm sau.
+- `docs/database/schema.sql` và `verify.sql` **bỏ khỏi kho** (nếu giữ bản nối thì lại thành tệp ai cũng sửa).
+- Chưa làm migration: AGENTS.md ghi lược đồ là bản cài mới vì chưa cài ở đâu. **Ngay trước lần cài đầu tiên** (cổng giai đoạn 1) đóng băng lược đồ làm bản gốc và chuyển sang migration mở rộng rồi thu gọn như [mục 6.1](../06-van-hanh-lo-trinh.md#61-triển-khai); việc này nằm ở thread Vận hành.
 
 **Kiểm nhận (quan trọng, vì là cắt tệp cơ học).** Trên CSDL trống, `pg_dump --schema-only` của bản tách **giống hệt** bản nguyên khối trước khi cắt (so sau khi sắp xếp, không còn khác biệt); `verify` chạy cùng số kiểm tra OK (149) và không FAIL; `pnpm test` như trước. Chạy `psql -f` từng tệp theo thứ tự trên CSDL trống không lỗi.
 
@@ -104,12 +103,29 @@ Giai đoạn 2, 3, 4 đều cần thứ [mục 4.6](../04-tich-hop.md) đã hứ
 
 **Kiểm nhận.** Sự kiện `loan.created` do `circulation` ghi ra được một consumer thử nhận đúng một lần dù relay chạy hai bản và dù consumer lỗi giữa chừng rồi chạy lại; sự kiện của trường A không bao giờ vào ngữ cảnh trường B; bài thử mới trong `verify` và `apps/api/test`.
 
+### 4.5. Đã làm N1 đến N3, khác bản đặc tả đầu ở đâu
+
+Bốn mục trên đã sửa theo mã thật. Những chỗ khác với bản viết đầu tiên và lý do:
+
+| Bản đầu | Đã làm | Vì sao |
+|---|---|---|
+| Ba PR cho N1, N2, N3 | Một PR, commit riêng từng việc | Ba phần cùng sửa `ci.yml`, `AGENTS.md`; hạn chế số nhánh |
+| Hook `pre*` để sinh mã | `pnpm gen &&` trong từng lệnh | Đọc `package.json` là thấy ngay, không phụ thuộc cấu hình pnpm; cùng kiểu với `chep-pdfjs` đang có |
+| `RoleRegistry.register()` trong `onModuleInit` | Khai `roles` trong manifest | Không phụ thuộc thứ tự khởi động, kiểm trùng được ngay |
+| `home` là thẻ ở trang chủ | `home` là trang mở đầu theo vai trò | Trang chủ thủ thư thật ra là lệnh chuyển trang, không có thẻ |
+| Tầng `70` cho platform | `15` | Module khác gọi hàm của `platform` nên nó phải nạp trước |
+| Tầng `90` cho phần bảo vệ | `99` | Số 95 đã giữ cho T14, phần bảo vệ phải nạp sau cùng |
+| Không nhắc danh sách cấp quyền | Cấp quyền theo mọi schema nghiệp vụ | Bản cũ liệt kê tên schema, module nào thêm cũng phải sửa |
+| `00-helpers.sql` và `00-fixture.sql` | Một tệp `00-nen.sql` | Hai phần luôn đi cùng nhau, và mỗi số chỉ một tệp |
+
+`pg_dump --schema-only` trước và sau khi tách giống hệt nhau; sau đó sửa có chủ ý một hàm (`tenancy.protect`: bảng đã có policy riêng thì giữ policy đó, thay cho danh sách tên bảng viết cứng). `verify` vẫn 149 kiểm tra đạt.
+
 ## 5. Rủi ro của chính phần nền
 
 | Rủi ro | Cách giảm |
 |---|---|
 | Cắt `schema.sql` sai làm mất ràng buộc | So sánh `pg_dump --schema-only` trước và sau; `verify` phải ra đúng 149 OK |
-| Tệp sinh bị quên chạy, build ở máy khác lỗi | Hook `pre*` tự chạy; CI và `pnpm kiem-tra` thất bại rõ ràng nếu thiếu |
+| Tệp sinh bị quên chạy, build ở máy khác lỗi | `pnpm gen` nằm sẵn trong `dev`, `typecheck`, `build`, `test`; CI và `pnpm kiem-tra` thất bại rõ ràng nếu thiếu |
 | Trong lúc thread Nền làm, thread khác gộp vào tệp đang bị chuyển | **Đóng băng**: trong thời gian N1 đến N3 chỉ thread Nền được gộp vào `develop` các tệp ở danh sách đóng băng; các thread khác chờ (dự kiến khoảng một ngày) |
 | Cơ chế khám phá che mất lỗi (module thiếu `manifest.ts` thì không được nạp) | Bài thử đếm: số thư mục trong `modules/` phải bằng số module được nạp |
 

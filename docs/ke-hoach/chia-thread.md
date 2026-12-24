@@ -74,7 +74,7 @@ Sự kiện đã có trong mã: `loan.created`, `loan.returned`, `hold.ready`, `
 ## 5. Từng thread
 
 ### T0. Nền song song
-- **Mục tiêu:** N1, N2, N3 trong [làm song song, mục 4](lam-song-song.md#4-đặc-tả-kỹ-thuật-phần-nền). Ba PR liên tiếp: N1, N2, N3.
+- **Mục tiêu:** N1, N2, N3 trong [làm song song, mục 4](lam-song-song.md#4-đặc-tả-kỹ-thuật-phần-nền), chung một PR. Chỗ khác với đặc tả đầu ở [mục 4.5](lam-song-song.md#45-đã-làm-n1-đến-n3-khác-bản-đặc-tả-đầu-ở-đâu).
 - **Sở hữu:** `scripts/gen-registry.mjs`, `scripts/db.mjs`, `scripts/kiem-tra*`, `docs/quy-trinh-song-song.md`, `docs/database/schema/`, `docs/database/verify/`, `.github/pull_request_template.md`.
 - **Được chạm** (đây là lúc duy nhất): mọi tệp đóng băng, `.github/workflows/ci.yml`, `AGENTS.md`, `README.md`, `apps/api/test/global-setup.ts`, `scripts/thu-chay.sh`, `worker.ts`, `app.ts`, `shell.tsx`.
 - **Trong lúc làm:** không thread nào khác gộp vào `develop` tệp đóng băng. Báo ngay khi N1 và N2 đã vào `develop` để đợt 1 mở.
@@ -85,7 +85,7 @@ Sự kiện đã có trong mã: `loan.created`, `loan.returned`, `hold.ready`, `
 - **Mục tiêu:** N4 ([làm song song, mục 4.4](lam-song-song.md#44-n4-nền-sự-kiện-cờ-tính-năng-theo-trường-thread-sự-kiện)): relay, consumer, inbox, webhook, cờ tính năng, nhật ký tìm kiếm ẩn danh. Sau đó module `notification`: email qua SMTP của trường (`tenancy.integration` kind `smtp` đã có), mẫu thư theo trường và ngôn ngữ, tuỳ chọn kênh và giờ yên lặng của bạn đọc; ba consumer đầu: sắp đến hạn và quá hạn, sách chờ lấy, luận văn đổi trạng thái.
 - **Sở hữu:** `modules/events/**`, `modules/notification/**`, `packages/contracts/**` (trừ `events/<module>.ts` của thread phát), `apps/admin/src/features/thong-bao/**`, `apps/web/src/features/thong-bao/**`.
 - **Được chạm:** `modules/discovery/search-log.ts` (tệp mới) cùng **một** lời gọi trong `search.service.ts`; `modules/repository/` chỉ để phát thêm sự kiện trạng thái luận văn nếu T3 chưa làm.
-- **Bảng:** `events.*` không cần (dùng `platform.outbox/inbox`); thêm `platform.feature`, `discovery.search_log`, `notification.template`, `notification.preference`, `notification.message (status queued|sent|failed, attempts, next_attempt_at)`.
+- **Bảng:** `events.*` không cần (dùng `platform.outbox/inbox`); thêm `platform.feature` (tệp `15-platform.sql`), `discovery.search_log` (tệp `75-discovery.sql`), `notification.template`, `notification.preference`, `notification.message (status queued|sent|failed, attempts, next_attempt_at)`.
 - **Hai PR trở lên:** (1) relay + consumer + inbox + cờ; (2) nhật ký tìm kiếm; (3) webhook; (4) `notification` email.
 - **Nghiệm thu:** bài thử "đúng một lần" dù hai relay chạy và dù consumer lỗi giữa chừng; sự kiện trường A không vào ngữ cảnh trường B; mẫu thư không chứa nhan đề sách bạn đọc mượn (Payload không chứa tên sách, [mục 4.6](../04-tich-hop.md)); không gửi thư thật trong bài thử (dùng cổng SMTP giả). Chưa thể kiểm bằng SMTP thật của trường; ghi rõ trong PR.
 
@@ -93,14 +93,14 @@ Sự kiện đã có trong mã: `loan.created`, `loan.returned`, `hold.ready`, `
 - **Mục tiêu:** lịch nghỉ lễ khi tính hạn trả; mượn liên cơ sở; ghi đè chặn tại quầy có người duyệt; lựa chọn "giữ lịch sử mượn của tôi"; nút đặt trước hộ trên màn hình quầy; phát `loan.due_soon`, `loan.overdue`; cung cấp các hợp đồng `public/loans.ts`, `clearance.ts`, `ledger.ts` **ngay ở PR đầu** (chỉ là cổng và kiểu, bọc phần đã có).
 - **Sở hữu:** `modules/circulation/**`, `apps/admin/src/app/quay/**` và `apps/admin/src/features/quay/**`, `apps/web/src/features/muon-tra/**`, `docs/dac-ta/circulation-nang-cao.md`.
 - **Được chạm:** `packages/contracts/src/events/circulation.ts` (tệp của mình).
-- **Bảng:** `circulation.calendar (library_id, day, closed, note)`, `circulation.override (loan attempt, requested_by, approved_by, reason)`, cột `iam.person.keep_history` (tệp `10-iam.sql`, một cột; báo T0 nếu đang tách).
+- **Bảng:** `circulation.calendar (library_id, day, closed, note)`, `circulation.override (loan attempt, requested_by, approved_by, reason)`, cột `iam.person.keep_history` (tệp `10-iam.sql`, một cột).
 - **Nghiệm thu:** bài thử tranh chấp (hai quầy cùng một cuốn) vẫn đạt; hạn trả qua ngày nghỉ lễ và múi giờ; ghi đè cần người khác duyệt (`approved_by <> requested_by`); bài thử trình duyệt `muon-tra.mjs` chạy lại được. Luật mặc định vẫn là giả định, chờ quy chế thật.
 
 ### T3. Tồn đọng giai đoạn 1
 - **Mục tiêu:** xem trước toàn văn khi GVHD và thủ thư duyệt luận văn; lệnh xử lý lại tài liệu vào kho trước khi có OCR; tải logo, biểu tượng, ảnh trang chủ (chuyển SVG sang PNG sau khi quét); màn hình thêm loại nhận nộp (`repository.submission_target`); phát `instance.published/updated/withdrawn`; kiểm EPUB có cần ở giai đoạn này không (ghi quyết định, chưa làm).
 - **Sở hữu:** `modules/repository/**`, `modules/fulltext/**`, `modules/settings/**`, `apps/admin/src/features/luan-van/**`, `.../nhan-dien/**`, `docs/dac-ta/ton-dong-gd1.md`.
 - **Được chạm:** `modules/catalog/` chỉ một tệp mới `catalog/events.ts` để phát `instance.*`; không sửa luồng công bố hiện có ngoài lời gọi đó.
-- **Nghiệm thu:** `submission.test.ts`, `upload.test.ts`, `fulltext.test.ts` đạt (cần dựng `file-processor` và SeaweedFS như [AGENTS.md](../../AGENTS.md)); bài thử trình duyệt `luan-van.mjs`.
+- **Nghiệm thu:** `submission.test.ts`, `upload.test.ts`, `fulltext.test.ts` đạt (cần dựng `file-processor` và SeaweedFS như [AGENTS.md](../../AGENTS.md)); bài thử trình duyệt `apps/admin/test/tinh-nang/luan-van.mjs`.
 
 ### T4. Vận hành và chất lượng
 - **Mục tiêu:** đo và bảo đảm các điều kiện qua cổng: OpenTelemetry (một `traceId` từ trình duyệt đến CSDL, log không chứa truy vấn gắn danh tính); k6 mô phỏng tuần đầu học kỳ (gấp 3 lần đỉnh dự kiến) cho tìm kiếm, mượn trả, mở trang đầu tài liệu; axe trong bài thử trình duyệt; kịch bản sao lưu và khôi phục thử (đo RTO một trường, [mục 6.3](../06-van-hanh-lo-trinh.md#63-sao-lưu-và-khôi-phục)); danh sách kiểm thử xâm nhập bài gọi chéo trường; **đóng băng lược đồ gốc và dựng khung migration** (mở rộng rồi thu gọn) để dùng ngay trước lần cài đầu; PgBouncer kiểm tra `set_config(..., true)`.

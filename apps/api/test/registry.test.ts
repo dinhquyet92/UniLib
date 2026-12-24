@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -6,6 +7,7 @@ import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { files, verifyScript } from '../../../scripts/db.mjs';
 import { render } from '../../../scripts/gen-registry.mjs';
+import { SHARED, sharedAmong } from '../../../scripts/kiem-tep-dung-chung.mjs';
 import { ACCESS_RULE } from '../src/auth/access.js';
 import { RoleRegistry } from '../src/auth/public.js';
 import { findJobs } from '../src/jobs/background-job.js';
@@ -94,4 +96,14 @@ it('Lược đồ: nạp theo số, trùng số hay thiếu tệp kiểm tra th�
   } finally {
     await rm(root, { recursive: true });
   }
+});
+
+it('Danh sách tệp dùng chung: mẫu nào cũng còn trỏ tới tệp có thật, tệp của tính năng mới không bị nhắc', () => {
+  const all = execFileSync('git', ['ls-files'], { cwd: new URL('../../..', import.meta.url), encoding: 'utf8' }).split('\n');
+  expect(SHARED.filter(([pattern]) => !all.some((path) => pattern.test(path)))).toEqual([]);
+  expect(sharedAmong([
+    'apps/api/src/modules/thong-bao/manifest.ts', 'apps/api/src/modules/circulation/public/loans.ts', 'apps/admin/src/features/thong-bao/feature.ts',
+    'apps/admin/test/tinh-nang/thong-bao.mjs', 'docs/database/schema/55-thong-bao.sql', 'docs/database/verify/55-thong-bao.sql', 'docs/dac-ta/thong-bao.md',
+  ])).toEqual([]);
+  expect(sharedAmong(['apps/api/src/app.ts']).map(({ path }) => path)).toEqual(['apps/api/src/app.ts']);
 });

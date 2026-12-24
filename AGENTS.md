@@ -2,9 +2,9 @@
 
 UniLib là hệ thống thư viện số cho nhiều trường đại học, xây mới hoàn toàn.
 
-**Đọc trước khi làm:** [tiến độ và việc tiếp theo](docs/12-tien-do.md), [kiến trúc](docs/01-kien-truc.md), rồi tài liệu của phần định sửa (bảng trong [README](README.md)).
+**Đọc trước khi làm:** [quy trình làm song song](docs/quy-trinh-song-song.md), [tiến độ và việc tiếp theo](docs/12-tien-do.md), [kiến trúc](docs/01-kien-truc.md), rồi tài liệu của phần định sửa (bảng trong [README](README.md)).
 
-**Làm xong một phần thì cập nhật [docs/12-tien-do.md](docs/12-tien-do.md) trong cùng commit.** Đây là nơi duy nhất ghi tiến độ chung.
+**Nhiều nhánh chạy cùng lúc.** Thêm tính năng là thêm tệp mới, không sửa danh sách chung. Tài liệu tính năng mới ở `docs/dac-ta/<tên>.md`, không đánh số, cuối tệp ghi "Đã làm" và "Chưa làm". `README.md` và `docs/12-tien-do.md` do người điều phối cập nhật khi gộp `develop` vào `main`; nhánh tính năng không sửa.
 
 ## Người dùng đã chốt, đừng tự đổi
 
@@ -20,7 +20,7 @@ UniLib là hệ thống thư viện số cho nhiều trường đại học, xâ
 
 - Mọi bảng nghiệp vụ có `tenant_id` và RLS. `pnpm db:verify` sẽ báo nếu thiếu; bảng, ràng buộc mới thì thêm kiểm tra vào `docs/database/verify/` ở tệp cùng số.
 - Chỉ chạm CSDL qua `Database.transaction()` và `` sql`...` ``. Trường suy ra từ tên miền, không nhận từ tham số.
-- Module gọi nhau qua `public.ts`. Mọi endpoint phải khai `@Access`, thiếu là bị chặn.
+- Module gọi nhau qua `public.ts` hoặc `public/<chủ đề>.ts`. Module, vai trò, việc nền, menu tự đăng ký ([cách làm](docs/quy-trinh-song-song.md#2-thêm-một-phần-thì-đặt-tệp-ở-đâu)). Mọi endpoint phải khai `@Access`, thiếu là bị chặn.
 - API dùng tài khoản thuộc `unilib_app`; worker và lệnh vận hành dùng `unilib_worker`. Đừng cấp quyền đi qua mọi trường cho API.
 - Chỉ mục OpenSearch chỉ trả về mã; dữ liệu và quyền luôn đọc lại từ PostgreSQL.
 - Quyền đọc tài liệu số chỉ quyết ở `apps/api/src/modules/access/decide.ts`. Trình duyệt không bao giờ nhận địa chỉ hay khoá SeaweedFS.
@@ -29,7 +29,13 @@ UniLib là hệ thống thư viện số cho nhiều trường đại học, xâ
 
 ## Kiểm tra trước khi đẩy
 
-CI trên GitHub có thể không khởi động được vì hết hạn mức, nên chạy trên máy:
+CI trên GitHub có thể không khởi động được vì hết hạn mức, nên chạy trên máy. Một lệnh chạy đủ, bắt buộc đạt trước khi mở pull request:
+
+```bash
+pnpm kiem-tra
+```
+
+Trong lúc làm thì dùng `pnpm kiem-tra --nhanh`. Lệnh đủ gồm các bước dưới đây, thêm kiểm liên kết trong tài liệu và nhắc tệp dùng chung; chạy tay từng bước khi cần:
 
 ```bash
 docker compose up -d --wait
@@ -41,6 +47,10 @@ docker build -t unilib/file-processor:dev apps/file-processor
 
 ```bash
 pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
+```
+
+```bash
+pnpm db:verify
 ```
 
 ```bash
