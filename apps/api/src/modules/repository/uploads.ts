@@ -44,6 +44,35 @@ export interface UploadView {
 }
 
 export const partKey = (id: string, n: number) => `${id}/${n}`;
+
+/** Mỗi tệp nạp vào được cất hai bản: bản gốc và bản đọc (Ingestion). */
+const COPIES = 2;
+
+/** Dung lượng trường đã dùng: mọi tệp đã vào kho, cộng chỗ giữ cho các lượt tải đang làm. Đơn vị byte. */
+export async function storageUsage(tx: Tx): Promise<{ used: number; limit: number }> {
+  const [row] = await tx.query<{ used: number; limit: number }>(sql`
+    SELECT (SELECT coalesce(sum(byte_size), 0) FROM repository.file)::float8
+         + ${COPIES} * (SELECT coalesce(sum(byte_size), 0) FROM repository.upload
+                         WHERE state IN ('receiving','queued','scanning','storing'))::float8 AS used,
+           (SELECT storage_bytes FROM tenancy.my_tenant)::float8 AS limit`);
+  return row!;
+}
+
+/**
+ * Hạn mức dung lượng của trường (tenancy.tenant.storage_bytes, docs/18). Khoá theo trường trong giao dịch, nên hai
+ * người bắt đầu tải cùng lúc không cùng lọt qua khi chỉ còn chỗ cho một người.
+ */
+async function checkQuota(tx: Tx, size: number): Promise<void> {
+  await tx.query(sql`SELECT pg_advisory_xact_lock(hashtextextended('repository.quota:' || tenancy.current_tenant()::text, 0))`);
+  const { used, limit } = await storageUsage(tx);
+  if (used + COPIES * size <= limit) return;
+  const left = Math.max(0, limit - used) / COPIES;
+  throw invalid({
+    file: `Thư viện đã dùng gần hết dung lượng được cấp (${gb(used)} trên ${gb(limit)}), chỉ còn chỗ cho tệp tới ${gb(left)}. `
+      + 'Hãy báo quản trị nền tảng để tăng hạn mức',
+  });
+}
+const gb = (bytes: number) => `${(bytes / 1024 ** 3).toLocaleString('vi-VN', { maximumFractionDigits: bytes < 1024 ** 3 ? 3 : 1 })} GB`;
 export const partCount = ({ size, partSize }: { size: number; partSize: number }) => Math.ceil(size / partSize);
 
 /**
@@ -81,6 +110,7 @@ export class Uploads {
         ? await tx.query<{ instanceId: string }>(sql`SELECT id AS "instanceId" FROM catalog.instance WHERE id = ${target.instanceId} FOR KEY SHARE`)
         : await tx.query<{ instanceId: string }>(sql`SELECT instance_id AS "instanceId" FROM repository.digital_object WHERE id = ${target.objectId}`);
       if (!found) throw new NotFoundException();
+      await checkQuota(tx, size);
       const [row] = await tx.query<{ id: string }>(sql`
         INSERT INTO repository.upload (instance_id, digital_object_id, is_new, label, policy, file_name, byte_size, part_size, created_by)
         VALUES (${found.instanceId}, coalesce(${'objectId' in target ? target.objectId : null}::uuid, uuidv7()), ${'instanceId' in target},
