@@ -97,7 +97,7 @@ export function requireTenantAdmin(path: string): Promise<{ user: Me; token: str
   return requireRole('tenant_admin', path);
 }
 
-async function requireRole(role: string, path: string): Promise<{ user: Me; token: string }> {
+export async function requireRole(role: string, path: string): Promise<{ user: Me; token: string }> {
   const [user, token] = await Promise.all([me(), accessToken()]);
   if (!user || !token) redirect(`/api/auth/login?ve=${encodeURIComponent(path)}`);
   if (!user.roles.some((grant) => grant.role === role)) redirect('/');

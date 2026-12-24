@@ -23,6 +23,7 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà schema.sql, đề xuất chỉnh | Backend |
 | [12. Tiến độ](docs/12-tien-do.md) | Đã làm, chưa làm, việc tiếp theo, đang chờ ai | Mọi người, và AI làm tiếp ([quy tắc](AGENTS.md)) |
 | [17. Tìm kiếm và nhập liệu](docs/17-tim-kiem-nhap-lieu.md) | Gợi ý khi gõ, lọc theo khoa, trích dẫn, nhập bảng tính kèm ZIP, nhận diện, bộ sưu tập | Backend, frontend, thủ thư |
+| [18. Các việc nhỏ còn nợ](docs/18-viec-nho-con-no.md) | Gỡ nhật ký cũ, hạn mức dung lượng, tài khoản chưa khớp, phân quyền và đăng nhập cho quản trị trường | Backend, frontend, quản trị trường |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
 

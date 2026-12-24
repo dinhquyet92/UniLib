@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quy�
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 271 bài thử, 104 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt (nhánh tiện ích tìm kiếm và nhập liệu, 24/12/2026).
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh tiện ích tìm kiếm và nhập liệu sau khi gộp develop (24/12/2026): 284 bài thử, 119 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
 
 **Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
 
@@ -27,6 +27,9 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 271
 | Nhập bảng tính Excel/CSV kèm ZIP PDF | `modules/catalog/sheet-importer.ts`, `apps/admin` | [Mục 17.4](17-tim-kiem-nhap-lieu.md#174-nhập-hàng-loạt-excelcsv-kèm-zip). ZIP mở trong trình duyệt, gửi từng PDF qua đường tải sẵn có |
 | Nhận diện, danh mục khoa cho quản trị trường | `modules/settings`, `apps/admin` | [Mục 17.5](17-tim-kiem-nhap-lieu.md#175-nhận-diện-trường), vai trò `tenant_admin`. Chưa tải logo, ảnh trang chủ |
 | Bộ sưu tập; khoa và bộ sưu tập của biểu ghi | `modules/catalog/collections.ts`, `apps/admin` | [Mục 17.6](17-tim-kiem-nhap-lieu.md#176-bộ-sưu-tập) |
+| Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `worker.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
+| Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
+| Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -42,15 +45,13 @@ Còn lại của **giai đoạn 1**:
 
 Việc nhỏ còn nợ:
 
-- Chưa tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường chưa áp dụng.
 - Tải logo, biểu tượng trình duyệt và ảnh trang chủ ở màn hình nhận diện (cần chuyển SVG sang PNG sau khi quét, [mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu)).
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
-- Chưa có màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, hiện phải chạy SQL lúc cài đặt ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)). Vai trò `tenant_admin` (nhận diện, danh mục khoa) cũng cấp bằng SQL.
-- Chưa có màn hình xử lý tài khoản không khớp mã sinh viên.
 
 ## 12.3. Chưa thử với hệ thống thật
 
 - WSO2 của trường, nhất là giá trị `amr` của bước xác thực thứ hai.
+- WSO2 của trường có gửi `name`, `email` trong ID token không (để thủ thư nhận ra người ở màn hình tài khoản chưa khớp); đổi cấu hình đăng nhập trên màn hình với WSO2 thật.
 - LMS thật: mới thử bằng một bộ gọi viết theo tài liệu của nhóm LMS. XML của OAI-PMH chưa kiểm theo XSD của chuẩn.
 - Máy chủ SRU thật; trình đọc trên Safari và điện thoại thật.
 - Cụm SeaweedFS nhiều máy ([danh sách](07-luu-tru-seaweedfs.md)), PgBouncer, tải của tuần đầu học kỳ.
@@ -63,6 +64,7 @@ Việc nhỏ còn nợ:
 | IP máy chủ LMS, gửi riêng cho hạ tầng, **không ghi vào kho mã** | Chỉ việc chạy thật |
 | Tiền tố handle thật và ai đứng tên đăng ký | OAI-PMH và liên kết cố định; phần còn lại của LMS không cần |
 | Người quản trị WSO2 khoá việc tự sửa mã sinh viên | Chỉ việc chạy thật |
+| Thời hạn giữ nhật ký kiểm toán (đề xuất 24 tháng), có tách vai trò quản lý tài khoản bạn đọc không ([mục 18](18-viec-nho-con-no.md)) | Chỉ việc chạy thật |
 | Danh mục sách hiện có, số trường dự kiến, các câu còn lại ở [mục 6.7](06-van-hanh-lo-trinh.md#67-cần-nhà-trường-trả-lời) và [10.12](10-lien-thong-he-sinh-thai.md#1012-câu-hỏi-cần-nhà-trường-trả-lời) | Nhập dữ liệu, quy mô máy chủ |
 | Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra |
 

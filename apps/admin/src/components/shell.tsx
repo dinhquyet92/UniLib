@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { hasRole, type Me } from '../lib/auth';
+import { ROLE as PATRON_RECORDS } from '../lib/account-issues';
+import { TENANT_ADMIN } from '../lib/tenant-admin';
 import { brand } from '../lib/brand';
 
 /** Mỗi chỗ hiện cho vai trò làm được việc ở đó. Ẩn chỉ để gọn; API vẫn tự xét quyền. */
@@ -9,8 +11,11 @@ const PLACES = [
   { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', role: 'cataloger' },
   { href: '/bien-muc/nhap-bang-tinh', label: 'Nhập bảng tính', role: 'cataloger' },
   { href: '/bien-muc/bo-suu-tap', label: 'Bộ sưu tập', role: 'cataloger' },
-  { href: '/cau-hinh/nhan-dien', label: 'Nhận diện', role: 'tenant_admin' },
-  { href: '/cau-hinh/khoa', label: 'Danh mục khoa', role: 'tenant_admin' },
+  { href: '/tai-khoan-chua-khop', label: 'Tài khoản chưa khớp', role: PATRON_RECORDS },
+  { href: '/cau-hinh/phan-quyen', label: 'Phân quyền', role: TENANT_ADMIN },
+  { href: '/cau-hinh/dang-nhap', label: 'Đăng nhập', role: TENANT_ADMIN },
+  { href: '/cau-hinh/nhan-dien', label: 'Nhận diện', role: TENANT_ADMIN },
+  { href: '/cau-hinh/khoa', label: 'Danh mục khoa', role: TENANT_ADMIN },
 ];
 
 export function Crest() {
