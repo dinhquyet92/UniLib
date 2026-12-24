@@ -67,7 +67,7 @@ Làm theo bốn việc, **theo thứ tự**. N1 đến N3 chung một PR, mỗi 
 - Admin: mỗi tính năng có `apps/admin/src/features/<tên>/feature.ts` xuất `nav` (mục menu) và tuỳ chọn `home` (trang mở đầu theo vai trò). `shell.tsx` và `app/page.tsx` đọc từ `features.generated.ts`. Tuyến vẫn theo quy ước thư mục của Next.js.
 - Web: `apps/web/src/features/<tên>/account-section.tsx` (component máy chủ, kèm `order`) cho trang tài khoản.
 - Bài thử trình duyệt: `apps/admin/test/tinh-nang/<tên>.mjs`, `tron-luong.mjs` tự chạy hết.
-- `pnpm gen` nằm trong `dev`, `typecheck`, `build`; `vitest` tự sinh lúc bắt đầu. Không ai phải nhớ chạy tay.
+- `pnpm gen` nằm trong `dev`, `typecheck`, `build` của từng ứng dụng, và đầu lệnh `pnpm packages` ở gốc để có đủ tệp trước khi các gói chạy song song; `vitest` tự sinh lúc bắt đầu. Không ai phải nhớ chạy tay.
 
 **Kiểm nhận.** `pnpm typecheck`, `pnpm build`, `pnpm test`, `verify.sql`, `thu-chay.sh` cho kết quả như trước (develop hiện: typecheck đạt, `verify.sql` 149 OK, api 239 bài đạt, chưa tính ba tệp thử cần file-processor và SeaweedFS mà máy kiểm không dựng được); menu, trang chủ, tài khoản, việc nền giống hệt; thêm một module giả trong bài thử (thư mục tạm) và thấy nó tự được nạp mà không sửa tệp nào.
 

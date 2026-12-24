@@ -1,7 +1,7 @@
 // Sinh danh sách module (API) và tính năng (ứng dụng thủ thư, cổng web) từ thư mục, để thêm một phần mới chỉ cần thêm
 // tệp, không ai phải sửa chung một danh sách (docs/quy-trinh-song-song.md). Tệp sinh ra không đưa vào git.
 //   node scripts/gen-registry.mjs [api] [admin] [web]    không ghi tên thì làm cả ba
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,6 +49,11 @@ export function render(target, root = ROOT) {
   const missing = folders.filter((name) => !ready.includes(name));
   if (strict && missing.length) throw new Error(`Thiếu ${entry} trong ${missing.map((name) => `${from}/${name}`).join(', ')}`);
   return `${HEAD}${lines(ready).join('\n')}\n`;
+}
+
+/** Xoá mọi tệp đã sinh, để kiểm tra chạy như trên bản tải mới về. */
+export function clean(root = ROOT) {
+  for (const { to } of Object.values(TARGETS)) rmSync(join(root, to), { force: true });
 }
 
 /** Chỉ ghi khi nội dung đổi, để công cụ đang theo dõi tệp không phải dựng lại vô ích. */

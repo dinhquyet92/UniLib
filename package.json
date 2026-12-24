@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "packages": "pnpm -r --filter './packages/*' build",
+    "packages": "node scripts/gen-registry.mjs && pnpm -r --filter './packages/*' build",
     "typecheck": "pnpm packages && pnpm -r typecheck",
     "test": "pnpm packages && pnpm -r test",
     "kiem-tra": "node scripts/kiem-tra.mjs",

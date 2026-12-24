@@ -6,6 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { clean } from './gen-registry.mjs';
 import { changedSince } from './kiem-tep-dung-chung.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
@@ -55,6 +56,7 @@ step('Liên kết trong tài liệu', 'node', 'scripts/kiem-lien-ket.mjs');
 step('Dịch vụ', 'docker', 'compose', 'up', '-d', '--wait');
 if (spawnSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' }).status !== 0) step('Ảnh bộ xử lý tệp', 'docker', 'build', '-t', IMAGE, 'apps/file-processor');
 else if (changedSince(dich).paths.some((path) => path.startsWith('apps/file-processor/'))) console.log(`Nhánh có sửa apps/file-processor: nhớ dựng lại ảnh ${IMAGE}, bước này không tự dựng khi ảnh đã có`);
+clean(); // tệp sinh còn sót từ lần trước che mất lỗi mà máy khác và CI sẽ gặp
 step('Thư viện', 'pnpm', 'install', '--frozen-lockfile');
 step('Kiểu', 'pnpm', 'typecheck');
 step('Lược đồ', 'pnpm', 'db:verify');
