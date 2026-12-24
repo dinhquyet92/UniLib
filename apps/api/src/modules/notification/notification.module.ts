@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Global, HttpCode, Inject, Module, NotFoundException, type OnModuleInit, Param, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Global, Inject, Module, NotFoundException, type OnModuleInit, Param, Put } from '@nestjs/common';
 import { DiscoveryModule, DiscoveryService } from '@nestjs/core';
 import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { loadConfig } from '../../config.js';
@@ -48,14 +48,12 @@ class NotificationController {
   }
 
   @Put('templates/:key/:lang')
-  @HttpCode(204)
   @Access(MANAGER)
   save(@Param('key') key: string, @Param('lang') lang: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.settings.saveTemplate(...this.find(key, lang), body ?? {}, user.person!.id);
   }
 
   @Delete('templates/:key/:lang')
-  @HttpCode(204)
   @Access(MANAGER)
   reset(@Param('key') key: string, @Param('lang') lang: string, @CurrentUser() user: Principal) {
     return this.settings.resetTemplate(...this.find(key, lang), user.person!.id);

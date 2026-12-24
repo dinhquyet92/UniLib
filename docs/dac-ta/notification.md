@@ -62,7 +62,7 @@ await notifier.cancel(`bookings/${id}`);                                        
 
 | Gọi | Ai | Việc |
 |---|---|---|
-| `GET`, `PUT /v1/notifications/preference` | `member` | Bật tắt email, ngôn ngữ, giờ yên lặng |
+| `GET`, `PUT /v1/notifications/preference` | `member` | Bật tắt email, ngôn ngữ, giờ yên lặng; `enabled` cho biết trường đã bật chưa |
 | `GET /v1/notifications/templates` | `notification_admin` | Mọi mẫu: gốc, bản đã sửa, các chỗ điền, bản xem thử |
 | `PUT`, `DELETE /v1/notifications/templates/:key/:lang` | `notification_admin` | Sửa, dùng lại mẫu gốc. Có nhật ký kiểm toán |
 | `GET /v1/notifications/status` | `notification_admin` | Đã bật chưa, đã khai máy chủ thư chưa, số thư theo trạng thái trong 7 ngày, các lỗi gần nhất. Không có tên hay địa chỉ người nhận |
@@ -73,9 +73,9 @@ await notifier.cancel(`bookings/${id}`);                                        
 
 ## 7. Trạng thái
 
-**Đã làm:** lát cắt (a). Bài thử ở `apps/api/test/notification.test.ts` với máy chủ SMTP giả, và `docs/database/verify/55-notification.sql`.
+**Đã làm:** cả hai lát cắt. Màn hình: `/cau-hinh/tinh-nang` (quản trị trường bật tắt), `/thong-bao` (tình trạng gửi, sửa mẫu thư), phần "Thông báo qua email" ở trang tài khoản của bạn đọc, chỉ hiện khi trường đã bật; bài thử trình duyệt ở `apps/admin/test/tinh-nang/thong-bao.mjs`. Bài thử API ở `apps/api/test/notification.test.ts` với máy chủ SMTP giả, và `docs/database/verify/55-notification.sql`.
 
-**Chưa làm:** lát cắt (b); nút gửi thư thử; Zalo OA, web push.
+**Chưa làm:** nút gửi thư thử; Zalo OA, web push.
 
 **Chưa kiểm tra được:** gửi qua máy chủ thư thật của trường.
 

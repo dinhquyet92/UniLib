@@ -14,6 +14,11 @@ export interface Preference {
   /** null: lúc nào cũng gửi. Dạng HH:MM, được phép qua nửa đêm. */
   readonly quiet: { readonly from: string; readonly to: string } | null;
 }
+export interface PreferenceView extends Preference {
+  /** Trường đã bật thông báo chưa. Chưa thì trang tài khoản không hiện phần này. */
+  readonly enabled: boolean;
+  readonly address: string | null;
+}
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const isLang = (value: unknown): value is Lang => LANGS.includes(value as Lang);
@@ -28,18 +33,19 @@ export class NotificationSettings {
     private readonly mailer: Mailer,
   ) {}
 
-  async preference(personId: string): Promise<Preference & { address: string | null }> {
+  async preference(personId: string): Promise<PreferenceView> {
+    const enabled = await this.features.isOn(FEATURE);
     const [row] = await this.db.transaction((tx) =>
       tx.query<{ address: string | null; chosen: boolean; on: boolean; lang: Lang; from: string | null; to: string | null }>(sql`
         SELECT i.email AS address, p.person_id IS NOT NULL AS chosen, p.email AS on, p.lang,
                to_char(p.quiet_from, 'HH24:MI') AS from, to_char(p.quiet_to, 'HH24:MI') AS to
           FROM iam.person i LEFT JOIN notification.preference p ON p.person_id = i.id WHERE i.id = ${personId}`));
     const { address, chosen, on, lang, from, to } = row!;
-    if (!chosen) return { address, email: true, lang: 'vi', quiet: QUIET };
-    return { address, email: on, lang, quiet: from && to ? { from, to } : null };
+    if (!chosen) return { enabled, address, email: true, lang: 'vi', quiet: QUIET };
+    return { enabled, address, email: on, lang, quiet: from && to ? { from, to } : null };
   }
 
-  async savePreference(personId: string, { email, lang, quiet }: Raw): Promise<Preference & { address: string | null }> {
+  async savePreference(personId: string, { email, lang, quiet }: Raw): Promise<PreferenceView> {
     const errors: Record<string, string> = {};
     if (typeof email !== 'boolean') errors.email = 'Hãy chọn có hoặc không nhận email';
     if (!isLang(lang)) errors.lang = 'Hãy chọn tiếng Việt hoặc tiếng Anh';

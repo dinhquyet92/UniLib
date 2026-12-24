@@ -219,11 +219,11 @@ describe('Lựa chọn của bạn đọc', () => {
 
   it('Xem và đổi lựa chọn của mình; giá trị sai được chỉ đúng chỗ; đổi sang tiếng Anh thì thư bằng tiếng Anh', async () => {
     const who = await reader(a, { email: null });
-    expect((await call(who, 'GET', 'preference')).body).toEqual({ address: who.email, email: true, lang: 'vi', quiet: { from: '21:00', to: '07:00' } });
+    expect((await call(who, 'GET', 'preference')).body).toEqual({ enabled: true, address: who.email, email: true, lang: 'vi', quiet: { from: '21:00', to: '07:00' } });
     expect(Object.keys((await call(who, 'PUT', 'preference', { email: 'có', lang: 'fr', quiet: { from: '25:00', to: '07:00' } })).body.fields)).toEqual(['email', 'lang', 'quiet']);
     expect((await call(who, 'PUT', 'preference', { email: true, lang: 'en', quiet: { from: '07:00', to: '07:00' } })).status).toBe(422);
     const saved = await call(who, 'PUT', 'preference', { email: true, lang: 'en', quiet: null });
-    expect(saved).toEqual({ status: 200, body: { address: who.email, email: true, lang: 'en', quiet: null } });
+    expect(saved).toEqual({ status: 200, body: { enabled: true, address: who.email, email: true, lang: 'en', quiet: null } });
     await notify(who, 'loan_overdue', { dueAt: '2026-01-02T00:00:00Z' });
     await ripe();
     await deliver();
@@ -318,7 +318,7 @@ describe('Mẫu thư', () => {
     const wrong = await call(manager, 'PUT', 'templates/loan_overdue/vi', { subject: 'Hai\ndòng', body: 'Cuốn {{ten_sach}}' });
     expect(wrong.status).toBe(422);
     expect(wrong.body.fields).toMatchObject({ subject: expect.stringContaining('một dòng'), body: expect.stringContaining('{{ten_sach}}') });
-    expect((await call(manager, 'PUT', 'templates/loan_overdue/vi', { subject: 'Trả sách nhé', body: 'Còn {{so_cuon}} cuốn <b>quá hạn</b>. {{lien_ket}}' })).status).toBe(204);
+    expect((await call(manager, 'PUT', 'templates/loan_overdue/vi', { subject: 'Trả sách nhé', body: 'Còn {{so_cuon}} cuốn <b>quá hạn</b>. {{lien_ket}}' })).status).toBe(200);
     expect((await find()).wordings[0]).toMatchObject({ custom: true, subject: 'Trả sách nhé' });
     await notify(who, 'loan_overdue', { dueAt: '2026-01-01' });
     await ripe();
@@ -326,7 +326,7 @@ describe('Mẫu thư', () => {
     expect(textOf(mails[0]!)).toContain('Còn 1 cuốn <b>quá hạn</b>.');
     expect(mails[0]!.raw).not.toMatch(/Content-Type: text\/html[^]*<b>/);
 
-    expect((await call(manager, 'DELETE', 'templates/loan_overdue/vi')).status).toBe(204);
+    expect((await call(manager, 'DELETE', 'templates/loan_overdue/vi')).status).toBe(200);
     expect((await find()).wordings[0]).toEqual(original);
     expect((await call(manager, 'PUT', 'templates/khong_co/vi', { subject: 'x', body: 'x' })).status).toBe(404);
     const { rows } = await admin.query(`SELECT action FROM platform.audit_log WHERE actor_id = $1 ORDER BY id`, [manager.id]);
