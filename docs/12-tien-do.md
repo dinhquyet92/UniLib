@@ -75,7 +75,7 @@ Việc nhỏ còn nợ:
 | Thời hạn giữ nhật ký kiểm toán (đề xuất 24 tháng), có tách vai trò quản lý tài khoản bạn đọc không ([mục 18](18-viec-nho-con-no.md)) | Chỉ việc chạy thật |
 | Danh mục sách hiện có, số trường dự kiến, các câu còn lại ở [mục 6.7](06-van-hanh-lo-trinh.md#67-cần-nhà-trường-trả-lời) và [10.12](10-lien-thong-he-sinh-thai.md#1012-câu-hỏi-cần-nhà-trường-trả-lời) | Nhập dữ liệu, quy mô máy chủ |
 | Quy chế mượn: số cuốn, số ngày, mức phạt, số ngày giữ sách, nợ bao nhiêu thì chặn; ai được miễn giảm; số biên lai do đâu cấp | Mượn trả chạy thật; hiện dùng luật mặc định đề xuất ([mục 14.2](14-muon-tra.md#142-luật-mượn)) |
-| Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra |
+| Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra. Kho private tính phút: `ci.yml` đã bớt chạy thừa (không chạy lại khi push vào `develop`, bỏ qua job nặng khi pull request chỉ đổi tài liệu `.md`, schema chỉ chạy khi đổi `docs/database`), vẫn chạy đủ khi đẩy vào `main` |
 | Lời thoả thuận bản quyền chính thức khi nộp luận văn; luận văn có cần GVHD duyệt cho mọi bậc không; cấp duyệt theo khoa | Nộp luận văn chạy thật ([giả định ở mục 13.2, 13.6](13-nop-duyet-luan-van.md)) |
 
 ## 12.5. Ở ngoài kho mã
