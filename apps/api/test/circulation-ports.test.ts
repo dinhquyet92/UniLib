@@ -160,7 +160,7 @@ describe('ClearancePort và LedgerPort', () => {
 });
 
 describe('Nhắc hạn', () => {
-  const run = (job: 'dueSoon' | 'overdue' | 'forgetKeys') => inA(() => app.get(LoanNotices)[job]());
+  const run = (job: 'dueSoon' | 'overdue' | 'forget') => inA(() => app.get(LoanNotices)[job]());
   const dueIn = (loanId: string, days: number) =>
     admin.query(`UPDATE circulation.loan SET checked_out_at = now() - interval '30 days', due_at = now() + make_interval(days => $2) WHERE id = $1`, [loanId, days]);
   const notices = async (loanId: string) => (await eventsOf(`loans/${loanId}`)).filter(({ type }) => /due_soon|overdue/.test(type));
@@ -190,7 +190,7 @@ describe('Nhắc hạn', () => {
     expect(await notices(loanId)).toHaveLength(3);
   });
 
-  it('Luật đặt 0 ngày thì không nhắc; dọn khoá idempotency quá 7 ngày', async () => {
+  it('Luật đặt 0 ngày thì không nhắc; dọn khoá idempotency quá 7 ngày và yêu cầu ghi đè quá 30 ngày', async () => {
     const me = await reader();
     const key = randomUUID();
     const { loanId } = await inA(async () => loans.checkout({ patron: { id: me.id }, barcode: await book(), key }, desk));
@@ -199,10 +199,16 @@ describe('Nhắc hạn', () => {
     await run('dueSoon');
     expect(await notices(loanId)).toEqual([]);
     const kept = async () => (await admin.query('SELECT 1 FROM platform.idempotency_key WHERE key = $1', [key])).rowCount;
-    await run('forgetKeys');
+    await run('forget');
     expect(await kept()).toBe(1);
     await admin.query(`UPDATE platform.idempotency_key SET created_at = now() - interval '8 days' WHERE key = $1`, [key]);
-    await run('forgetKeys');
+    await admin.query(
+      `INSERT INTO circulation.override (tenant_id, person_id, item_id, blocks, reason, requested_by, requested_at)
+       SELECT tenant_id, person_id, item_id, '{has_debt}', 'cũ', person_id, now() - interval '31 days' FROM circulation.loan WHERE id = $1`,
+      [loanId],
+    );
+    await run('forget');
     expect(await kept()).toBe(0);
+    expect((await admin.query('SELECT 1 FROM circulation.override WHERE person_id = $1', [me.id])).rowCount).toBe(0);
   });
 });

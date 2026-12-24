@@ -19,6 +19,8 @@ export interface CirculationEvents {
   'loan.renewed': Person & { readonly dueAt: string };
   /** Trước hạn `remindDays` ngày theo luật mượn. Mỗi hạn trả phát một lần. */
   'loan.due_soon': Person & { readonly loanId: string; readonly dueAt: string; readonly daysLeft: number };
+  /** subject: overrides/{id} */
+  'override.approved': Person & { readonly overrideId: string };
   'loan.overdue': Person & { readonly loanId: string; readonly dueAt: string; readonly daysOverdue: number };
   /** subject: holds/{id} */
   'hold.ready': Person & { readonly pickupUntil: string };

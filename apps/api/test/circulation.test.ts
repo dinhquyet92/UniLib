@@ -575,6 +575,90 @@ describe('Lịch sử mượn', () => {
   });
 });
 
+describe('Ghi đè chặn tại quầy', () => {
+  const ask = (patron: User, barcode: string, user = desk, reason = 'Cần gấp cho khoá luận') =>
+    call(user, 'POST', 'circulation/overrides', { personId: patron.personId, barcode, reason });
+  const approve = (id: string, user = manager) => call(user, 'POST', `circulation/overrides/${id}/approve`);
+
+  it('Người khác duyệt thì mượn được đúng một lượt, đúng cuốn, đúng người', async () => {
+    const [patron, other] = await Promise.all([reader(), reader()]);
+    const { barcodes: [c1, c2] } = await book(a, [{ library: main }, { library: main }]);
+    await debt(a, patron, 5000);
+    await debt(a, other, 5000);
+    expect((await lend(desk, patron, c1!)).body.code).toBe('has_debt');
+    const asked = await ask(patron, c1!);
+    expect(asked.body.blocks).toEqual(['Bạn đọc còn nợ phí, cần nộp trước khi mượn']);
+    expect((await approve(asked.body.id, desk)).status).toBe(403);
+    expect((await approve(asked.body.id)).body).toEqual({ state: 'approved' });
+    expect((await approve(asked.body.id)).body.code).toBe('not_open');
+    expect((await lend(desk, patron, c2!)).body.code).toBe('has_debt');
+    expect((await lend(desk, other, c1!)).body.code).toBe('has_debt');
+    const done = await lend(desk, patron, c1!);
+    expect(done.status, done.text).toBe(201);
+    await giveBack(desk, c1!);
+    expect((await lend(desk, patron, c1!)).body.code).toBe('has_debt'); // đã dùng rồi
+    const { rows } = await admin.query('SELECT state, loan_id FROM circulation.override WHERE id = $1', [asked.body.id]);
+    expect(rows).toEqual([{ state: 'used', loan_id: done.body.loan.id }]);
+    const events = await admin.query('SELECT data FROM platform.outbox WHERE subject = $1', [`overrides/${asked.body.id}`]);
+    expect(events.rows).toEqual([{ data: { personId: patron.personId, personCode: patron.code, overrideId: asked.body.id } }]);
+  });
+
+  it('Không tự duyệt; duyệt quá 2 giờ thì hết dùng; chặn mới phát sinh thì phải xin lại', async () => {
+    const patron = await reader();
+    const { barcodes: [code, another] } = await book(a, [{ library: main }, { library: main }]);
+    await debt(a, patron, 5000);
+    const own = (await ask(patron, code!, manager)).body.id;
+    expect((await approve(own)).body.code).toBe('self_approval');
+    const id = (await ask(patron, code!)).body.id; // yêu cầu mới thay yêu cầu cũ
+    expect((await approve(own)).body.code).toBe('not_open');
+    await approve(id);
+    await admin.query(`UPDATE circulation.override SET decided_at = now() - interval '3 hours' WHERE id = $1`, [id]);
+    expect((await lend(desk, patron, code!)).body.code).toBe('has_debt');
+    await approve((await ask(patron, code!)).body.id);
+    // Sau khi duyệt, bạn đọc thêm một cuốn quá hạn: giấy phép cũ chỉ bỏ qua nợ.
+    await admin.query(
+      `INSERT INTO circulation.loan (tenant_id, item_id, person_id, library_id, checked_out_at, due_at, rule_snapshot)
+       SELECT tenant_id, id, $2, library_id, now() - interval '20 days', now() - interval '6 days', '{}' FROM catalog.item WHERE barcode = $1`,
+      [another, patron.personId],
+    );
+    expect((await lend(desk, patron, code!)).body.code).toBe('has_overdue');
+  });
+
+  it('Chặn không ghi đè được, không bị chặn, thiếu lý do, sai cơ sở đều bị từ chối; thủ thư chỉ thấy yêu cầu của mình', async () => {
+    const [clean, locked, owing] = await Promise.all([reader(), reader(a, { status: 'suspended' }), reader()]);
+    const { barcodes: [code, ref] } = await book(a, [{ library: main }, { library: main, loanType: 'reference' }]);
+    await debt(a, owing, 1000);
+    expect((await ask(clean, code!)).body.code).toBe('not_blocked');
+    expect((await ask(locked, code!)).body.code).toBe('patron_inactive');
+    expect((await ask(owing, ref!)).body.code).toBe('not_loanable');
+    expect((await ask(owing, code!, branchDesk)).body.code).toBe('wrong_library');
+    expect((await ask(owing, code!, desk, ' ')).body.fields).toHaveProperty('reason');
+    const id = (await ask(owing, code!)).body.id;
+    const seen = async (user: User) => (await call(user, 'GET', 'circulation/overrides')).body.map((row: { id: string }) => row.id);
+    expect(await seen(manager)).toContain(id);
+    expect(await seen(desk)).toContain(id);
+    expect(await seen(branchDesk)).toEqual([]);
+    expect(await seen(otherDesk)).toEqual([]);
+    expect((await approve(id, otherDesk)).status).toBe(404);
+  });
+});
+
+describe('Đặt trước hộ', () => {
+  it('Tìm tài liệu theo nhan đề không dấu hoặc mã vạch, thấy còn bao nhiêu bản ở từng cơ sở', async () => {
+    const [borrower, waiting] = await Promise.all([reader(), reader()]);
+    const { instanceId, barcodes: [code] } = await book(a, [{ library: main }]);
+    await admin.query(`UPDATE catalog.instance SET title = 'Đại cương Xác suất 100%' WHERE id = $1`, [instanceId]);
+    await lend(desk, borrower, code!);
+    const find = async (q: string) => (await call(desk, 'GET', `circulation/instances?q=${encodeURIComponent(q)}`)).body;
+    expect(await find('dai cuong xac suat')).toMatchObject([{ id: instanceId, libraries: [{ id: main, copies: 1, available: 0 }] }]);
+    expect(await find(code!)).toMatchObject([{ id: instanceId }]);
+    expect(await find('100%')).toHaveLength(1);
+    expect(await find('%%')).toEqual([]);
+    const placed = await call(desk, 'POST', 'circulation/holds', { personId: waiting.personId, instanceId, libraryId: main });
+    expect(placed.body).toMatchObject({ state: 'waiting', position: 1 });
+  });
+});
+
 describe('Trang bạn đọc', () => {
   it('Bạn đọc chỉ thấy và gia hạn được lượt của mình', async () => {
     const [me, other] = await Promise.all([reader(), reader()]);

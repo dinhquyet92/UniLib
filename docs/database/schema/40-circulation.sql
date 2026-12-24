@@ -156,3 +156,31 @@ CREATE TABLE circulation.calendar (
   PRIMARY KEY (tenant_id, library_id, day),
   FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library
 );
+
+-- Ghi đè chặn tại quầy: thủ thư xin, người khác duyệt, dùng cho đúng một lượt mượn (docs/dac-ta/circulation-nang-cao.md).
+CREATE TABLE circulation.override (
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  person_id    uuid NOT NULL,
+  item_id      uuid NOT NULL,
+  blocks       text[] NOT NULL CHECK (cardinality(blocks) > 0 AND blocks <@ ARRAY['has_debt','has_overdue','limit_reached']),
+  reason       text NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+  requested_by uuid NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','rejected','used')),
+  decided_by   uuid,
+  decided_at   timestamptz,
+  loan_id      uuid,
+  CHECK ((state = 'pending') = (decided_by IS NULL)),
+  CHECK ((decided_by IS NULL) = (decided_at IS NULL)),
+  CHECK (state NOT IN ('approved','used') OR decided_by <> requested_by),   -- không tự duyệt
+  CHECK ((state = 'used') = (loan_id IS NOT NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item,
+  FOREIGN KEY (tenant_id, requested_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, decided_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, loan_id) REFERENCES circulation.loan
+);
+CREATE UNIQUE INDEX one_open_override ON circulation.override (tenant_id, person_id, item_id) WHERE state IN ('pending','approved');
+CREATE INDEX ON circulation.override (tenant_id, requested_at);

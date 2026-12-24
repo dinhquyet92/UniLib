@@ -120,6 +120,61 @@ export async function muonTra({ web, admin, adminPort, slug, secrets, sql, idp, 
     await desk.getByRole('region', { name: 'Bảng luật mượn' }).waitFor();
     await shot(desk, 'muon-tra-luat');
     console.log('Mượn trả: thu phí có biên lai, kiểm tra không nợ, bảng luật mượn');
+
+    // Ghi đè chặn: thủ thư xin, quản lý khác duyệt, quét lại thì mượn được
+    sql(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES (${tenant}, 'TT-2', 'Quản lý thứ hai')`);
+    sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) VALUES (${tenant}, ${person('TT-2')}, 'circulation_manager')`);
+    sql(`INSERT INTO catalog.item (tenant_id, instance_id, library_id, barcode)
+         SELECT ${tenant}, '${instance}', id, 'KT-002' FROM iam.library WHERE tenant_id = ${tenant} AND code = 'CS1'`);
+    sql(`INSERT INTO circulation.ledger (tenant_id, person_id, kind, amount) VALUES (${tenant}, ${person('SV-1')}, 'fine', 4000)`);
+    const findPatron = async (code, name) => {
+      await desk.goto(`http://${admin}:${adminPort}/quay`);
+      await desk.getByLabel('Quét thẻ bạn đọc').fill(code);
+      await desk.getByLabel('Quét thẻ bạn đọc').press('Enter');
+      await desk.getByRole('heading', { name }).waitFor();
+    };
+    await findPatron('SV-1', 'Bạn đọc trường 1');
+    await scan.fill('KT-002');
+    await scan.press('Enter');
+    await desk.getByRole('button', { name: 'Xin duyệt cho mượn KT-002' }).click();
+    const request = desk.getByRole('dialog', { name: 'Xin duyệt cho mượn KT-002' });
+    await request.getByLabel('Lý do').fill('Cần cho khoá luận');
+    await request.getByRole('button', { name: 'Gửi yêu cầu' }).click();
+    await desk.getByText('Đã gửi yêu cầu.').waitFor();
+    const approver = await open();
+    idp.user = { sub: randomUUID(), code: 'TT-2', amr: ['totp'] }; // nhân viên phải đăng nhập hai lớp
+    await approver.goto(`http://${admin}:${adminPort}/api/auth/login?ve=/quay/duyet`);
+    await approver.getByRole('button', { name: /^Duyệt cho Bạn đọc trường 1/ }).click();
+    await approver.getByText(/Đã duyệt bởi Quản lý thứ hai/).waitFor();
+    await shot(approver, 'muon-tra-duyet');
+    await scan.fill('KT-002');
+    await scan.press('Enter');
+    await desk.getByText('Đã cho mượn: Kinh tế vĩ mô căn bản').waitFor();
+    console.log('Mượn trả: ghi đè chặn cần quản lý khác duyệt rồi quét lại');
+
+    // Đặt trước hộ: cuốn duy nhất của giáo trình tạo nhanh đang có người mượn
+    await findPatron('SV-2', 'Bạn đọc thứ hai');
+    await desk.getByLabel('Tìm tài liệu để đặt trước').fill('tap bai giang');
+    await desk.getByRole('button', { name: 'Tìm tài liệu' }).click();
+    await desk.getByRole('button', { name: /^Đặt trước Tập bài giảng nội bộ, nhận tại/ }).click();
+    await desk.getByText('Đã đặt trước “Tập bài giảng nội bộ”').waitFor();
+    await shot(desk, 'muon-tra-dat-ho');
+
+    await desk.goto(`http://${admin}:${adminPort}/quay/lich-nghi`);
+    await desk.getByLabel('Từ ngày').fill('2090-09-02');
+    await desk.getByLabel('Ghi chú').fill('Quốc khánh');
+    await desk.getByRole('button', { name: 'Ghi ngày nghỉ' }).click();
+    await desk.getByText(/Đã ghi 1 ngày nghỉ|Đã ghi 2 ngày nghỉ/).waitFor();
+    await desk.getByRole('cell', { name: 'Quốc khánh' }).waitFor();
+    await shot(desk, 'muon-tra-lich-nghi');
+    console.log('Mượn trả: đặt trước hộ ở quầy, thêm ngày nghỉ');
+
+    await reader.goto(`http://${web}:${WEB_PORT}/tai-khoan`);
+    await reader.getByRole('button', { name: 'Giữ lịch sử mượn của tôi' }).click();
+    await reader.getByText('Từ nay thư viện giữ lịch sử mượn của bạn.').waitFor();
+    await reader.getByRole('button', { name: 'Ngừng giữ lịch sử' }).waitFor();
+    await shot(reader, 'muon-tra-lich-su');
+    console.log('Mượn trả: bạn đọc chọn giữ lịch sử mượn');
   } finally {
     await browser.close();
     portal.kill();

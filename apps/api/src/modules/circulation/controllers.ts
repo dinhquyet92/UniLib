@@ -92,6 +92,12 @@ export class DeskController {
     return this.desk.readyHolds(id);
   }
 
+  @Get('instances')
+  instances(@Query('q') q: unknown) {
+    if (q !== undefined && (typeof q !== 'string' || q.length > 200)) throw new BadRequestException('"q" không hợp lệ');
+    return this.desk.findInstances((q as string | undefined) ?? '');
+  }
+
   @Post('holds')
   placeHold(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     const libraryId = uuid(body?.libraryId, 'libraryId');

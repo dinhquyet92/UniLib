@@ -10,7 +10,7 @@ export type Refusal =
   | 'patron_inactive' | 'no_affiliation' | 'has_debt' | 'has_overdue' | 'limit_reached' | 'no_rule' | 'not_loanable'
   | 'already_on_loan' | 'held_for_other' | 'wrong_library' | 'unknown_barcode' | 'no_renewals_left' | 'overdue'
   | 'on_hold' | 'available' | 'already_borrowed' | 'already_held' | 'hold_limit' | 'no_copies' | 'over_balance'
-  | 'receipt_used' | 'not_open';
+  | 'receipt_used' | 'not_open' | 'not_blocked' | 'self_approval';
 
 /**
  * Ai đang thao tác. Người gọi phải đã xác thực chủ thể: `staff` là thủ thư đăng nhập (quyền theo vai trò quầy), `machine` là

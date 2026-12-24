@@ -7,13 +7,14 @@ import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
 import { dueAt, lateDays } from './calendar.js';
 import { once } from './idempotency.js';
 import { outbox } from './outbox.js';
+import { OVERRIDABLE, permit, use } from './permits.js';
 import type { LedgerEntry, Posted } from './public/ledger.js';
 import type { CirculationActor, PatronRef, Refusal } from './public/loans.js';
 import { AFFILIATIONS, fineFor, LOAN_TYPES, pickRule, type Rule } from './rules.js';
 
 export type { Refusal };
 
-const MESSAGES: Record<Refusal, string> = {
+export const MESSAGES: Record<Refusal, string> = {
   patron_inactive: 'Hồ sơ bạn đọc đang bị khoá hoặc đã rời trường',
   no_affiliation: 'Bạn đọc không còn thuộc nhóm nào của trường (hết hạn thẻ)',
   has_debt: 'Bạn đọc còn nợ phí, cần nộp trước khi mượn',
@@ -36,6 +37,8 @@ const MESSAGES: Record<Refusal, string> = {
   over_balance: 'Số tiền lớn hơn số nợ',
   receipt_used: 'Số biên lai này đã dùng cho khoản thu khác',
   not_open: 'Lượt mượn hoặc đặt trước này đã đóng',
+  not_blocked: 'Lượt mượn này không bị chặn, hãy quét lại để cho mượn',
+  self_approval: 'Không tự duyệt yêu cầu của chính mình, hãy nhờ quản lý khác',
 };
 
 export const refuse = (code: Refusal, status = 409) => new HttpException({ code, message: MESSAGES[code] }, status);
@@ -165,6 +168,24 @@ export class Desk {
        WHERE h.state = 'ready' AND h.pickup_library = ${libraryId} ORDER BY h.pickup_until, h.id`));
   }
 
+  /** Tìm tài liệu để đặt trước hộ: theo nhan đề (không dấu cũng được) hoặc mã vạch một bản bất kỳ. */
+  findInstances(q: string) {
+    const text = q.normalize('NFC').trim();
+    if (text.length < 2) return Promise.resolve([]);
+    const pattern = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+    return this.db.transaction(async (tx) => {
+      const found = await tx.query<{ id: string; title: string; year: number | null }>(sql`
+        SELECT c.id, c.title, c.published_year AS year FROM catalog.instance c
+         WHERE EXISTS (SELECT FROM catalog.item i WHERE i.instance_id = c.id AND i.condition = 'normal' AND i.loan_type <> 'reference')
+           AND (public.unaccent(lower(c.title)) LIKE public.unaccent(lower(${pattern}))
+                OR EXISTS (SELECT FROM catalog.item i WHERE i.instance_id = c.id AND i.barcode = ${text}))
+         ORDER BY c.title, c.id LIMIT 10`);
+      const out = [];
+      for (const row of found) out.push({ ...row, libraries: await this.holdOptions(row.id) });
+      return out;
+    });
+  }
+
   // ------------------------------------------------------------------ mượn
   /** Công cụ "thử": người này mượn cuốn này hôm nay thì ra sao. Không ghi gì. */
   tryCheckout(personId: string, barcode: string, actor: CirculationActor): Promise<Decision> {
@@ -236,7 +257,16 @@ export class Desk {
       // Quét lại cuốn đang mượn: trả về lượt cũ, không tạo lượt mới.
       return { already: true, loan: await this.loanView(tx, (await this.loan(tx, open.id))!) };
     }
-    const decision = await this.decide(tx, person, item, hand);
+    let decision = await this.decide(tx, person, item, hand);
+    // Bị chặn vì tình trạng của bạn đọc mà đã được duyệt ghi đè: xét lại, bỏ qua đúng những chặn đã duyệt. Chỉ ở quầy.
+    let override: string | null = null;
+    if (!decision.ok && hand.personId !== null && OVERRIDABLE.has(decision.code!)) {
+      const approved = await permit(tx, person.id, item.id);
+      if (approved) {
+        decision = await this.decide(tx, person, item, hand, approved.blocks);
+        override = approved.id;
+      }
+    }
     if (!decision.ok) throw refuse(decision.code!, decision.code === 'wrong_library' ? 403 : 409);
     const rule = decision.rule!;
     const [loan] = (await tx.query<{ id: string }>(sql`
@@ -248,24 +278,43 @@ export class Desk {
        WHERE person_id = ${person.id} AND instance_id = ${item.instanceId} AND state IN ('waiting','ready')
       RETURNING item_id AS "itemId"`);
     for (const { itemId } of done) if (itemId && itemId !== item.id) await this.offerNext(tx, itemId);
+    if (override) await use(tx, override, loan.id);
     await outbox(tx, 'loan.created', `loans/${loan.id}`, { ...who(person), dueAt: decision.dueAt! });
-    await record(tx, hand, 'circulation.loan.create', `loan:${loan.id}`, {});
+    await record(tx, hand, 'circulation.loan.create', `loan:${loan.id}`, override ? { override } : {});
     return { already: false, loan: await this.loanView(tx, (await this.loan(tx, loan.id))!) };
   }
 
-  private async decide(tx: Tx, person: Person, item: Item, hand: Hand): Promise<Decision> {
+  /**
+   * Cho yêu cầu ghi đè: mọi chặn đang ngăn bạn đọc mượn cuốn này. Vướng điều gì không ghi đè được thì từ chối luôn.
+   */
+  async blocksOf(tx: Tx, personId: string, barcode: string, hand: Hand): Promise<{ itemId: string; blocks: Refusal[] }> {
+    const person = await this.person(tx, personId);
+    const item = await this.item(tx, barcode);
+    if (!item) throw refuse('unknown_barcode', 404);
+    const waived = new Set<Refusal>();
+    let decision = await this.decide(tx, person, item, hand, waived);
+    while (!decision.ok && OVERRIDABLE.has(decision.code!)) {
+      waived.add(decision.code!);
+      decision = await this.decide(tx, person, item, hand, waived);
+    }
+    if (!decision.ok) throw refuse(decision.code!, decision.code === 'wrong_library' ? 403 : 409);
+    if (!waived.size) throw refuse('not_blocked');
+    return { itemId: item.id, blocks: [...waived] };
+  }
+
+  private async decide(tx: Tx, person: Person, item: Item, hand: Hand, waived: ReadonlySet<Refusal> = new Set()): Promise<Decision> {
     if (!hand.covers(item.libraryId)) return decided('wrong_library');
     if (item.condition !== 'normal') return decided('not_loanable');
     const affiliations = await this.affiliations(tx, person.id);
     const rules = await this.rules(tx);
     const loans = await this.openLoans(tx, person.id);
     const balance = await this.balance(tx, person.id);
-    const block = this.blocks(person, affiliations, loans, balance, rules)[0];
+    const block = this.blocks(person, affiliations, loans, balance, rules).find((code) => !waived.has(code));
     if (block) return decided(block);
     const rule = pickRule(rules, { libraryId: item.libraryId, affiliations, loanType: item.loanType });
     if (!rule) return decided('no_rule');
     if (rule.maxLoans === 0 || rule.loanDays === 0) return decided('not_loanable', rule);
-    if (loans.filter((loan) => loan.itemId !== item.id).length >= rule.maxLoans) return decided('limit_reached', rule);
+    if (!waived.has('limit_reached') && loans.filter((loan) => loan.itemId !== item.id).length >= rule.maxLoans) return decided('limit_reached', rule);
     const [open] = await tx.query<{ personId: string }>(sql`
       SELECT person_id AS "personId" FROM circulation.loan WHERE item_id = ${item.id} AND returned_at IS NULL`);
     if (open && open.personId !== person.id) return decided('already_on_loan', rule);

@@ -8,7 +8,10 @@ import { outbox } from './outbox.js';
 interface Due extends Record<string, unknown> { id: string; personId: string; personCode: string | null; dueAt: Date; days: number }
 const BATCH = 500;
 
-/** Việc nền: nhắc sắp đến hạn, quá hạn, và dọn khoá idempotency cũ. */
+/** Giấy phép ghi đè gắn bạn đọc với cuốn sách, nên không giữ lâu; việc ai xin, ai duyệt đã có trong nhật ký. */
+const KEEP_OVERRIDE_DAYS = 30;
+
+/** Việc nền: nhắc sắp đến hạn, quá hạn, và dọn dữ liệu tạm (khoá idempotency, yêu cầu ghi đè cũ). */
 @Injectable()
 export class LoanNotices {
   constructor(@Inject(Database) private readonly db: Database) {}
@@ -61,10 +64,15 @@ export class LoanNotices {
     });
   }
 
-  @BackgroundJob({ name: 'Dọn khoá idempotency của mượn trả', everyMs: 60 * 60_000, scope: 'tenant' })
-  forgetKeys(): Promise<number> {
-    return this.db.transaction(async (tx) => (await tx.query(sql`
-      DELETE FROM platform.idempotency_key
-       WHERE client_id LIKE ${`${PREFIX}%`} AND created_at < now() - make_interval(days => ${KEEP_DAYS}::int) RETURNING 1`)).length);
+  @BackgroundJob({ name: 'Dọn dữ liệu tạm của mượn trả', everyMs: 60 * 60_000, scope: 'tenant' })
+  forget(): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const keys = await tx.query(sql`
+        DELETE FROM platform.idempotency_key
+         WHERE client_id LIKE ${`${PREFIX}%`} AND created_at < now() - make_interval(days => ${KEEP_DAYS}::int) RETURNING 1`);
+      const overrides = await tx.query(sql`
+        DELETE FROM circulation.override WHERE requested_at < now() - make_interval(days => ${KEEP_OVERRIDE_DAYS}::int) RETURNING 1`);
+      return keys.length + overrides.length;
+    });
   }
 }
