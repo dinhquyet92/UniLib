@@ -115,7 +115,7 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 
 ## 2.5. Học liệu theo học phần
 
-Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire. Đặc tả chi tiết và phần đã làm: [tài liệu 13](13-hoc-lieu-hoc-phan.md).
+Phần nối thư viện với giảng dạy, tương đương Leganto hoặc Talis Aspire. Đặc tả chi tiết và phần đã làm: [tài liệu 15](15-hoc-lieu-hoc-phan.md).
 
 1. Đề cương học phần được đồng bộ hoặc nhập vào. Hệ thống so với kho và báo tài liệu nào đã có, chưa có.
 2. Giảng viên sắp danh mục theo tuần, thêm từ ô tìm kiếm của UniLib. Trong LMS, giảng viên tìm và gắn từng tài liệu vào bài học qua [giao diện tương thích DSpace](08-tuong-thich-dspace.md).

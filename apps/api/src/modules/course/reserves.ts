@@ -9,7 +9,7 @@ import type { Citation, Requirement } from './feed.js';
 import { matchCitation } from './matching.js';
 
 /**
- * Bản cần có trên 1.000 người học. Giả định chờ đối chiếu văn bản gốc (docs/13, mục 13.6); để đây cho tới
+ * Bản cần có trên 1.000 người học. Giả định chờ đối chiếu văn bản gốc (docs/15, mục 15.6); để đây cho tới
  * khi có màn hình cấu hình theo trường. Tài liệu tham khảo không xét.
  */
 export const COPIES_PER_THOUSAND: Readonly<Record<Requirement, number>> = { textbook: 50, required: 20, recommended: 0 };
@@ -43,7 +43,7 @@ export function needed(requirement: Requirement, learners: number): number | nul
 }
 export const isShort = (need: number | null, h: Holdings | null) => need !== null && h !== null && !h.unlimited && h.copies + h.seats < need;
 
-/** Việc của thủ thư học liệu (docs/13, mục 13.7). Vai trò xét ở controller. */
+/** Việc của thủ thư học liệu (docs/15, mục 15.7). Vai trò xét ở controller. */
 @Injectable()
 export class CourseReserves {
   constructor(@Inject(Database) private readonly db: Database) {}

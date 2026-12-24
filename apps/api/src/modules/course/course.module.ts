@@ -16,7 +16,7 @@ interface Reply {
 }
 const KINDS: readonly FeedKind[] = ['sections', 'enrolments', 'readings'];
 
-/** Việc của thủ thư học liệu (docs/13, mục 13.7). Chỉ vai trò course_reserves, chỉ ở ứng dụng quản trị. */
+/** Việc của thủ thư học liệu (docs/15, mục 15.7). Chỉ vai trò course_reserves, chỉ ở ứng dụng quản trị. */
 @Controller('v1/course-reserves')
 @Access({ roles: ['course_reserves'] })
 class CourseReservesController {

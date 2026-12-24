@@ -1,4 +1,4 @@
-// Học liệu theo học phần (docs/13): kiểu dữ liệu, chữ hiển thị và cách gửi từ trình duyệt.
+// Học liệu theo học phần (docs/15): kiểu dữ liệu, chữ hiển thị và cách gửi từ trình duyệt.
 import type { Problem, Sent } from './send';
 
 export type Requirement = 'textbook' | 'required' | 'recommended';

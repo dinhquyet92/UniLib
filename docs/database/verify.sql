@@ -297,7 +297,7 @@ SELECT pg_temp.must_be('Quay lại được bản cũ',
 SELECT pg_temp.must_fail('Mã màu lạ bị từ chối (chống chèn CSS)',
   $q$ SELECT pg_temp.new_brand(9, 'red;}body{', '#e8c987') $q$, '23514');
 
--- Học liệu theo học phần (docs/13) -----------------------------------------
+-- Học liệu theo học phần (docs/15) -----------------------------------------
 INSERT INTO course.course (id, code, title) VALUES
   ('00000000-0000-0000-0000-0000000000f1', 'MAT101', '{"vi":"Giải tích 1"}');
 INSERT INTO catalog.instance (id, kind, title) VALUES

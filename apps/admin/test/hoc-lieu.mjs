@@ -1,4 +1,4 @@
-// Học liệu theo học phần bằng trình duyệt thật (docs/13): thủ thư nhập ba tệp CSV trên màn hình, xem đối chiếu,
+// Học liệu theo học phần bằng trình duyệt thật (docs/15): thủ thư nhập ba tệp CSV trên màn hình, xem đối chiếu,
 // xác nhận một gợi ý; sinh viên trong lớp mở "Học liệu của tôi" và thấy tài liệu. Do thu-cong-quan-tri.mjs gọi.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

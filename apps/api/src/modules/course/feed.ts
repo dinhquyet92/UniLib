@@ -3,7 +3,7 @@ import { columnKey, type CsvRow, parseDate, readCsv } from './csv.js';
 
 /**
  * Bản ghi đã chuẩn hoá từ Quản lý đào tạo. Hôm nay đến từ tệp CSV; khi có API thì một bộ đọc khác trả về
- * đúng các kiểu này, còn CourseSync và phần đối chiếu giữ nguyên (docs/13, mục 13.4).
+ * đúng các kiểu này, còn CourseSync và phần đối chiếu giữ nguyên (docs/15, mục 15.4).
  */
 export interface SectionFeed {
   readonly courseCode: string;

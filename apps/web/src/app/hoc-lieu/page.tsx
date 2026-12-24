@@ -31,7 +31,7 @@ interface Section {
 const REQUIREMENT: Record<Requirement, string> = { textbook: 'Giáo trình', required: 'Bắt buộc', recommended: 'Tham khảo' };
 const date = (iso: string) => iso.split('-').reverse().join('/');
 
-/** Học liệu theo các lớp đang học hay đang dạy (docs/13, mục 13.9). */
+/** Học liệu theo các lớp đang học hay đang dạy (docs/15, mục 15.9). */
 export default async function MyReadings() {
   const user = await me();
   if (!user) redirect('/api/auth/login?ve=/hoc-lieu');

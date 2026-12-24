@@ -46,7 +46,7 @@ interface Planned extends Plan {
   write(tx: Tx, importId: string): Promise<void>;
 }
 
-/** Bỏ người khỏi lớp: dừng lại hỏi khi quá tỷ lệ này ở lớp từ MIN_GUARDED người. Giả định, docs/13 mục 13.12. */
+/** Bỏ người khỏi lớp: dừng lại hỏi khi quá tỷ lệ này ở lớp từ MIN_GUARDED người. Giả định, docs/15 mục 15.12. */
 export const GUARD_SHARE = 0.2;
 export const MIN_GUARDED = 10;
 const MAX_LIST = 20;
@@ -64,7 +64,7 @@ export function citationKey(courseCode: string, citation: Citation): string {
 }
 
 /**
- * Áp dữ liệu học phần vào course.*. Không biết dữ liệu đến từ CSV hay API (docs/13, mục 13.4): nguồn chỉ cần
+ * Áp dữ liệu học phần vào course.*. Không biết dữ liệu đến từ CSV hay API (docs/15, mục 15.4): nguồn chỉ cần
  * đưa vào Feed đã chuẩn hoá. Mỗi lần nhập là một giao dịch: đứt giữa chừng thì không ghi gì, gửi lại là đủ.
  */
 @Injectable()

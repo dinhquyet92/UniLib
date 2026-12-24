@@ -727,7 +727,7 @@ CREATE TABLE course.enrolment (
 );
 CREATE INDEX ON course.enrolment (tenant_id, person_id);
 
--- Mỗi lần nhận dữ liệu học phần: tệp CSV do thủ thư nhập, hoặc sau này một lần đồng bộ qua API (docs/13).
+-- Mỗi lần nhận dữ liệu học phần: tệp CSV do thủ thư nhập, hoặc sau này một lần đồng bộ qua API (docs/15).
 CREATE TABLE course.feed_import (
   tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   id          uuid NOT NULL DEFAULT uuidv7(),

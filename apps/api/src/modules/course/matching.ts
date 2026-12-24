@@ -4,7 +4,7 @@ import { findDuplicates } from '../catalog/public.js';
 import type { Citation } from './feed.js';
 
 /**
- * Kết quả đối chiếu một dòng đề cương với kho (docs/13, mục 13.5).
+ * Kết quả đối chiếu một dòng đề cương với kho (docs/15, mục 15.5).
  * - found: trùng ISBN, gắn luôn.
  * - suggested: nhan đề gần giống, chờ thủ thư.
  * - taken: tài liệu đã có ở dòng khác của cùng danh mục.

@@ -4,7 +4,7 @@ import { byline, type Card, type ReadingItem, REQUIREMENT, sendReserves, STATE, 
 import { explain } from '../lib/send';
 import styles from './reading-list.module.css';
 
-/** Danh mục của một học phần: kết quả đối chiếu từng dòng và việc thủ thư làm tiếp (docs/13, mục 13.9). */
+/** Danh mục của một học phần: kết quả đối chiếu từng dòng và việc thủ thư làm tiếp (docs/15, mục 15.9). */
 export function ReadingList({ courseId, learners, initial }: { courseId: string; learners: number; initial: ReadingItem[] }) {
   const [items, setItems] = useState(initial);
   const [busy, setBusy] = useState('');

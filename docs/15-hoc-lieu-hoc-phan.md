@@ -1,18 +1,18 @@
-# 13. Học liệu theo học phần: đặc tả
+# 15. Học liệu theo học phần: đặc tả
 
 Đặc tả chi tiết cho [mục 2.5](02-chuc-nang.md#25-học-liệu-theo-học-phần). Tài liệu này nói phần nào làm ở bản đầu, phần nào để sau, và chỗ nào là **giả định** chờ nhà trường xác nhận.
 
-## 13.1. Mục tiêu và phạm vi
+## 15.1. Mục tiêu và phạm vi
 
 Đề cương mỗi học phần liệt kê giáo trình và tài liệu tham khảo. Thư viện cần biết, cho từng học phần: tài liệu nào **đã có** trong kho, tài liệu nào **chưa có** để bổ sung, và chỗ nào **không đủ bản** so với số người học. Sinh viên cần thấy học liệu của các học phần mình đang học, xếp theo tuần, mở được ngay.
 
 | Việc | Bản đầu | Ghi chú |
 |---|---|---|
-| Nhận học phần, lớp học phần, danh sách lớp từ Quản lý đào tạo | **Có**, bằng tệp CSV | Sau này thay bằng API ([13.4](#134-nguồn-dữ-liệu-csv-trước-api-sau)) |
+| Nhận học phần, lớp học phần, danh sách lớp từ Quản lý đào tạo | **Có**, bằng tệp CSV | Sau này thay bằng API ([15.4](#154-nguồn-dữ-liệu-csv-trước-api-sau)) |
 | Nhận đề cương (danh mục tài liệu của học phần) | **Có**, bằng tệp CSV | |
-| Đối chiếu với kho, báo đã có, gợi ý, chưa có | **Có** | [13.5](#135-đối-chiếu-với-kho) |
+| Đối chiếu với kho, báo đã có, gợi ý, chưa có | **Có** | [15.5](#155-đối-chiếu-với-kho) |
 | Thủ thư xác nhận gợi ý, chọn biểu ghi khác, đánh dấu chưa có | **Có** | |
-| Cảnh báo thiếu bản so với số người học | **Có** | [13.6](#136-cảnh-báo-thiếu-bản) |
+| Cảnh báo thiếu bản so với số người học | **Có** | [15.6](#156-cảnh-báo-thiếu-bản) |
 | Tải danh sách tài liệu chưa có (để bổ sung) | **Có**, CSV | |
 | "Học liệu của tôi" cho sinh viên, giảng viên | **Có**, chỉ xem | Cổng bạn đọc |
 | Giảng viên tự sắp theo tuần, thêm từ ô tìm kiếm | Chưa | Cần màn hình sửa trên cổng bạn đọc |
@@ -20,7 +20,7 @@
 | Webhook `readinglist.updated` cho LMS | Chưa | [Mục 4.6](04-tich-hop.md#46-sự-kiện-và-webhook) |
 | Báo cáo độ phủ theo chương trình đào tạo | Chưa | Cần `GET /programmes/{id}/courses` |
 
-## 13.2. Vai trò và quyền
+## 15.2. Vai trò và quyền
 
 | Ai | Làm được | Kiểm ở đâu |
 |---|---|---|
@@ -32,7 +32,7 @@ Vai trò `course_reserves` là **giả định**: trường có thể muốn g�
 
 Sinh viên chỉ thấy tài liệu đã công bố. Thủ thư thấy cả biểu ghi còn là bản nháp, có nhãn "chưa công bố".
 
-## 13.3. Quy trình
+## 15.3. Quy trình
 
 ```mermaid
 flowchart TD
@@ -55,7 +55,7 @@ flowchart TD
 
 Mỗi lần nhập đi qua hai bước như nhập MARC: **xem trước** (không ghi gì, báo lỗi từng dòng) rồi **nhập** đúng tệp đã xem. Nhập lại cùng tệp không sinh dòng trùng.
 
-## 13.4. Nguồn dữ liệu: CSV trước, API sau
+## 15.4. Nguồn dữ liệu: CSV trước, API sau
 
 Quản lý đào tạo là nguồn chuẩn của học phần, lớp và danh sách lớp ([mục 4.4](04-tich-hop.md#44-quản-lý-đào-tạo)). Chưa có API, nên bản đầu nhận tệp CSV do phòng đào tạo xuất ra. Mã được chia hai lớp:
 
@@ -119,7 +119,7 @@ Mỗi dòng có một khoá đối chiếu tính từ mã học phần, nhan đ�
 
 ISBN sai số kiểm tra thì cảnh báo và đối chiếu bằng nhan đề.
 
-## 13.5. Đối chiếu với kho
+## 15.5. Đối chiếu với kho
 
 Chạy khi nhập tệp 3, và chạy lại khi thủ thư bấm "Đối chiếu lại" (sau khi biên mục thêm sách).
 
@@ -136,7 +136,7 @@ Chạy khi nhập tệp 3, và chạy lại khi thủ thư bấm "Đối chiếu
 - Một biểu ghi chỉ xuất hiện một lần trong danh mục của một học phần. Hai dòng đề cương cùng trỏ tới một cuốn thì dòng sau báo "đã có ở dòng …".
 - Biểu ghi đã gắn vào học phần thì không xoá được bằng "Hoàn tác" lần nhập MARC (lỗi đã có sẵn ở phần biên mục).
 
-## 13.6. Cảnh báo thiếu bản
+## 15.6. Cảnh báo thiếu bản
 
 Cho mỗi tài liệu **đã có**, loại giáo trình hoặc bắt buộc:
 
@@ -145,7 +145,7 @@ Cho mỗi tài liệu **đã có**, loại giáo trình hoặc bắt buộc:
 - **Có** = số bản in đang lưu hành (không tính bản mất, đang sửa, thanh lý) + số lượt đọc đồng thời của bản số đọc được hôm nay. Bản số đọc online không giới hạn số người thì coi là đủ. Bản số chỉ đọc tại thư viện, hoặc giới hạn cho học phần khác, không tính. Giới hạn theo nhóm người dùng chưa được xét: con số là mức trần.
 - Cảnh báo khi Có < Cần. Màn hình ghi rõ cả ba con số để thủ thư tự đánh giá.
 
-## 13.7. API
+## 15.7. API
 
 Mọi đường dẫn dưới `/v1/course-reserves` cần vai trò `course_reserves`. Lỗi theo quy ước chung: 422 kèm `fields` khi sai dữ liệu, 409 khi xung đột.
 
@@ -169,7 +169,7 @@ Cho bạn đọc:
 
 Mọi thay đổi của thủ thư ghi `platform.audit_log` trong cùng giao dịch.
 
-## 13.8. Dữ liệu
+## 15.8. Dữ liệu
 
 Các bảng `course.course`, `course.section`, `course.enrolment`, `course.reading_item` đã có từ đầu. Bản này thêm:
 
@@ -185,7 +185,7 @@ Các bảng `course.course`, `course.section`, `course.enrolment`, `course.readi
 
 Ràng buộc trong CSDL, đều có kiểm tra trong `verify.sql`: dòng không có biểu ghi thì phải có nguyên văn đề cương; đã gắn biểu ghi thì không còn gợi ý; `citation_key` duy nhất trong một học phần.
 
-## 13.9. Màn hình
+## 15.9. Màn hình
 
 Theo phong cách A ([mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu)), dùng lại các thành phần sẵn có của ứng dụng thủ thư và cổng bạn đọc.
 
@@ -205,7 +205,7 @@ Theo phong cách A ([mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hi�
 
 Tài liệu đã gắn nhưng biểu ghi chưa công bố thì sinh viên thấy như tài liệu chưa có: nguyên văn đề cương, nhãn "Thư viện đang bổ sung", không có liên kết.
 
-## 13.10. Trường hợp lỗi
+## 15.10. Trường hợp lỗi
 
 | Tình huống | Hệ thống làm gì |
 |---|---|
@@ -219,7 +219,7 @@ Tài liệu đã gắn nhưng biểu ghi chưa công bố thì sinh viên thấy
 | Biểu ghi đã gắn bị xoá | Không xoá được khi còn gắn (khoá ngoại); thủ thư gỡ khỏi học phần trước |
 | Đứt mạng giữa lúc nhập | Mỗi lần nhập một giao dịch; gửi lại thì nhận ra phần đã có |
 
-## 13.11. Tiêu chí nghiệm thu
+## 15.11. Tiêu chí nghiệm thu
 
 1. Nhập ba tệp mẫu theo thứ tự: học phần có lớp, lớp có người, danh mục có ba kết quả đúng như mong đợi (trùng ISBN thành đã có, nhan đề gần giống thành gợi ý, còn lại chưa có).
 2. Nhập lại nguyên ba tệp: không thêm dòng nào, không đổi kết quả đối chiếu.
@@ -230,10 +230,10 @@ Tài liệu đã gắn nhưng biểu ghi chưa công bố thì sinh viên thấy
 7. Người không có vai trò `course_reserves`, kể cả `cataloger` và quản trị trường, bị chặn ở mọi đường dẫn thủ thư. Trường B không đọc hay sửa được gì của trường A.
 8. Tải danh sách chưa có mở được bằng Excel, đúng dấu tiếng Việt.
 
-## 13.12. Giả định chờ nhà trường xác nhận
+## 15.12. Giả định chờ nhà trường xác nhận
 
 - Tên và tập cột của các tệp CSV do phòng đào tạo xuất. Bộ đọc chấp nhận tiêu đề có dấu và không dấu để dễ khớp.
-- Ngưỡng bản trên 1.000 người học ([13.6](#136-cảnh-báo-thiếu-bản)).
+- Ngưỡng bản trên 1.000 người học ([15.6](#156-cảnh-báo-thiếu-bản)).
 - Vai trò `course_reserves` tách khỏi `cataloger`.
 - Ngưỡng cầu dao 20% cho danh sách lớp.
 - Đề cương áp dụng chung cho mọi lớp của học phần. Cột `section_id` vẫn có, cho trường hợp từng lớp dùng danh mục riêng về sau.
