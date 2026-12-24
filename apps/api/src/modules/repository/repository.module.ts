@@ -7,6 +7,7 @@ import { AccessModule, Policies } from '../access/public.js';
 import { SandboxProcessor } from './file-processor.js';
 import { Ingestion } from './ingestion.js';
 import { OnlineDocuments } from './online-documents.js';
+import { Reprocessing } from './reprocess.js';
 import { RepositoryController } from './repository.controller.js';
 import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
 import { Submissions } from './submissions.js';
@@ -25,6 +26,11 @@ const storage = (identity: 'upload' | 'worker') => {
   controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController],
   providers: [
     SubmissionTargets,
+    {
+      provide: Reprocessing,
+      inject: [Database, TenantContext, Uploads],
+      useFactory: (db: Database, tenants: TenantContext, uploads: Uploads) => new Reprocessing(db, tenants, uploads, storage('worker')),
+    },
     {
       provide: Uploads,
       inject: [Database, TenantContext],
@@ -50,6 +56,6 @@ const storage = (identity: 'upload' | 'worker') => {
       useFactory: (db: Database, policies: Policies, uploads: Uploads) => new Submissions(db, policies, uploads),
     },
   ],
-  exports: [Uploads, Ingestion],
+  exports: [Uploads, Ingestion, Reprocessing],
 })
 export class RepositoryModule {}
