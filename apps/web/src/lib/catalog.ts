@@ -20,7 +20,7 @@ export interface SearchResult {
   readonly summary: Segment[] | null;
   readonly online: Online | null;
   readonly copies: { total: number; onShelf: number; shelf: string | null };
-  /** Khớp trong nội dung tài liệu số (docs/13): trang khớp nhất và đoạn trích. */
+  /** Khớp trong nội dung tài liệu số (docs/16): trang khớp nhất và đoạn trích. */
   readonly inText: { objectId: string; page: number; pages: number; excerpt: Segment[] } | null;
 }
 export interface SearchPage {

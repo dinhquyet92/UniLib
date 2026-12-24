@@ -60,7 +60,7 @@ export async function banDocOnline({ staff, online, secrets, sql, shot }) {
   }
   assert.equal(objects(), before);
   await staff.getByText('tải lên một tệp nhiễm virus, đã chặn').first().waitFor();
-  // Có JavaScript, có đính kèm: bộ xử lý cách ly gỡ khỏi bản đọc, thủ thư được báo (docs/13).
+  // Có JavaScript, có đính kèm: bộ xử lý cách ly gỡ khỏi bản đọc, thủ thư được báo (docs/16).
   await openForm();
   await add.getByRole('radio', { name: 'Chưa cho ai đọc' }).check();
   await pick('script.pdf', makePdf({ javascript: true, attachment: 'xin chao' }));

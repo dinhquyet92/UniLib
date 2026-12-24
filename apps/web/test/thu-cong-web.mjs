@@ -148,7 +148,7 @@ try {
     signIn: (code) => ({ sub: (subjects[code] ??= code === 'SV-1' ? reader : randomUUID()), code }),
   };
   await docOnline(context);
-  await toanVan(context); // OCR và tìm trong toàn văn, docs/13
+  await toanVan(context); // OCR và tìm trong toàn văn, docs/16
 } finally {
   web.kill();
   await idp.stop();

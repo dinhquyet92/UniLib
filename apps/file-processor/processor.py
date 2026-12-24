@@ -1,4 +1,4 @@
-"""Bộ xử lý PDF cách ly của UniLib (docs/13-ocr-toan-van.md).
+"""Bộ xử lý PDF cách ly của UniLib (docs/16-ocr-toan-van.md).
 
 Chạy trong container dùng một lần, không mạng. Nhận một tệp PDF ở stdin, trả ở stdout:
 một dòng JSON (báo cáo), rồi đúng `pdfBytes` byte của tệp kết quả nếu báo cáo có `ok: true`.

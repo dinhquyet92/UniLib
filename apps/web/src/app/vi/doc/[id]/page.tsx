@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ReaderPage({ params, searchParams }: Props) {
   const { id } = await params;
-  // Từ kết quả tìm trong nội dung: mở ở trang khớp và tìm sẵn từ đó (docs/13).
+  // Từ kết quả tìm trong nội dung: mở ở trang khớp và tìm sẵn từ đó (docs/16).
   const { trang, tim } = await searchParams;
   const start = typeof trang === 'string' && /^\d{1,5}$/.test(trang) ? Number(trang) : null;
   const lookFor = typeof tim === 'string' && tim.trim() ? tim.trim().slice(0, 200) : null;

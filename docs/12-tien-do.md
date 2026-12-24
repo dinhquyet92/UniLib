@@ -21,7 +21,7 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, nh�
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
-| OCR tiếng Việt, làm sạch PDF trong container không mạng, tìm trong toàn văn (kết quả tìm và trình đọc) | `apps/file-processor`, `modules/repository`, `modules/fulltext`, `apps/web` | [Tài liệu 13](13-ocr-toan-van.md). Tài liệu vào kho trước đó chưa được xử lý lại |
+| OCR tiếng Việt, làm sạch PDF trong container không mạng, tìm trong toàn văn (kết quả tìm và trình đọc) | `apps/file-processor`, `modules/repository`, `modules/fulltext`, `apps/web` | [Tài liệu 16](16-ocr-toan-van.md). Tài liệu vào kho trước đó chưa được xử lý lại |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -50,7 +50,7 @@ Việc nhỏ còn nợ:
 - WSO2 của trường, nhất là giá trị `amr` của bước xác thực thứ hai.
 - LMS thật: mới thử bằng một bộ gọi viết theo tài liệu của nhóm LMS. XML của OAI-PMH chưa kiểm theo XSD của chuẩn.
 - Máy chủ SRU thật; trình đọc trên Safari và điện thoại thật.
-- OCR với bản quét thật của trường (đo tỉ lệ chữ đúng, thời gian mỗi trang), bộ xử lý chạy bằng Podman không root hay gVisor, chỉ mục trang cỡ 30 triệu trang ([mục 13.12](13-ocr-toan-van.md#1312-chưa-làm)).
+- OCR với bản quét thật của trường (đo tỉ lệ chữ đúng, thời gian mỗi trang), bộ xử lý chạy bằng Podman không root hay gVisor, chỉ mục trang cỡ 30 triệu trang ([mục 16.12](16-ocr-toan-van.md#1612-chưa-làm)).
 - Cụm SeaweedFS nhiều máy ([danh sách](07-luu-tru-seaweedfs.md)), PgBouncer, tải của tuần đầu học kỳ.
 
 ## 12.4. Chờ người dùng hoặc nhà trường

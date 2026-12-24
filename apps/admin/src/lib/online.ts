@@ -19,7 +19,7 @@ export interface OnlineDocument {
   readonly label: string;
   readonly versions: {
     readonly version: number; readonly pages: number | null; readonly size: number; readonly hasText: boolean | null; readonly createdAt: string;
-    /** Làm sạch và OCR (docs/13). null: tệp vào kho khi chưa có bộ xử lý. */
+    /** Làm sạch và OCR (docs/16). null: tệp vào kho khi chưa có bộ xử lý. */
     readonly processing: {
       readonly removed: Readonly<Record<string, number>>;
       readonly ocr: { readonly tried: number; readonly recognised: number; readonly skipped: number } | null;

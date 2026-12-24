@@ -1,4 +1,4 @@
-# Ghim đủ cả cây phụ thuộc (pip install --no-deps). Giấy phép: docs/13-ocr-toan-van.md, mục 13.10.
+# Ghim đủ cả cây phụ thuộc (pip install --no-deps). Giấy phép: docs/16-ocr-toan-van.md, mục 16.10.
 annotated-types==0.8.0
 attrs==26.1.0
 cffi==2.1.1

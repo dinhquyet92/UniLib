@@ -1,8 +1,8 @@
-# 13. OCR tiếng Việt, làm sạch PDF và tìm trong toàn văn
+# 16. OCR tiếng Việt, làm sạch PDF và tìm trong toàn văn
 
 Đặc tả cho việc 3 ở [mục 12.2](12-tien-do.md#122-chưa-làm-theo-thứ-tự-đề-xuất). Bổ sung cho [mục 5.4](05-bao-mat.md#54-xử-lý-tệp-nộp) (xử lý tệp nộp) và [mục 1.7](01-kien-truc.md#17-tìm-kiếm) (tìm kiếm). Chỗ nào ghi **Giả định** là mặc định do nhóm phát triển chọn khi chưa có ý kiến nhà trường; đổi được mà không phải sửa thiết kế.
 
-## 13.1. Mục tiêu
+## 16.1. Mục tiêu
 
 1. Bản quét (chỉ có ảnh trang) có lớp chữ tiếng Việt: bạn đọc tìm được, người khiếm thị nghe đọc được ([mục 2.2](02-chuc-nang.md), WCAG).
 2. PDF có mã JavaScript, tệp đính kèm hay hành động tự chạy không bị từ chối nữa mà được **gỡ khỏi bản đọc**; bản gốc giữ nguyên.
@@ -10,7 +10,7 @@
 
 Không thuộc phần này: EPUB, âm thanh, video; tách trang thành ảnh để phát (lớp phát ảnh trang ở mục 5.3); tìm theo nghĩa bằng vector; OCR chữ viết tay.
 
-## 13.2. Quy trình
+## 16.2. Quy trình
 
 ```mermaid
 flowchart TD
@@ -36,7 +36,7 @@ flowchart TD
 - OCR quá giờ hay vượt trần bộ nhớ: tệp vẫn được nhận với bản đã làm sạch, ghi `ocrProblem`, thủ thư thấy lời nhắc tách nhỏ.
 - Tải phiên bản mới: chữ của phiên bản cũ bị xoá trong cùng giao dịch; chỉ mục trang xoá trang của bản cũ ở lượt kế tiếp.
 
-## 13.3. Bộ xử lý cách ly
+## 16.3. Bộ xử lý cách ly
 
 Mã: [`apps/file-processor`](../apps/file-processor) (Python, chạy trong container), gọi từ [`file-processor.ts`](../apps/api/src/modules/repository/file-processor.ts).
 
@@ -69,11 +69,11 @@ Giữ lại: liên kết web, liên kết trong tệp, mục lục, trường bi
 
 **Giả định:** ngôn ngữ OCR cố định `vie+eng` cho mọi tài liệu. Tài liệu tiếng Pháp, Nga, Trung chưa nhận dạng đúng; thêm mô hình khi trường có kho tiếng đó.
 
-## 13.4. Vai trò và quyền
+## 16.4. Vai trò và quyền
 
 | Ai | Được gì |
 |---|---|
-| Biên mục viên toàn trường | Tải tệp như trước; thấy kết quả làm sạch và OCR của từng phiên bản ([màn hình](#137-màn-hình)) |
+| Biên mục viên toàn trường | Tải tệp như trước; thấy kết quả làm sạch và OCR của từng phiên bản ([màn hình](#167-màn-hình)) |
 | Người phụ trách một cơ sở | Chỉ xem, như trước |
 | Khách | Tìm trong nội dung tài liệu **mở cho mọi người** đang trong hạn đọc |
 | Thành viên có hồ sơ | Thêm tài liệu "cần đăng nhập" (`authenticated`, `read_online`) |
@@ -83,7 +83,7 @@ Tài liệu có điều kiện khác (theo nhóm, học phần, chỉ đọc t�
 
 Quản trị hệ thống không có quyền gì thêm (mục 9.5). Chữ từng trang là dữ liệu nghiệp vụ, có `tenant_id` và RLS như mọi bảng.
 
-## 13.5. Dữ liệu
+## 16.5. Dữ liệu
 
 | Bảng | Nội dung |
 |---|---|
@@ -101,12 +101,12 @@ Quản trị hệ thống không có quyền gì thêm (mục 9.5). Chữ từng
 
 Dựng lại cả chỉ mục trang: `node dist/worker.js --reindex <mã trường>` (dựng cả hai chỉ mục). Dung lượng ước tính theo mục 1.2 (30 triệu trang, ~2 KB chữ mỗi trang): khoảng 60 GB trong PostgreSQL trước nén TOAST, 40–60 GB chỉ mục. Phải đo lại với kho thật.
 
-## 13.6. Tìm kiếm và API
+## 16.6. Tìm kiếm và API
 
 **Ô tìm của cổng** (`GET /v1/search`, nay là `@Access('anyone')`: có mã đăng nhập thì biết là thành viên):
 
 1. Hỏi chỉ mục trang trước, gộp theo tài liệu (`collapse`), lấy 200 tài liệu khớp nhất kèm trang khớp nhất và số trang khớp.
-2. Lọc theo quyền như mục 13.4.
+2. Lọc theo quyền như mục 16.4.
 3. Câu tìm biểu ghi như cũ, cộng thêm điểm hằng số cho các tài liệu đó (20 đầu: 3, còn lại: 1). Biểu ghi khớp nhan đề, tác giả vẫn đứng trên tài liệu chỉ khớp trong nội dung; bộ lọc và số đếm tính chung.
 4. Mỗi kết quả có thêm `inText: { objectId, page, pages, excerpt }` (đoạn trích 240 ký tự quanh chỗ khớp, dạng đoạn chữ, không HTML).
 
@@ -123,7 +123,7 @@ Hai câu cùng một chỗ chạy và cùng bộ ngắt: OpenSearch hỏng thì 
 
 Tìm trên bản mà phiên đó đang mở (`read_session.file_id`), đọc thẳng PostgreSQL nên đúng ngay cả khi chỉ mục chưa kịp cập nhật. Giới hạn nhịp để không ai rút cả cuốn qua đoạn trích; **giả định** 20 lần/phút, hiện đếm trong bộ nhớ từng tiến trình API.
 
-## 13.7. Màn hình
+## 16.7. Màn hình
 
 Ảnh chụp thật từ bài thử trình duyệt, phong cách A: [OCR và tìm trong toàn văn](https://claude.ai/artifact/FdHjTV1r4THBMyEi2groFM). Chỉ chủ tài khoản mở được.
 
@@ -133,7 +133,7 @@ Tìm trên bản mà phiên đó đang mở (`read_session.file_id`), đọc th�
 | Trình đọc, ô tìm | Gõ xong 0,6 giây hoặc Enter: khung "Trong toàn văn" bên trái liệt kê các trang có đủ từ, mỗi trang một dòng đoạn trích; bấm để sang trang. Ô tìm cũ của PDF.js vẫn tô chỗ khớp trên trang đang xem. Đến từ kết quả tìm thì ô tìm mở sẵn với câu đó |
 | Thủ thư, mục Bản đọc online | Dưới phiên bản hiện tại: "Bản đọc đã gỡ ...", "Đã nhận dạng chữ (OCR) N trang ảnh"; lời nhắc khi OCR không xong hoặc vượt trần số trang. Lúc đang xử lý: "Đang quét virus, làm sạch tệp và nhận dạng chữ nếu là bản quét" |
 
-## 13.8. Trường hợp lỗi
+## 16.8. Trường hợp lỗi
 
 | Tình huống | Kết quả |
 |---|---|
@@ -147,7 +147,7 @@ Tìm trên bản mà phiên đó đang mở (`read_session.file_id`), đọc th�
 | Worker chết giữa chừng | Như trước: hết hạn giữ việc thì worker khác làm lại; bản đọc ghi đè được, bản gốc khoá chống xoá không ghi lần hai |
 | OpenSearch hỏng | Tìm biểu ghi chế độ đơn giản; trình đọc vẫn tìm được |
 
-## 13.9. Tiêu chí nghiệm thu
+## 16.9. Tiêu chí nghiệm thu
 
 | Tiêu chí | Bài thử |
 |---|---|
@@ -164,7 +164,7 @@ Tìm trên bản mà phiên đó đang mở (`read_session.file_id`), đọc th�
 
 **Cần đo với tài liệu thật trước khi nghiệm thu chính thức:** tỉ lệ chữ đúng của OCR trên 50 trang luận văn quét của trường (mục tiêu ≥ 97% ký tự, đúng cả dấu), thời gian OCR mỗi trang trên máy chủ thật, tỉ lệ tìm thấy trên bộ 200 truy vấn của mục 1.7 khi có toàn văn.
 
-## 13.10. Giấy phép phần mềm dùng trong bộ xử lý
+## 16.10. Giấy phép phần mềm dùng trong bộ xử lý
 
 Đều cho phép dùng trong sản phẩm bán ra. Không dùng Ghostscript (AGPL) và Poppler (GPL).
 
@@ -180,7 +180,7 @@ Tìm trên bản mà phiên đó đang mở (`read_session.file_id`), đọc th�
 
 Danh sách ghim đủ phiên bản ở [`requirements.txt`](../apps/file-processor/requirements.txt). Trước khi phát hành, chạy quét giấy phép và SBOM của ảnh như mục 5.5.
 
-## 13.11. Triển khai
+## 16.11. Triển khai
 
 ```bash
 docker build -t unilib/file-processor:1 apps/file-processor
@@ -196,7 +196,7 @@ docker build -t unilib/file-processor:1 apps/file-processor
 
 Worker phải gọi được máy chủ container. **Không** gắn `/var/run/docker.sock` của máy chủ vào container worker: ai chiếm được worker là có quyền root máy đó. Đề xuất: worker chạy trên một nút xử lý tệp riêng (mục 6.1, nút "xử lý tệp cách ly, không Internet") với Podman không root, ảnh kéo sẵn từ kho ảnh nội bộ. Mỗi trang OCR cần khoảng 1–3 giây một lõi; nút 8 lõi xử lý khoảng 10.000 trang một giờ, **ước tính**, phải đo lại.
 
-## 13.12. Chưa làm
+## 16.12. Chưa làm
 
 - Chưa thử với bản quét thật của trường, máy chủ Podman không root, gVisor, kho 30 triệu trang.
 - Tài liệu đã vào kho trước khi có bộ xử lý chưa được làm sạch và OCR lại; cần lệnh chạy lại cho cả kho.

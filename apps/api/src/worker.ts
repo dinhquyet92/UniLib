@@ -71,7 +71,7 @@ while (!stopping) {
     // Mỗi lượt một lô cho mỗi trường: trường đang nhập nhiều không bắt trường khác chờ.
     const failures = await runner.forEach(async () => {
       if (!stopping) done += await indexer.drain();
-      if (!stopping && pageIndexer) done += await pageIndexer.drain(); // toàn văn theo trang, docs/13
+      if (!stopping && pageIndexer) done += await pageIndexer.drain(); // toàn văn theo trang, docs/16
     });
     for (const { tenant, error } of failures) console.error('Lập chỉ mục lỗi:', tenant.slug, (error as Error).message);
   } catch (error) {

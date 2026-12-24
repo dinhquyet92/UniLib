@@ -56,7 +56,7 @@ export function pageQuery(q: string): object {
 /**
  * Tìm trong nội dung các tài liệu số. Chỉ mục chỉ cho biết mã và số trang; quyền đọc được kiểm lại
  * bằng access.online_object, chữ đọc lại từ repository.page_text, nên chỉ mục cũ hay trỏ nhầm trường
- * cũng không làm lộ nội dung (docs/13 mục 13.5).
+ * cũng không làm lộ nội dung (docs/16 mục 16.5).
  */
 export class TextSearch implements TextMatcher {
   constructor(

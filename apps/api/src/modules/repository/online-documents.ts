@@ -12,7 +12,7 @@ export interface FileVersion {
   readonly size: number;
   readonly hasText: boolean | null;
   readonly createdAt: string;
-  /** Kết quả làm sạch và OCR (docs/13). null: tệp vào kho khi chưa có bộ xử lý. */
+  /** Kết quả làm sạch và OCR (docs/16). null: tệp vào kho khi chưa có bộ xử lý. */
   readonly processing: {
     readonly removed: Readonly<Record<string, number>>;
     readonly ocr: { readonly tried: number; readonly recognised: number; readonly skipped: number } | null;

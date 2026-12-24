@@ -1,4 +1,4 @@
-# Bộ xử lý tệp cách ly (docs/13-ocr-toan-van.md). Worker chạy mỗi tệp trong một container dùng
+# Bộ xử lý tệp cách ly (docs/16-ocr-toan-van.md). Worker chạy mỗi tệp trong một container dùng
 # một lần: không mạng, không root, hệ tệp chỉ đọc, có trần CPU, RAM, thời gian. Ảnh này không tự
 # bảo đảm các điều đó; xem lệnh chạy trong apps/api/src/modules/repository/file-processor.ts.
 FROM ubuntu:24.04

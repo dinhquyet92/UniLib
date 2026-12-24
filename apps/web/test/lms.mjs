@@ -71,7 +71,7 @@ export async function lms({ hosts: [A, B], port, pdf, open, read, embargo, visit
   assert.equal(free.uuid, open.taiLieuSo);
   assert.equal(free.name, 'Sách mở - Toàn văn.pdf');
   const whole = await call(`${rest}/api/core/bitstreams/${free.uuid}/content`);
-  // Tệp phát là bản đọc đã qua bộ xử lý cách ly (docs/13), không phải bản gốc: so với bản đọc trong kho.
+  // Tệp phát là bản đọc đã qua bộ xử lý cách ly (docs/16), không phải bản gốc: so với bản đọc trong kho.
   assert.ok(whole.status === 200 && createHash('sha256').update(whole.body).digest('hex') === open.sha256 && whole.body.length === free.sizeBytes);
   assert.ok(whole.body.subarray(0, 5).equals(pdf.subarray(0, 5))); // vẫn là PDF
   assert.equal((await call(`${rest.replace(A, B)}/api/core/bitstreams/${free.uuid}/content`)).status, 404);

@@ -247,7 +247,7 @@ việc đổi mapping làm bằng chỉ mục mới và chuyển alias, không g
 
 **Đo thử** trên 500.000 biểu ghi sinh ngẫu nhiên, mọi thành phần chung một máy 4 vCPU, qua API: 4 người tìm liên tục p95 133 ms, 16 người p95 390 ms. Dựng lại toàn bộ chỉ mục mất 81 giây. Dữ liệu sinh ra có vốn từ hẹp nên con số này chỉ để tham khảo, phải đo lại với danh mục thật.
 
-**Toàn văn theo trang** (chỉ mục `pages`, chưa có vector) đã có: [tài liệu 13](13-ocr-toan-van.md).
+**Toàn văn theo trang** (chỉ mục `pages`, chưa có vector) đã có: [tài liệu 16](16-ocr-toan-van.md).
 
 **Chưa có:** tìm theo nghĩa, gợi ý khi gõ, lọc theo khoa, sắp theo lượt mượn, nhật ký tìm kiếm, sitemap. Bộ 200 truy vấn cần thủ thư gán nhãn; hiện chỉ có 14 câu mẫu trong [bài thử](../apps/api/test/search.test.ts).
 

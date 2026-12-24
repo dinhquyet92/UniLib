@@ -81,7 +81,7 @@ này [2]. Phán quyết đó không ràng buộc Việt Nam, nhưng cho thấy r
 **Hiện có** màn hình tải PDF cho thủ thư và lệnh cho kỹ thuật viên, cùng một đường xử lý. API chỉ có khoá ghi vào khu cách ly; worker mới đọc được khu cách ly và ghi vào kho. Worker kiểm chữ ký tệp, quét ClamAV, tính SHA-256, đọc thử PDF trong tiến trình con bị cắt quyền và giới hạn bộ nhớ, thời gian. PDF có JavaScript, tệp đính kèm hay hành động tự chạy bị **từ chối**, chưa tự làm sạch và dựng lại.
 Mỗi lần đọc lại tệp từ khu cách ly đều băm lại và so với bản đã quét. Chỉ khi cất xong mới ghi CSDL, trong một giao dịch, nên tệp chưa sạch không có đường nào tới bạn đọc. Worker giữ việc theo hạn 60 giây: chết giữa chừng thì worker khác làm lại, không sinh hai phiên bản.
 Lượt gửi dở quá 1 giờ tự huỷ và được dọn; tệp nhiễm giữ ở khu cách ly 7 ngày để xem lại.
-**Có thêm bộ xử lý cách ly** ([tài liệu 13](13-ocr-toan-van.md)): mỗi tệp đi qua hai container dùng một lần, không mạng, không root, hệ tệp chỉ đọc. Bước một gỡ JavaScript, đính kèm, hành động tự chạy rồi dựng lại tệp bằng qpdf; bước hai OCR tiếng Việt các trang chỉ có ảnh. Bản đọc là tệp đã xử lý, bản gốc giữ nguyên. Chưa cài bộ xử lý thì như trước: tệp có các phần đó bị từ chối, bản quét vào kho không có lớp chữ.
+**Có thêm bộ xử lý cách ly** ([tài liệu 16](16-ocr-toan-van.md)): mỗi tệp đi qua hai container dùng một lần, không mạng, không root, hệ tệp chỉ đọc. Bước một gỡ JavaScript, đính kèm, hành động tự chạy rồi dựng lại tệp bằng qpdf; bước hai OCR tiếng Việt các trang chỉ có ảnh. Bản đọc là tệp đã xử lý, bản gốc giữ nguyên. Chưa cài bộ xử lý thì như trước: tệp có các phần đó bị từ chối, bản quét vào kho không có lớp chữ.
 
 ## 5.5. Hạ tầng và phát triển an toàn
 

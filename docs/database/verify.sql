@@ -170,7 +170,7 @@ SELECT pg_temp.must_be('Trang đang đọc dở: chỉ chủ nhân thấy và gh
 INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
   ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
 
--- Toàn văn (docs/13) -------------------------------------------------------------
+-- Toàn văn (docs/16) -------------------------------------------------------------
 INSERT INTO repository.digital_object (id, instance_id, label) VALUES
   ('00000000-0000-0000-0000-0000000000d9', '00000000-0000-0000-0000-0000000000b1', 'Bản quét');
 INSERT INTO repository.file (id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status, processing)

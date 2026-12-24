@@ -1,4 +1,4 @@
-// OCR và tìm trong toàn văn bằng trình duyệt thật (docs/13): nạp bản quét bằng lệnh, bộ xử lý cách ly
+// OCR và tìm trong toàn văn bằng trình duyệt thật (docs/16): nạp bản quét bằng lệnh, bộ xử lý cách ly
 // nhận dạng chữ, worker đưa vào chỉ mục trang, bạn đọc tìm thấy chữ chỉ có trong nội dung và mở đúng trang.
 // Do thu-cong-web.mjs gọi. Cần ảnh bộ xử lý (FILE_PROCESSOR_IMAGE, mặc định unilib/file-processor:dev).
 import assert from 'node:assert/strict';

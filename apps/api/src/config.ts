@@ -20,7 +20,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     /** Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. */
     allowHttp: env.ALLOW_HTTP === '1',
     /**
-     * Bộ xử lý tệp cách ly: làm sạch PDF và OCR (docs/13). Không đặt ảnh: tệp có mã chạy bị từ chối,
+     * Bộ xử lý tệp cách ly: làm sạch PDF và OCR (docs/16). Không đặt ảnh: tệp có mã chạy bị từ chối,
      * tệp quét vào kho không có lớp chữ, như trước khi có bộ xử lý.
      */
     fileProcessor: env.FILE_PROCESSOR_IMAGE

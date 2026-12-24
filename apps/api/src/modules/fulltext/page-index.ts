@@ -14,7 +14,7 @@ const text = {
 
 /**
  * Mỗi trang của bản đọc mới nhất là một tài liệu. Chỉ trả về mã: chữ, quyền đọc và việc bản này còn
- * là bản mới nhất đều được đọc lại từ PostgreSQL trước khi hiện ra (docs/13 mục 13.5).
+ * là bản mới nhất đều được đọc lại từ PostgreSQL trước khi hiện ra (docs/16 mục 16.5).
  */
 export const PAGE_INDEX_BODY = {
   settings: { number_of_shards: 1, auto_expand_replicas: '0-1', analysis: ANALYSIS },

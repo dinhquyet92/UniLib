@@ -107,7 +107,7 @@ export class ReadingSession {
   }
 
   /**
-   * Tìm trong toàn văn của bản đang mở, trên máy chủ (docs/13). Không phải tải cả tệp như ô tìm của
+   * Tìm trong toàn văn của bản đang mở, trên máy chủ (docs/16). Không phải tải cả tệp như ô tìm của
    * PDF.js. 'busy': tìm quá nhanh; null: lúc này không tìm được.
    */
   async findText(q: string): Promise<TextFound | 'busy' | null> {

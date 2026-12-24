@@ -5,7 +5,7 @@
 # mặc định http://127.0.0.1:9200), SeaweedFS và ClamAV của compose.yaml, Chrome (hoặc CHROMIUM_PATH), và đã chạy `pnpm build`.
 # Tạo rồi xoá chỉ mục của bốn trường có mã thu<số>a tới thu<số>d; không đụng chỉ mục khác.
 # Kết nối quản trị lấy từ PGHOST, PGPORT, PGUSER, PGPASSWORD như psql.
-# OCR (docs/13) cần ảnh bộ xử lý tệp: FILE_PROCESSOR_IMAGE, mặc định unilib/file-processor:dev, dựng bằng
+# OCR (docs/16) cần ảnh bộ xử lý tệp: FILE_PROCESSOR_IMAGE, mặc định unilib/file-processor:dev, dựng bằng
 #   docker build -t unilib/file-processor:dev apps/file-processor
 set -euo pipefail
 cd "$(dirname "$0")/../docs/database"

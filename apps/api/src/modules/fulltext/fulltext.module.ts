@@ -11,7 +11,7 @@ import { TextSearch } from './text-search.js';
 
 const OPENSEARCH = Symbol('FULLTEXT_OPENSEARCH');
 
-/** Tìm trong toàn văn (docs/13). Không có OpenSearch thì chỉ còn tìm trong trình đọc. */
+/** Tìm trong toàn văn (docs/16). Không có OpenSearch thì chỉ còn tìm trong trình đọc. */
 @Module({
   imports: [AccessModule, DiscoveryModule],
   controllers: [FulltextController],

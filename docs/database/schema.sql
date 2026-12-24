@@ -1173,7 +1173,7 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
 
--- ============================================================ TOÀN VĂN (docs/13-ocr-toan-van.md)
+-- ============================================================ TOÀN VĂN (docs/16-ocr-toan-van.md)
 -- Thêm sau cùng để không đụng phần của module khác; cài mới thì chạy cùng tệp này.
 
 -- Kết quả của bộ xử lý cách ly cho bản đọc: {"removed": {"javascript": 1, ...}, "ocr": {"tried": 12,
