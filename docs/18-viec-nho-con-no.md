@@ -4,7 +4,7 @@ Bốn việc trong danh sách "Việc nhỏ còn nợ" của [tài liệu 12](12
 Mỗi mục dưới đây nói cách làm, ai làm được gì, và các **giả định** chưa được người dùng hay nhà trường xác nhận.
 
 Không thuộc tài liệu này: hạn mức gọi riêng cho IP của LMS (đặt ở hạ tầng khi có IP), bảng bản in trên điện thoại và màn hình
-bộ sưu tập (đã làm ở [tài liệu 13 về tìm kiếm và nhập liệu](13-tim-kiem-nhap-lieu.md)).
+bộ sưu tập (đã làm ở tài liệu 13 về tìm kiếm và nhập liệu, nhánh `claude/tim-kiem-nhap-lieu`).
 
 ## 18.1. Tự gỡ phân vùng nhật ký quá 24 tháng
 
