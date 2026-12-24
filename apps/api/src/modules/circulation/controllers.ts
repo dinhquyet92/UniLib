@@ -3,9 +3,16 @@ import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { actorOf } from '../catalog/public.js';
-import { Desk, deskAt, refuse, uuid } from './desk.js';
+import { Desk, deskAt, refuse, staff, uuid } from './desk.js';
 
 type Raw = Record<string, unknown>;
+
+/** `requestKey` trong thân yêu cầu: khoá idempotency do máy khách tạo, để gửi lại an toàn khi mạng chập chờn. */
+function keyOf(body: Raw | undefined): string | undefined {
+  const key = body?.requestKey;
+  if (key === undefined || typeof key === 'string') return key;
+  throw new BadRequestException({ code: 'invalid', message: '"requestKey" phải là chuỗi' });
+}
 
 function barcodeOf(value: unknown): string {
   const code = typeof value === 'string' ? value.trim() : '';
@@ -52,7 +59,7 @@ export class DeskController {
 
   @Post('checkouts')
   checkout(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
-    return this.desk.checkout(uuid(body?.personId, 'personId'), barcodeOf(body?.barcode), user);
+    return this.desk.checkout(uuid(body?.personId, 'personId'), barcodeOf(body?.barcode), { kind: 'staff', user }, keyOf(body));
   }
 
   @Post('checkouts/quick')
@@ -63,13 +70,13 @@ export class DeskController {
   @Post('checkins')
   @HttpCode(200)
   checkin(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
-    return this.desk.checkin(barcodeOf(body?.barcode), user);
+    return this.desk.checkin(barcodeOf(body?.barcode), { kind: 'staff', user }, keyOf(body));
   }
 
   @Post('loans/:id/renew')
   @HttpCode(200)
-  renew(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
-    return this.desk.renew(id, user, null);
+  renew(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.desk.renew(id, staff(user), null, keyOf(body));
   }
 
   @Post('loans/:id/lost')
@@ -110,7 +117,7 @@ export class DeskController {
 
   @Get('rules/try')
   tryRule(@Query() raw: Raw, @CurrentUser() user: Principal) {
-    return this.desk.tryCheckout(uuid(raw.personId, 'personId'), barcodeOf(raw.barcode), user);
+    return this.desk.tryCheckout(uuid(raw.personId, 'personId'), barcodeOf(raw.barcode), { kind: 'staff', user });
   }
 }
 

@@ -139,3 +139,10 @@ BEGIN
 END $$;
 CREATE TRIGGER loan_not_held_for_other BEFORE INSERT OR UPDATE OF item_id ON circulation.loan
   FOR EACH ROW WHEN (NEW.returned_at IS NULL) EXECUTE FUNCTION circulation.loan_not_held_for_other();
+
+-- Nhắc hạn (docs/dac-ta/circulation-nang-cao.md). remind_days: nhắc trước hạn mấy ngày, 0 là không nhắc.
+ALTER TABLE circulation.rule ADD COLUMN remind_days integer NOT NULL DEFAULT 2 CHECK (remind_days BETWEEN 0 AND 30);
+-- Hạn trả đã phát sự kiện nhắc. Gia hạn đổi due_at nên được nhắc lại.
+ALTER TABLE circulation.loan
+  ADD COLUMN due_soon_for timestamptz,
+  ADD COLUMN overdue_for  timestamptz;

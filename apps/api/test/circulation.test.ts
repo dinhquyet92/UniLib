@@ -126,7 +126,7 @@ afterAll(async () => {
 describe('Luật mượn', () => {
   const base: Rule = {
     libraryId: null, affiliation: null, loanType: null, priority: 1, maxLoans: 5, loanDays: 14, maxRenewals: 2,
-    finePerDay: 2000, fineCap: 100_000, maxHolds: 5, holdPickupDays: 3, maxDebt: 0, lostFee: 0,
+    finePerDay: 2000, fineCap: 100_000, maxHolds: 5, holdPickupDays: 3, maxDebt: 0, lostFee: 0, remindDays: 2,
   };
 
   it('Chọn dòng có priority lớn nhất, hoà thì dòng cụ thể hơn; nhiều nhóm thì lấy luật rộng nhất', () => {

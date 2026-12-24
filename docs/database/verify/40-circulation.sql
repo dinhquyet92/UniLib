@@ -50,3 +50,7 @@ SELECT pg_temp.must_fail('Sổ phí phạt không xoá được', 'DELETE FROM c
 SELECT pg_temp.must_fail('Khoản thanh toán không được ghi dương', $q$
   INSERT INTO circulation.ledger (person_id, kind, amount) VALUES
   ('00000000-0000-0000-0000-000000000001', 'payment', 5000) $q$, '23514');
+
+SELECT pg_temp.must_fail('Luật mượn: chỉ nhắc trước hạn tối đa 30 ngày', $q$
+  INSERT INTO circulation.rule (priority, max_loans, loan_days, max_renewals, remind_days)
+  VALUES (1, 5, 14, 2, 31) $q$, '23514');
