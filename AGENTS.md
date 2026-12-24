@@ -51,6 +51,10 @@ Lệnh cuối chạy cả `verify.sql` và trọn luồng bằng trình duyệt 
 
 ## Git
 
-- Nhánh mặc định: `main`. Tách nhánh mới từ đó, merge xong thì xoá nhánh.
+- **Mọi thay đổi vào `develop` trước, không bao giờ thẳng vào `main`.** `develop` là nơi hợp nhất và kiểm tra; `main` là bản để triển khai.
+  1. Tách nhánh việc từ `develop` mới nhất.
+  2. Mở pull request vào `develop`. GitHub chọn sẵn `main` làm nhánh đích, nên phải tự đổi.
+  3. Gộp xong thì chạy lại mọi kiểm tra ở trên với `develop`. Đạt hết mới mở pull request từ `develop` vào `main`.
+  4. Xoá nhánh việc đã gộp. Không xoá `develop` và `main`.
 - Hỏi người dùng trước khi mở hay merge pull request. Merge bằng **Create a merge commit**.
 - Không ghi vào kho mã: bí mật, IP máy chủ LMS, tên trường có thật, thông tin cá nhân của người dùng.
