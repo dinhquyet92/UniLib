@@ -46,20 +46,48 @@ Ghi vào `platform.outbox` cùng giao dịch, tên `vn.edu.unilib.<tên>.v1`. Ki
 
 `loan.due_soon` và `loan.overdue` phát **một lần cho mỗi hạn trả** (cột `loan.due_soon_for`, `overdue_for`); gia hạn thì hạn mới được nhắc lại. Việc nền chạy 10 phút một lần. `remindDays` là cột "Nhắc trước (ngày)" trong luật mượn, mặc định 2, 0 là không nhắc, chụp vào lượt mượn như các luật khác.
 
-## 4. Các phần làm tiếp
+## 4. Lịch nghỉ
 
-- **Lịch nghỉ** (`circulation.calendar`: cơ sở, ngày, ghi chú). Quản lý mượn trả nhập. Hạn trả, hạn lấy sách rơi vào ngày nghỉ thì lùi sang ngày mở cửa kế tiếp; thêm ngày nghỉ thì lượt đang mở cũng được lùi. Ngày nghỉ không tính tiền phạt.
-- **Ghi đè chặn tại quầy.** Áp cho `has_debt`, `has_overdue`, `limit_reached`. Thủ thư gửi yêu cầu kèm lý do; **người khác** có vai trò quản lý mượn trả duyệt (CSDL chặn tự duyệt); thủ thư quét lại thì mượn được. Phát `override.approved`.
-- **Giữ lịch sử mượn của tôi** (`iam.person.keep_history`, mặc định tắt). Bật thì lượt đã trả không bị ẩn danh, chỉ chính bạn đọc xem được.
-- **Đặt trước hộ** trên màn hình quầy (API đã có).
-- **Mượn liên cơ sở.** Sau cờ `interbranch_loans` của thread Sự kiện và thông báo.
+`circulation.calendar`: ngày đóng cửa của từng cơ sở. Quản lý mượn trả nhập ở màn hình "Lịch nghỉ": một ngày hoặc một khoảng, có thể chỉ Chủ nhật hay cuối tuần, cho một hoặc mọi cơ sở.
+
+- Hạn trả, hạn lấy sách rơi vào ngày nghỉ thì lùi sang ngày mở cửa kế tiếp.
+- Thêm ngày nghỉ thì lượt đang mượn và sách đang giữ có hạn rơi vào đó cũng được lùi. Bỏ ngày nghỉ thì không kéo hạn lại.
+- Ngày nghỉ không tính tiền phạt (giả định).
+
+## 5. Ghi đè chặn tại quầy
+
+Ghi đè được `has_debt`, `has_overdue`, `limit_reached`. Không ghi đè được thẻ khoá, hết hạn thẻ, sách không cho mượn hay đang giữ cho người khác.
+
+1. Quét bị chặn, thủ thư bấm "Xin duyệt" và ghi lý do.
+2. **Người khác** có vai trò `circulation_manager` duyệt ở "Duyệt ghi đè". API và CSDL đều chặn tự duyệt.
+3. Trong 2 giờ, thủ thư quét lại thì mượn được. Giấy phép dùng một lần, đúng người, đúng cuốn, đúng những chặn đã duyệt; phát sinh chặn mới thì phải xin lại.
+
+Phát `override.approved` (`overrideId`). Yêu cầu hiện 24 giờ; dòng trong `circulation.override` bị xoá sau 30 ngày vì gắn người với sách, việc ai xin ai duyệt đã có trong nhật ký. Trạm tự mượn không dùng được giấy phép. Hệ quả của giả định: trường phải có ít nhất hai người duyệt hoặc một người duyệt và một thủ thư.
+
+## 6. Giữ lịch sử mượn
+
+Bạn đọc bật ở trang tài khoản (`iam.person.keep_history`, mặc định tắt). Bật thì lượt đã trả không bị ẩn danh sau 90 ngày và chỉ chính bạn đọc xem được (100 lượt gần nhất). Tắt thì việc nền ẩn danh như cũ.
+
+## 7. Đặt trước hộ
+
+Màn hình quầy có ô tìm theo nhan đề (không dấu cũng được) hoặc mã vạch, hiện số bản còn ở từng cơ sở. Chỉ đặt được khi cơ sở nhận không còn bản trên kệ.
+
+## 8. API thêm
+
+| Gọi | Việc |
+|---|---|
+| `GET/POST circulation/calendar`, `POST circulation/calendar/remove` | Xem, thêm, bỏ ngày nghỉ (thêm và bỏ: quản lý) |
+| `GET/POST circulation/overrides` | Xem, xin ghi đè |
+| `POST circulation/overrides/:id/approve`, `/reject` | Duyệt, từ chối (quản lý) |
+| `GET circulation/instances?q=` | Tìm tài liệu để đặt trước hộ |
+| `POST me/circulation/history` `{ keep }` | Bật, tắt giữ lịch sử |
 
 ## Đã làm
 
-Mục 1 đến 3. Bài thử: `apps/api/test/circulation-ports.test.ts`.
+Mục 1 đến 8. Bài thử: `apps/api/test/circulation-ports.test.ts`, `circulation.test.ts`, luồng trình duyệt `apps/admin/test/muon-tra.mjs`.
 
 ## Chưa làm
 
-- Mọi mục ở phần 4.
+- **Mượn liên cơ sở** (đặt ở cơ sở này, nhận cuốn của cơ sở khác). Chờ cờ `interbranch_loans` của thread Sự kiện và thông báo.
 - Token máy (thread Không nợ cung cấp); hiện chủ thể `machine` chỉ tạo được trong mã.
-- Chưa thử với thiết bị SIP2 thật.
+- Chưa thử với thiết bị SIP2 thật. Chưa đo tốc độ tìm nhan đề với dữ liệu cỡ thật.
