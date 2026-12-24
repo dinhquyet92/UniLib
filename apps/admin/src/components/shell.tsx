@@ -9,6 +9,7 @@ const PLACES = [
   { href: '/bien-muc', label: 'Biểu ghi', role: 'cataloger' },
   { href: '/bien-muc/moi', label: 'Thêm biểu ghi', role: 'cataloger' },
   { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', role: 'cataloger' },
+  { href: '/luan-van', label: 'Luận văn', role: 'repository_manager' },
   { href: '/tai-khoan-chua-khop', label: 'Tài khoản chưa khớp', role: PATRON_RECORDS },
   { href: '/cau-hinh/phan-quyen', label: 'Phân quyền', role: TENANT_ADMIN },
   { href: '/cau-hinh/dang-nhap', label: 'Đăng nhập', role: TENANT_ADMIN },

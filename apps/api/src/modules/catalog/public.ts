@@ -4,3 +4,4 @@ export { CatalogModule } from './catalog.module.js';
 export { Handles } from './handles.js';
 export { type Harvested, type PublicRecord, PublicRecords, type Scope } from './public-records.js';
 export { actorOf, invalid } from './support.js';
+export { createThesisRecord, publishThesisRecord, renameThesisRecord, type ThesisRecord } from './submission-records.js';
