@@ -1,4 +1,4 @@
-/* Quầy mượn trả (docs/13-muon-tra.md, mục 13.7). Dùng chung biến màu của trường như phần biên mục. */
+/* Quầy mượn trả (docs/14-muon-tra.md, mục 14.7). Dùng chung biến màu của trường như phần biên mục. */
 .desk-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 18px; margin-bottom: 18px; }
 .desk-bar .field { flex: 0 1 240px; }
 .desk-card { flex: 1 1 360px; margin-bottom: 18px; }

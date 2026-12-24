@@ -100,7 +100,7 @@ Nhánh `claude/sua-luoc-do` xếp trên PR số 4 rồi PR số 5, và đã gộ
 | 6. `support_access` | Đã chốt và làm | Bỏ bảng này: không có lối vào riêng. Hỗ trợ kỹ thuật dùng vai trò do trường cấp, có hạn ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)). `unilib_platform` cũng không còn sửa được cấu hình đăng nhập |
 | 7. CHECK `integration`, `loan` | Đã sửa | Khoá bí mật ở mọi cấp; `returned_at >= checked_out_at`, `renewals >= 0`. Có kiểm tra |
 | 7. Giãn cách khi máy chủ định danh hỏng | Đã sửa | Hỏng lần đầu thì thử lại ngay; hỏng liên tiếp thì nghỉ 1, 2, 4... tới 30 giây và báo 503 luôn. Áp dụng cho cả tài liệu khám phá và bộ khoá ký |
-| 7. `hold` ở trạng thái `ready` | Đã sửa | Hai trigger khoá dòng `catalog.item` rồi kiểm: cuốn đang được mượn không giữ cho ai được, cuốn đang giữ thì người khác không mượn được ([mục 13.6](13-muon-tra.md#136-dữ-liệu)). Có kiểm tra trong `verify.sql` và bài tranh chấp trong `circulation.test.ts` |
+| 7. `hold` ở trạng thái `ready` | Đã sửa | Hai trigger khoá dòng `catalog.item` rồi kiểm: cuốn đang được mượn không giữ cho ai được, cuốn đang giữ thì người khác không mượn được ([mục 14.6](14-muon-tra.md#146-dữ-liệu)). Có kiểm tra trong `verify.sql` và bài tranh chấp trong `circulation.test.ts` |
 | 7. `worker_slots` | Chưa dùng | Worker vẫn đi lần lượt, mỗi trường một lô mỗi lượt. Làm khi có trường nhập nhiều tới mức trường khác phải chờ |
 
 ## 11.6. Đã chốt: tệp xuất không mã hoá

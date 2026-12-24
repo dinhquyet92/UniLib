@@ -1,21 +1,21 @@
-# 13. Mượn trả bản in, đặt trước, phí và xác nhận không nợ
+# 14. Mượn trả bản in, đặt trước, phí và xác nhận không nợ
 
-Phần này của giai đoạn 2 ([lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình)). Viết ngày 24/12/2026. Mục 13.9 ghi rõ phần nào đã làm, phần nào chưa.
+Phần này của giai đoạn 2 ([lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình)). Viết ngày 24/12/2026. Mục 14.9 ghi rõ phần nào đã làm, phần nào chưa.
 
 **Giả định.** Nhà trường chưa gửi quy chế mượn. Mọi con số dưới đây (số cuốn, số ngày, mức phạt, số ngày giữ sách) là **mặc định đề xuất**, lưu thành dữ liệu trong `circulation.rule` và sửa được trên màn hình "Luật mượn" của từng trường, không viết cứng trong mã. Khi trường gửi quy chế bằng văn bản thì chỉ cần nhập lại bảng luật.
 
-## 13.1. Vai trò và quyền
+## 14.1. Vai trò và quyền
 
 | Vai trò (`iam.role_grant.role`) | Phạm vi | Được làm |
 |---|---|---|
 | `circulation_desk` | Một cơ sở, hoặc cả trường nếu `library_id` rỗng | Tìm bạn đọc, cho mượn bản in của cơ sở mình, nhận trả **mọi** bản in của trường (sách hay bị trả nhầm cơ sở), gia hạn, đặt trước hộ, báo mất, thu phí, in xác nhận không nợ |
 | `circulation_manager` | Cả trường | Mọi việc trên ở mọi cơ sở, thêm: sửa luật mượn, miễn giảm phí |
 | Bạn đọc (`member` trên cổng) | Chính mình | Xem sách đang mượn, hạn trả, phí; tự gia hạn; đặt trước và huỷ |
-| Hệ thống Quản lý đào tạo | Máy gọi máy | Hỏi trạng thái không nợ theo mã sinh viên (chưa làm, mục 13.9) |
+| Hệ thống Quản lý đào tạo | Máy gọi máy | Hỏi trạng thái không nợ theo mã sinh viên (chưa làm, mục 14.9) |
 
 Như phần còn lại của UniLib, vai trò quản trị không kèm quyền mượn trả ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)). Thủ thư quầy chỉ thấy sách **đang** mượn của bạn đọc, không thấy lịch sử đã trả. Mọi thao tác ghi đều vào `platform.audit_log`.
 
-## 13.2. Luật mượn
+## 14.2. Luật mượn
 
 Mỗi dòng của `circulation.rule` áp cho một tổ hợp **cơ sở × nhóm bạn đọc × loại bản in**; cột để trống nghĩa là "mọi". Khi cần luật cho một lượt mượn, chọn dòng khớp có `priority` lớn nhất; hai dòng cùng `priority` thì dòng cụ thể hơn thắng. Không có dòng nào khớp thì **không cho mượn** và báo "Chưa có luật mượn cho trường hợp này".
 
@@ -33,13 +33,13 @@ Nhóm bạn đọc lấy từ `iam.affiliation` còn hiệu lực hôm nay. Mộ
 | `max_debt` | Nợ vượt mức này thì không mượn, không gia hạn được | 0 (còn nợ là chặn) |
 | `lost_fee` | Phí mất sách gợi ý; thủ thư sửa được từng lần | 0 (thủ thư nhập theo giá bìa) |
 
-**Hạn trả** là 23:59:59 theo múi giờ của cơ sở (`iam.library.timezone`), sau đúng `loan_days` ngày. Chưa tránh ngày nghỉ lễ (mục 13.9).
+**Hạn trả** là 23:59:59 theo múi giờ của cơ sở (`iam.library.timezone`), sau đúng `loan_days` ngày. Chưa tránh ngày nghỉ lễ (mục 14.9).
 
 **Luật được chụp lại** vào `loan.rule_snapshot` lúc mượn. Sửa luật không đổi hạn trả, số lần gia hạn hay mức phạt của lượt đang mở.
 
 **Công cụ "thử"**: chọn một bạn đọc và một mã vạch, màn hình cho biết có mượn được không, hạn trả nếu mượn hôm nay, và luật nào được chọn.
 
-## 13.3. Quy trình
+## 14.3. Quy trình
 
 ### Mượn
 
@@ -84,7 +84,7 @@ Mã vạch chưa có trong hệ thống ([mục 3.5](03-du-lieu.md#35-tạo-dữ
 
 - Theo **ấn bản**, nhận ở một cơ sở. Chỉ đặt được khi cơ sở đó không còn bản nào mượn được trên kệ (`available`) và người đặt không đang mượn chính ấn bản này (`already_borrowed`). Mỗi người một đặt trước đang mở cho một ấn bản (`one_active_hold`), tối đa `max_holds`.
 - Hàng đợi công bằng: ai đặt trước được phục vụ trước (`placed_at`).
-- Sách về: chuyển `ready`, gán cuốn, đặt `pickup_until`. **Cuốn đang được mượn không thể ở trạng thái `ready`** (trigger trong CSDL, mục 13.6).
+- Sách về: chuyển `ready`, gán cuốn, đặt `pickup_until`. **Cuốn đang được mượn không thể ở trạng thái `ready`** (trigger trong CSDL, mục 14.6).
 - Quá hạn lấy: việc nền chuyển `expired` rồi giữ cuốn cho người kế tiếp cùng cơ sở; không còn ai thì cuốn về kệ.
 - Bạn đọc huỷ trên cổng; thủ thư huỷ ở quầy. Huỷ một đặt trước `ready` thì cuốn chuyển cho người kế tiếp như trên.
 
@@ -98,15 +98,15 @@ Mã vạch chưa có trong hệ thống ([mục 3.5](03-du-lieu.md#35-tạo-dữ
 
 ### Xác nhận không nợ
 
-Bạn đọc **không nợ** khi: không còn lượt mượn mở và số dư bằng 0. Đặt trước không tính. Thủ thư xem và in giấy xác nhận (họ tên, mã, thời điểm, mã tra cứu). Kết quả **không** nêu tên sách. API cho hệ thống đào tạo ở mục 13.9.
+Bạn đọc **không nợ** khi: không còn lượt mượn mở và số dư bằng 0. Đặt trước không tính. Thủ thư xem và in giấy xác nhận (họ tên, mã, thời điểm, mã tra cứu). Kết quả **không** nêu tên sách. API cho hệ thống đào tạo ở mục 14.9.
 
-## 13.4. Ẩn danh lịch sử
+## 14.4. Ẩn danh lịch sử
 
 Đúng [mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân): lượt mượn đã trả quá 90 ngày, của người hết nợ, được bỏ liên kết tới người (`person_id = NULL`). Việc nền chạy mỗi 10 phút cùng lượt dọn phiên đọc. Sổ phí vẫn giữ `person_id` vì là chứng từ kế toán. Lựa chọn "giữ lịch sử mượn của tôi" chưa làm.
 
-## 13.5. API
+## 14.5. API
 
-Tất cả dưới `/v1`, lỗi theo `application/problem+json` có `code` ổn định như bảng ở 13.3.
+Tất cả dưới `/v1`, lỗi theo `application/problem+json` có `code` ổn định như bảng ở 14.3.
 
 **Quầy** (`circulation_desk` hoặc `circulation_manager`, ứng dụng quản trị):
 
@@ -141,7 +141,7 @@ Tất cả dưới `/v1`, lỗi theo `application/problem+json` có `code` ổn 
 
 Sự kiện ghi vào `platform.outbox` cùng giao dịch: `loan.created`, `loan.returned`, `hold.ready`, `fee.assessed`, `fee.settled`. Payload chỉ có mã, không có tên sách ([mục 4.6](04-tich-hop.md#46-sự-kiện-và-webhook)). Chưa có bộ gửi đi (outbox relay).
 
-## 13.6. Dữ liệu
+## 14.6. Dữ liệu
 
 Thêm vào cuối `schema.sql`, mục "MƯỢN TRẢ (giai đoạn 2)":
 
@@ -152,7 +152,7 @@ Thêm vào cuối `schema.sql`, mục "MƯỢN TRẢ (giai đoạn 2)":
 
 Mỗi điểm có kiểm tra trong `verify.sql`.
 
-## 13.7. Màn hình
+## 14.7. Màn hình
 
 Bản vẽ: trang [Màn hình mượn trả UniLib](https://claude.ai/artifact/LpDe7eyfMakHHrKidu1XFK) (ngoài kho mã, chỉ chủ tài khoản mở được), phong cách A, dựng từ ảnh chụp màn hình thật của bài thử trình duyệt (`apps/admin/test/muon-tra.mjs`, chạy với `SHOTS_DIR`). Mã ở `apps/admin/src/app/quay` và `apps/web/src/app/tai-khoan`.
 
@@ -167,10 +167,10 @@ Bản vẽ: trang [Màn hình mượn trả UniLib](https://claude.ai/artifact/L
 
 Mọi thao tác dùng được bằng bàn phím; ô quét giữ tiêu điểm sau mỗi lần quét; kết quả đọc được bằng trình đọc màn hình (`aria-live`).
 
-## 13.8. Tiêu chí nghiệm thu
+## 14.8. Tiêu chí nghiệm thu
 
 1. Cho mượn đúng luật, hạn trả đúng 23:59:59 giờ cơ sở; luật đổi không ảnh hưởng lượt đang mở.
-2. Mỗi mã lỗi ở 13.3 có bài thử.
+2. Mỗi mã lỗi ở 14.3 có bài thử.
 3. 20 yêu cầu mượn cùng lúc cho một bạn đọc có hạn mức 3: đúng 3 lượt mở. 10 quầy mượn cùng một cuốn: đúng 1 lượt.
 4. Trả quá hạn ghi đúng một dòng phạt, đúng số tiền, không vượt trần; trả lại lần nữa không phạt thêm.
 5. Trả sách có người chờ: người chờ lâu nhất cùng cơ sở được giữ; người đó mượn được, người khác bị `held_for_other`; quá hạn lấy thì sang người kế tiếp.
@@ -180,9 +180,9 @@ Mọi thao tác dùng được bằng bàn phím; ô quét giữ tiêu điểm s
 9. Thủ thư một cơ sở không cho mượn sách của cơ sở khác; vai trò quản trị không mở được màn hình quầy.
 10. Bạn đọc chỉ thấy và gia hạn, huỷ của chính mình.
 
-## 13.9. Đã làm và chưa làm
+## 14.9. Đã làm và chưa làm
 
-Đã làm: mọi mục ở 13.2 tới 13.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 13.8 có ít nhất một bài), 6 kiểm tra trong `verify.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
+Đã làm: mọi mục ở 14.2 tới 14.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 14.8 có ít nhất một bài), 6 kiểm tra trong `verify.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
 
 Thủ thư đặt trước hộ bạn đọc mới có API (`POST circulation/holds`), chưa có nút trên màn hình quầy.
 

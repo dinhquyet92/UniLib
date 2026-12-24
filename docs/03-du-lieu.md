@@ -65,7 +65,7 @@ Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến c�
 | Luật | Cơ chế |
 |---|---|
 | Một cuốn chỉ có một lượt mượn mở | Chỉ mục duy nhất một phần `one_open_loan_per_item` |
-| Cuốn đang giữ cho người đặt trước thì người khác không mượn được; cuốn đang mượn thì không giữ được | Hai trigger khoá dòng bản in rồi kiểm ([mục 13.6](13-muon-tra.md#136-dữ-liệu)) |
+| Cuốn đang giữ cho người đặt trước thì người khác không mượn được; cuốn đang mượn thì không giữ được | Hai trigger khoá dòng bản in rồi kiểm ([mục 14.6](14-muon-tra.md#146-dữ-liệu)) |
 | Một lượt mượn chỉ bị phạt quá hạn một lần | Chỉ mục duy nhất một phần `one_fine_per_loan` |
 | Không vượt số bản số đồng thời | `access.borrow_digital()`, khoá dòng `policy` |
 | Hai lượt tải không nhận cùng một số phiên bản | Chỉ mục duy nhất một phần trên `repository.upload` |

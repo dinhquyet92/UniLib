@@ -22,7 +22,7 @@ export const LOAN_TYPES = ['standard', 'short', 'reference'] as const;
 const specificity = (rule: Rule) => [rule.libraryId, rule.affiliation, rule.loanType].filter((v) => v !== null).length;
 
 /**
- * Luật cho một lượt mượn (docs/13-muon-tra.md, mục 13.2): mỗi nhóm của bạn đọc chọn dòng khớp có priority lớn nhất,
+ * Luật cho một lượt mượn (docs/14-muon-tra.md, mục 14.2): mỗi nhóm của bạn đọc chọn dòng khớp có priority lớn nhất,
  * hoà thì dòng cụ thể hơn. Người có nhiều nhóm thì lấy luật rộng nhất trong các luật đó. null: không có luật.
  */
 export function pickRule(

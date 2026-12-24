@@ -1173,7 +1173,7 @@ BEGIN
 END $$;
 REVOKE EXECUTE ON FUNCTION tenancy.purge_tenant(text), tenancy.protect_all(), tenancy.protect(regclass) FROM PUBLIC;
 
--- ============================================================ MƯỢN TRẢ (giai đoạn 2, docs/13-muon-tra.md)
+-- ============================================================ MƯỢN TRẢ (giai đoạn 2, docs/14-muon-tra.md)
 -- Thêm sau, chưa có migration vì chưa cài thật ở đâu. Các con số mặc định là giả định, sửa theo quy chế của trường.
 ALTER TABLE circulation.rule
   ADD COLUMN max_holds        integer       NOT NULL DEFAULT 5 CHECK (max_holds >= 0),

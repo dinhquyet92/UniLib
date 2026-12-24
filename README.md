@@ -22,7 +22,7 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [10. Liên thông hệ sinh thái](docs/10-lien-thong-he-sinh-thai.md) | SSO, đồng bộ người dùng, tra cứu chéo, LTI, OAI-PMH, SCORM với LMS | Backend, đội LMS |
 | [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà schema.sql, đề xuất chỉnh | Backend |
 | [12. Tiến độ](docs/12-tien-do.md) | Đã làm, chưa làm, việc tiếp theo, đang chờ ai | Mọi người, và AI làm tiếp ([quy tắc](AGENTS.md)) |
-| [13. Mượn trả bản in](docs/13-muon-tra.md) | Luật mượn, mượn, trả, gia hạn, đặt trước, phí, xác nhận không nợ: quy trình, quyền, API, màn hình | Thư viện, backend |
+| [14. Mượn trả bản in](docs/14-muon-tra.md) | Luật mượn, mượn, trả, gia hạn, đặt trước, phí, xác nhận không nợ: quy trình, quyền, API, màn hình | Thư viện, backend |
 
 Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
 

@@ -1,4 +1,4 @@
-// Mượn trả bằng trình duyệt thật (docs/13-muon-tra.md, mục 13.8): thủ thư quét thẻ, quét sách, biên mục khi mượn;
+// Mượn trả bằng trình duyệt thật (docs/14-muon-tra.md, mục 14.8): thủ thư quét thẻ, quét sách, biên mục khi mượn;
 // bạn đọc tự gia hạn, người khác đặt trước khi hết sách; trả sách thì máy báo giữ cho người đặt; thu phí tại quầy.
 // Do thu-cong-quan-tri.mjs gọi sau trọn luồng, cùng trường và cùng máy chủ định danh giả.
 import assert from 'node:assert/strict';

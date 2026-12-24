@@ -61,7 +61,7 @@ while (!stopping) {
     cleanUpAt = Date.now() + CLEAN_UP_MS;
     const failures = await runner.forEach(async () => {
       await sessions.cleanUp();
-      await desk.expireHolds(); // đặt trước quá hạn lấy chuyển cho người kế tiếp (docs/13, mục 13.3)
+      await desk.expireHolds(); // đặt trước quá hạn lấy chuyển cho người kế tiếp (docs/14, mục 14.3)
       while (!stopping && (await desk.anonymize()) > 0); // lượt mượn đã trả quá 90 ngày (docs/03, mục 3.4)
       while (!stopping && (await handles.fill()) > 0); // trường vừa có tiền tố handle
     }).catch((error) => [{ tenant: { slug: 'mọi trường' }, error }]);

@@ -13,7 +13,7 @@ function barcodeOf(value: unknown): string {
   return code;
 }
 
-/** Quầy mượn trả (docs/13-muon-tra.md, mục 13.5). Phạm vi cơ sở xét trong Desk. */
+/** Quầy mượn trả (docs/14-muon-tra.md, mục 14.5). Phạm vi cơ sở xét trong Desk. */
 @Controller('v1/circulation')
 @Access({ roles: ['circulation_desk', 'circulation_manager'] })
 export class DeskController {

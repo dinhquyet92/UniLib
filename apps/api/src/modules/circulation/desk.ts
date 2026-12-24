@@ -5,7 +5,7 @@ import { sql } from '../../database/sql.js';
 import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
 import { AFFILIATIONS, fineFor, LOAN_TYPES, pickRule, type Rule } from './rules.js';
 
-/** Lý do từ chối, ổn định để giao diện và bên ngoài dựa vào (docs/13-muon-tra.md, mục 13.3). */
+/** Lý do từ chối, ổn định để giao diện và bên ngoài dựa vào (docs/14-muon-tra.md, mục 14.3). */
 export type Refusal =
   | 'patron_inactive' | 'no_affiliation' | 'has_debt' | 'has_overdue' | 'limit_reached' | 'no_rule' | 'not_loanable'
   | 'already_on_loan' | 'held_for_other' | 'wrong_library' | 'unknown_barcode' | 'no_renewals_left' | 'overdue'

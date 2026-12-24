@@ -5,7 +5,7 @@ import { audit } from './audit.js';
 
 /**
  * Hai việc của quầy mượn trả chạm vào bảng của biên mục. Để ở đây cho module `circulation` gọi qua public.ts,
- * vì mỗi module chỉ ghi vào schema của mình (docs/13-muon-tra.md, mục 13.3).
+ * vì mỗi module chỉ ghi vào schema của mình (docs/14-muon-tra.md, mục 14.3).
  * Module riêng, không kèm CirculationModule, để hai module không phụ thuộc vòng.
  */
 @Injectable()
