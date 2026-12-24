@@ -6,8 +6,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { brand } from '../lib/brand';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { libraryName } = await brand();
-  return { title: { default: `Thủ thư · ${libraryName.vi}`, template: `%s · Thủ thư ${libraryName.vi}` }, robots: { index: false } };
+  const { libraryName, favicon } = await brand();
+  return { ...(favicon && { icons: { icon: `/nhan-dien/${favicon}` } }), title: { default: `Thủ thư · ${libraryName.vi}`, template: `%s · Thủ thư ${libraryName.vi}` }, robots: { index: false } };
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

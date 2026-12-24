@@ -7,8 +7,9 @@ import { me } from '../lib/auth';
 import { brand } from '../lib/brand';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { schoolName, libraryName } = await brand();
+  const { schoolName, libraryName, favicon } = await brand();
   return {
+    ...(favicon && { icons: { icon: `/nhan-dien/${favicon}` } }),
     title: { default: `${libraryName.vi} · ${schoolName.vi}`, template: `%s · ${libraryName.vi}` },
   };
 }
@@ -27,11 +28,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <header>
           <div className="wide">
             <a className="brand" href="/">
-              <svg width="44" height="50" viewBox="0 0 44 50" aria-hidden="true">
-                <path d="M2 2 H42 V28 Q42 42 22 48 Q2 42 2 28 Z" fill="var(--primary)" />
-                <path d="M9 16 Q16 12 22 17 Q28 12 35 16 V31 Q28 27 22 32 Q16 27 9 31 Z" fill="#fff" />
-                <path d="M22 17 V32" stroke="var(--primary)" strokeWidth="2" />
-              </svg>
+              {look.logo ? (
+                <img src={`/nhan-dien/${look.logo}`} alt="" style={{ height: 50, maxWidth: 150, objectFit: 'contain' }} />
+              ) : (
+                <svg width="44" height="50" viewBox="0 0 44 50" aria-hidden="true">
+                  <path d="M2 2 H42 V28 Q42 42 22 48 Q2 42 2 28 Z" fill="var(--primary)" />
+                  <path d="M9 16 Q16 12 22 17 Q28 12 35 16 V31 Q28 27 22 32 Q16 27 9 31 Z" fill="#fff" />
+                  <path d="M22 17 V32" stroke="var(--primary)" strokeWidth="2" />
+                </svg>
+              )}
               <span>
                 {look.libraryName.vi}
                 <small>{look.schoolName.vi}</small>
