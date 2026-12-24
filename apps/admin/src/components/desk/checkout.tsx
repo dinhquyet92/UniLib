@@ -1,0 +1,412 @@
+'use client';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { AFFILIATIONS, date, deskSend, LEDGER, money, nameOf, STATUS, when } from '../../lib/desk-client';
+import { explain, type Problem } from '../../lib/send';
+import { Field } from '../field';
+
+export interface Library { id: string; code: string; name: Record<string, string>; desk: boolean }
+interface Found { id: string; fullName: string; code: string | null; email: string | null; status: string }
+interface Loan {
+  id: string; barcode: string; title: string; dueAt: string; overdue: boolean; renewals: number; maxRenewals: number; lostFee: number; library: Record<string, string>;
+}
+interface Patron {
+  person: { id: string; fullName: string; code: string | null; email: string | null; status: string };
+  affiliations: string[];
+  balance: number;
+  blocks: { code: string; message: string }[];
+  loans: Loan[];
+  holds: { id: string; title: string; state: string; pickupUntil: string | null; library: Record<string, string>; position: number | null }[];
+  ledger: { id: string; kind: string; amount: number; note: string | null; receipt: string | null; createdAt: string; title: string | null }[];
+  clearance: { clear: boolean; openLoans: number; balance: number };
+}
+interface Scan { key: number; barcode: string; ok: boolean; text: string }
+
+const STORE = 'unilib.quay.co-so';
+
+export function Checkout({ libraries, manager }: { libraries: Library[]; manager: boolean }) {
+  const mine = libraries.filter(({ desk }) => desk);
+  const [libraryId, setLibraryId] = useState(mine[0]?.id ?? '');
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [patron, setPatron] = useState<Patron | null>(null);
+  const [problem, setProblem] = useState('');
+  const [scans, setScans] = useState<Scan[]>([]);
+  const [quick, setQuick] = useState<string | null>(null);
+  const card = useRef<HTMLInputElement>(null);
+  const scan = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(STORE);
+    if (saved && mine.some(({ id }) => id === saved)) setLibraryId(saved);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const load = async (id: string) => {
+    const reply = await deskSend<Patron>('GET', `patrons/${id}`);
+    if (!reply.ok) return setProblem(explain(reply.problem));
+    setPatron(reply.data);
+    setFound(null);
+    setProblem('');
+    requestAnimationFrame(() => scan.current?.focus());
+  };
+  const reload = () => patron && load(patron.person.id);
+
+  const search = async (event: FormEvent) => {
+    event.preventDefault();
+    const q = query.trim();
+    if (q.length < 2) return setProblem('Hãy quét thẻ hoặc gõ ít nhất 2 ký tự');
+    const reply = await deskSend<Found[]>('GET', `patrons?q=${encodeURIComponent(q)}`);
+    if (!reply.ok) return setProblem(explain(reply.problem));
+    const exact = reply.data.filter(({ code }) => code === q);
+    if (exact.length === 1) return load(exact[0]!.id);
+    setFound(reply.data);
+    setProblem(reply.data.length ? '' : 'Không tìm thấy bạn đọc nào. Kiểm tra lại mã thẻ hoặc tên.');
+  };
+
+  const lend = async (barcode: string) => {
+    if (!patron) return;
+    const reply = await deskSend<{ already: boolean; loan: Loan }>('POST', 'checkouts', { personId: patron.person.id, barcode });
+    const key = Date.now();
+    if (reply.ok) {
+      const { loan, already } = reply.data;
+      setScans((list) => [{ key, barcode, ok: true, text: `${already ? 'Đã mượn từ trước' : 'Đã cho mượn'}: ${loan.title}, hạn trả ${date(loan.dueAt)}` }, ...list]);
+      await reload();
+    } else if (reply.problem.code === 'unknown_barcode') {
+      setQuick(barcode);
+    } else {
+      setScans((list) => [{ key, barcode, ok: false, text: explain(reply.problem) }, ...list]);
+    }
+  };
+
+  const clear = () => {
+    setPatron(null);
+    setScans([]);
+    setQuery('');
+    requestAnimationFrame(() => card.current?.focus());
+  };
+
+  if (!mine.length) return <p className="alert" role="alert">Bạn chưa được giao quầy ở cơ sở nào.</p>;
+  return (
+    <>
+      <div className="desk-bar">
+        <Field id="co-so" label="Quầy tại">
+          {(aria) => (
+            <select {...aria} value={libraryId} onChange={(e) => { setLibraryId(e.target.value); localStorage.setItem(STORE, e.target.value); }}>
+              {mine.map(({ id, name }) => <option key={id} value={id}>{nameOf(name)}</option>)}
+            </select>
+          )}
+        </Field>
+        <form role="search" className="search desk-card" onSubmit={search}>
+          <label htmlFor="the" className="visually-hidden">Quét thẻ bạn đọc</label>
+          <input id="the" ref={card} autoFocus autoComplete="off" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Quét thẻ, hoặc gõ mã, email, họ tên bạn đọc" />
+          <button type="submit">Tìm</button>
+        </form>
+      </div>
+      {problem && <p className="alert" role="alert">{problem}</p>}
+      {found && found.length > 0 && (
+        <ul className="records" aria-label="Bạn đọc tìm thấy">
+          {found.map((row) => (
+            <li key={row.id}>
+              <div><strong>{row.fullName}</strong><p>{[row.code, row.email, STATUS[row.status]].filter(Boolean).join(' · ')}</p></div>
+              <button type="button" onClick={() => load(row.id)}>Chọn</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {patron && (
+        <>
+          <section className="patron" aria-labelledby="ban-doc">
+            <div>
+              <h2 id="ban-doc">{patron.person.fullName}</h2>
+              <p className="muted">
+                {[patron.person.code, patron.affiliations.map((kind) => AFFILIATIONS[kind] ?? kind).join(', ') || 'Không thuộc nhóm nào', STATUS[patron.person.status]].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            <dl className="patron-facts">
+              <div><dt>Đang mượn</dt><dd>{patron.loans.length}</dd></div>
+              <div><dt>Nợ</dt><dd className={patron.balance > 0 ? 'bad' : undefined}>{money(patron.balance)}</dd></div>
+            </dl>
+            <button type="button" onClick={clear}>Bạn đọc khác</button>
+          </section>
+          {patron.blocks.length > 0 && (
+            <div className="alert" role="alert">
+              <h2>Chưa cho mượn được</h2>
+              <ul>{patron.blocks.map(({ code, message }) => <li key={code}>{message}</li>)}</ul>
+            </div>
+          )}
+          <ScanBox id="quet-sach" label="Quét sách để cho mượn" inputRef={scan} onScan={lend} />
+          <ul className="scans" aria-live="polite" aria-label="Kết quả quét">
+            {scans.map(({ key, barcode, ok, text }) => <li key={key} className={ok ? 'ok' : 'no'}><strong>{barcode}</strong> {text}</li>)}
+          </ul>
+          <Loans patron={patron} onChange={reload} />
+          <Holds patron={patron} onChange={reload} />
+          <Fees patron={patron} manager={manager} onChange={reload} />
+          <Clearance patron={patron} />
+        </>
+      )}
+      {quick && patron && (
+        <QuickRecord barcode={quick} personId={patron.person.id} libraryId={libraryId}
+          onClose={() => { setQuick(null); scan.current?.focus(); }}
+          onDone={async (text) => { setQuick(null); setScans((list) => [{ key: Date.now(), barcode: quick, ok: true, text }, ...list]); await reload(); }} />
+      )}
+    </>
+  );
+}
+
+/** Ô quét: đầu đọc mã vạch gõ rồi nhấn Enter. Sau mỗi lần quét ô được xoá và giữ tiêu điểm. */
+export function ScanBox({ id, label, inputRef, onScan }: { id: string; label: string; inputRef?: React.RefObject<HTMLInputElement | null>; onScan: (code: string) => Promise<void> }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const own = useRef<HTMLInputElement>(null);
+  const ref = inputRef ?? own;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const code = value.trim();
+    if (!code || busy) return;
+    setBusy(true);
+    setValue('');
+    try {
+      await onScan(code);
+    } finally {
+      setBusy(false);
+      ref.current?.focus();
+    }
+  };
+  return (
+    <form className="scan" onSubmit={submit}>
+      <label htmlFor={id}>{label}</label>
+      <div className="with-button">
+        <input id={id} ref={ref} autoFocus autoComplete="off" maxLength={64} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Mã vạch" />
+        <button type="submit" className="main" disabled={busy}>Ghi nhận</button>
+      </div>
+    </form>
+  );
+}
+
+function Loans({ patron, onChange }: { patron: Patron; onChange: () => void }) {
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [lost, setLost] = useState<Loan | null>(null);
+  const renew = async (loan: Loan) => {
+    const reply = await deskSend<Loan>('POST', `loans/${loan.id}/renew`);
+    setMessage(reply.ok ? { ok: true, text: `Đã gia hạn “${loan.title}” tới ${date(reply.data.dueAt)}` } : { ok: false, text: explain(reply.problem) });
+    if (reply.ok) onChange();
+  };
+  return (
+    <section className="panel" aria-labelledby="dang-muon">
+      <h2 id="dang-muon">Đang mượn ({patron.loans.length})</h2>
+      {message && <p role="status" className={message.ok ? 'good' : 'bad'}>{message.text}</p>}
+      {patron.loans.length === 0 ? <p className="muted">Không có sách nào đang mượn.</p> : (
+        <div className="scroll" tabIndex={0} role="region" aria-label="Sách đang mượn">
+          <table>
+            <thead><tr><th scope="col">Mã vạch</th><th scope="col">Nhan đề</th><th scope="col">Hạn trả</th><th scope="col">Gia hạn</th><td /></tr></thead>
+            <tbody>
+              {patron.loans.map((loan) => (
+                <tr key={loan.id} className={loan.overdue ? 'late' : undefined}>
+                  <th scope="row">{loan.barcode}</th>
+                  <td>{loan.title}</td>
+                  <td>{date(loan.dueAt)}{loan.overdue && <small>Quá hạn</small>}</td>
+                  <td>{loan.renewals}/{loan.maxRenewals}</td>
+                  <td>
+                    <div className="row-buttons">
+                      <button type="button" onClick={() => renew(loan)} aria-label={`Gia hạn ${loan.title}`}>Gia hạn</button>
+                      <button type="button" onClick={() => setLost(loan)} aria-label={`Báo mất ${loan.title}`}>Báo mất</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {lost && <LostDialog loan={lost} onClose={() => setLost(null)} onDone={(text) => { setLost(null); setMessage({ ok: true, text }); onChange(); }} />}
+    </section>
+  );
+}
+
+function LostDialog({ loan, onClose, onDone }: { loan: Loan; onClose: () => void; onDone: (text: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [amount, setAmount] = useState(String(loan.lostFee || ''));
+  const [problem, setProblem] = useState<Problem | null>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const reply = await deskSend<{ fine: number; lostFee: number }>('POST', `loans/${loan.id}/lost`, { amount: Number(amount || 0) });
+    if (!reply.ok) return setProblem(reply.problem);
+    onDone(`Đã ghi mất “${loan.title}”: phí mất ${money(reply.data.lostFee)}${reply.data.fine ? `, phạt quá hạn ${money(reply.data.fine)}` : ''}`);
+  };
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="bao-mat">
+      <h2 id="bao-mat">Báo mất sách</h2>
+      <p>{loan.title} ({loan.barcode}). Lượt mượn sẽ đóng, bản in chuyển sang “Mất”. Tìm lại được thì biên mục viên sửa tình trạng.</p>
+      <form onSubmit={submit}>
+        <Field id="phi-mat" label="Phí mất sách (đồng)" hint="Thường theo giá bìa hoặc giá mua lại." error={problem?.fields?.amount}>
+          {(aria) => <input {...aria} inputMode="numeric" pattern="[0-9]*" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />}
+        </Field>
+        {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
+        <div className="row-buttons"><button type="submit" className="main">Ghi mất</button><button type="button" onClick={() => ref.current?.close()}>Thôi</button></div>
+      </form>
+    </dialog>
+  );
+}
+
+function Holds({ patron, onChange }: { patron: Patron; onChange: () => void }) {
+  const [message, setMessage] = useState('');
+  if (patron.holds.length === 0) return null;
+  const cancel = async (id: string) => {
+    const reply = await deskSend('POST', `holds/${id}/cancel`);
+    setMessage(reply.ok ? 'Đã huỷ đặt trước' : explain(reply.problem));
+    if (reply.ok) onChange();
+  };
+  return (
+    <section className="panel" aria-labelledby="dat-truoc">
+      <h2 id="dat-truoc">Đặt trước ({patron.holds.length})</h2>
+      <p role="status" className="good">{message}</p>
+      <ul className="records">
+        {patron.holds.map((hold) => (
+          <li key={hold.id}>
+            <div>
+              <strong>{hold.title}</strong>
+              <p>{hold.state === 'ready' ? `Sách đã về, giữ tại ${nameOf(hold.library)} đến hết ${date(hold.pickupUntil)}` : `Đang chờ, thứ ${hold.position} trong hàng, nhận tại ${nameOf(hold.library)}`}</p>
+            </div>
+            <button type="button" onClick={() => cancel(hold.id)} aria-label={`Huỷ đặt trước ${hold.title}`}>Huỷ</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Fees({ patron, manager, onChange }: { patron: Patron; manager: boolean; onChange: () => void }) {
+  const [form, setForm] = useState<'pay' | 'waive' | null>(null);
+  const [message, setMessage] = useState('');
+  if (patron.ledger.length === 0) return null;
+  return (
+    <section className="panel" aria-labelledby="phi">
+      <div className="head">
+        <h2 id="phi">Phí: còn nợ {money(patron.balance)}</h2>
+        {patron.balance > 0 && (
+          <div className="row-buttons">
+            <button type="button" className="main" onClick={() => setForm('pay')}>Thu tiền</button>
+            {manager && <button type="button" onClick={() => setForm('waive')}>Miễn giảm</button>}
+          </div>
+        )}
+      </div>
+      <p role="status" className="good">{message}</p>
+      <div className="scroll" tabIndex={0} role="region" aria-label="Sổ phí">
+        <table>
+          <thead><tr><th scope="col">Ngày</th><th scope="col">Khoản</th><th scope="col">Số tiền</th><th scope="col">Ghi chú</th></tr></thead>
+          <tbody>
+            {patron.ledger.map((row) => (
+              <tr key={row.id}>
+                <td>{when(row.createdAt)}</td>
+                <td>{LEDGER[row.kind] ?? row.kind}</td>
+                <td className={row.amount > 0 ? 'bad' : 'good'}>{money(row.amount)}</td>
+                <td>{[row.title, row.receipt && `Biên lai ${row.receipt}`, row.note].filter(Boolean).join(' · ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {form && (
+        <FeeDialog kind={form} patron={patron} onClose={() => setForm(null)}
+          onDone={(text) => { setForm(null); setMessage(text); onChange(); }} />
+      )}
+    </section>
+  );
+}
+
+function FeeDialog({ kind, patron, onClose, onDone }: { kind: 'pay' | 'waive'; patron: Patron; onClose: () => void; onDone: (text: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [amount, setAmount] = useState(String(patron.balance));
+  const [extra, setExtra] = useState('');
+  const [problem, setProblem] = useState<Problem | null>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  const pay = kind === 'pay';
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const body = pay ? { amount: Number(amount), receipt: extra } : { amount: Number(amount), note: extra };
+    const reply = await deskSend<{ balance: number; already?: boolean }>('POST', `patrons/${patron.person.id}/${pay ? 'payments' : 'waivers'}`, body);
+    if (!reply.ok) return setProblem(reply.problem);
+    onDone(`${reply.data.already ? 'Biên lai này đã ghi từ trước' : pay ? `Đã thu ${money(Number(amount))}` : `Đã miễn giảm ${money(Number(amount))}`}. Còn nợ ${money(reply.data.balance)}.`);
+  };
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="khoan-phi">
+      <h2 id="khoan-phi">{pay ? 'Thu tiền tại quầy' : 'Miễn giảm phí'}</h2>
+      <p>{patron.person.fullName} đang nợ {money(patron.balance)}.</p>
+      <form onSubmit={submit}>
+        <Field id="so-tien" label="Số tiền (đồng)" error={problem?.fields?.amount}>
+          {(aria) => <input {...aria} inputMode="numeric" pattern="[0-9]*" required value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />}
+        </Field>
+        {pay ? (
+          <Field id="bien-lai" label="Số biên lai" hint="Ghi đúng số trên biên lai thu tiền để phòng tài chính đối soát." error={problem?.fields?.receipt}>
+            {(aria) => <input {...aria} required maxLength={64} autoComplete="off" value={extra} onChange={(e) => setExtra(e.target.value)} />}
+          </Field>
+        ) : (
+          <Field id="ly-do" label="Lý do miễn giảm" error={problem?.fields?.note}>
+            {(aria) => <textarea {...aria} required maxLength={500} rows={3} value={extra} onChange={(e) => setExtra(e.target.value)} />}
+          </Field>
+        )}
+        {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
+        <div className="row-buttons"><button type="submit" className="main">{pay ? 'Ghi khoản thu' : 'Miễn giảm'}</button><button type="button" onClick={() => ref.current?.close()}>Thôi</button></div>
+      </form>
+    </dialog>
+  );
+}
+
+function Clearance({ patron }: { patron: Patron }) {
+  const [result, setResult] = useState<{ clear: boolean; openLoans: number; balance: number; checkedAt: string } | null>(null);
+  const [problem, setProblem] = useState('');
+  const check = async () => {
+    const reply = await deskSend<typeof result & object>('GET', `patrons/${patron.person.id}/clearance`);
+    if (!reply.ok) return setProblem(explain(reply.problem));
+    setResult(reply.data);
+  };
+  return (
+    <section className="panel" aria-labelledby="khong-no">
+      <div className="head"><h2 id="khong-no">Xác nhận không nợ</h2><button type="button" onClick={check}>Kiểm tra</button></div>
+      {problem && <p className="bad" role="alert">{problem}</p>}
+      {result && (
+        <div className={`verdict${result.clear ? ' open' : ''} clearance`} role="status">
+          <p><strong>{result.clear ? 'Không nợ thư viện' : 'Chưa hoàn tất với thư viện'}</strong></p>
+          <p>{patron.person.fullName}{patron.person.code && `, mã ${patron.person.code}`}. Kiểm tra lúc {when(result.checkedAt)}.</p>
+          {!result.clear && <p>Còn {result.openLoans} cuốn chưa trả, nợ {money(result.balance)}.</p>}
+          {result.clear && <button type="button" onClick={() => window.print()}>In giấy xác nhận</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function QuickRecord({ barcode, personId, libraryId, onClose, onDone }: {
+  barcode: string; personId: string; libraryId: string; onClose: () => void; onDone: (text: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [values, setValues] = useState({ title: '', author: '', year: '' });
+  const [problem, setProblem] = useState<Problem | null>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const reply = await deskSend<{ loan: Loan }>('POST', 'checkouts/quick', { personId, libraryId, barcode, ...values, year: values.year || null });
+    if (!reply.ok) return setProblem(reply.problem);
+    onDone(`Đã tạo nhanh và cho mượn: ${reply.data.loan.title}, hạn trả ${date(reply.data.loan.dueAt)}`);
+  };
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="bien-muc-nhanh">
+      <h2 id="bien-muc-nhanh">Mã vạch {barcode} chưa có</h2>
+      <p>Nhập vài thông tin để tạo nhanh rồi cho mượn ngay. Biểu ghi ở trạng thái chưa công bố để biên mục viên bổ sung sau.</p>
+      <form onSubmit={submit}>
+        <Field id="nhanh-nhan-de" label="Nhan đề" error={problem?.fields?.title}>
+          {(aria) => <input {...aria} required maxLength={1000} value={values.title} onChange={(e) => setValues({ ...values, title: e.target.value })} />}
+        </Field>
+        <Field id="nhanh-tac-gia" label="Tác giả">
+          {(aria) => <input {...aria} maxLength={300} value={values.author} onChange={(e) => setValues({ ...values, author: e.target.value })} />}
+        </Field>
+        <Field id="nhanh-nam" label="Năm xuất bản" error={problem?.fields?.year}>
+          {(aria) => <input {...aria} inputMode="numeric" maxLength={4} value={values.year} onChange={(e) => setValues({ ...values, year: e.target.value.replace(/\D/g, '') })} />}
+        </Field>
+        {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
+        <div className="row-buttons"><button type="submit" className="main">Tạo và cho mượn</button><button type="button" onClick={() => ref.current?.close()}>Thôi</button></div>
+      </form>
+    </dialog>
+  );
+}

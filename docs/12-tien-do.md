@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong nộp và duyệt luận văn (nhán
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh tiện ích tìm kiếm và nhập liệu sau khi gộp develop có luận văn và việc nhỏ còn nợ (24/12/2026): 293 bài thử, 128 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh tiện ích tìm kiếm và nhập liệu sau khi gộp develop có việc nhỏ còn nợ, luận văn và mượn trả (24/12/2026): 314 bài thử, 134 kiểm tra CSDL và `scripts/thu-chay.sh` (có luồng mượn trả, luận văn, tài khoản chưa khớp, quản trị trường và tiện ích tìm kiếm bằng trình duyệt) đều đạt.
 
 **Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
 
@@ -33,6 +33,7 @@ Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn n�
 | Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `worker.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
 | Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
 | Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
+| Mượn trả bản in, đặt trước, phí, xác nhận không nợ (giai đoạn 2) | `modules/circulation`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` | [Tài liệu 14](14-muon-tra.md). Luật mượn mặc định là giả định, chưa có quy chế của trường. Chưa có API không nợ cho Quản lý đào tạo, cổng thanh toán, thông báo ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)) |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -43,7 +44,7 @@ Còn lại của **giai đoạn 1**:
 1. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
 2. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
 
-**Giai đoạn 2:** mượn trả bản in, đặt trước, phí, xác nhận không nợ. Bảng và ràng buộc đã có trong `schema.sql`; mã mới chỉ đọc được bản nào đang được mượn.
+**Giai đoạn 2:** mượn trả bản in đã làm phần lõi (mục 12.1). Còn: API không nợ cho Quản lý đào tạo, thanh toán qua cổng hoặc VietQR, thông báo sắp đến hạn và sách đã về, lịch nghỉ lễ, mượn liên cơ sở, RFID và SIP2, kiểm kê, chế độ mất mạng ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)).
 
 Việc nhỏ còn nợ:
 
@@ -69,10 +70,12 @@ Việc nhỏ còn nợ:
 | Người quản trị WSO2 khoá việc tự sửa mã sinh viên | Chỉ việc chạy thật |
 | Thời hạn giữ nhật ký kiểm toán (đề xuất 24 tháng), có tách vai trò quản lý tài khoản bạn đọc không ([mục 18](18-viec-nho-con-no.md)) | Chỉ việc chạy thật |
 | Danh mục sách hiện có, số trường dự kiến, các câu còn lại ở [mục 6.7](06-van-hanh-lo-trinh.md#67-cần-nhà-trường-trả-lời) và [10.12](10-lien-thong-he-sinh-thai.md#1012-câu-hỏi-cần-nhà-trường-trả-lời) | Nhập dữ liệu, quy mô máy chủ |
+| Quy chế mượn: số cuốn, số ngày, mức phạt, số ngày giữ sách, nợ bao nhiêu thì chặn; ai được miễn giảm; số biên lai do đâu cấp | Mượn trả chạy thật; hiện dùng luật mặc định đề xuất ([mục 14.2](14-muon-tra.md#142-luật-mượn)) |
 | Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra |
 | Lời thoả thuận bản quyền chính thức khi nộp luận văn; luận văn có cần GVHD duyệt cho mọi bậc không; cấp duyệt theo khoa | Nộp luận văn chạy thật ([giả định ở mục 13.2, 13.6](13-nop-duyet-luan-van.md)) |
 
 ## 12.5. Ở ngoài kho mã
 
+- Màn hình mượn trả, ảnh chụp từ bài thử trình duyệt: [Màn hình mượn trả UniLib](https://claude.ai/artifact/LpDe7eyfMakHHrKidu1XFK). Chỉ chủ tài khoản mở được.
 - Bản vẽ 8 màn hình: [Giao diện UniLib](https://claude.ai/artifact/Ea5DSCrvfojH6scymugaUK). Chỉ chủ tài khoản mở được; mã trong `apps/web` và `apps/admin` đã theo phong cách này.
 - [PR 6](https://github.com/dinhquyet92/UniLib/pull/6) đã đóng, không merge, vì trùng với [PR 7](https://github.com/dinhquyet92/UniLib/pull/7).

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
+import { HoldButton } from '../../../../../components/hold-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
 import { citation, type Instance, instance } from '../../../../../lib/catalog';
@@ -42,8 +43,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function DocumentPage({ params }: Props) {
-  const { id, slug } = await params;
+export default async function DocumentPage({ params, searchParams }: Props & { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ id, slug }, query] = await Promise.all([params, searchParams]);
   const item = await instance(id);
   if (!item) notFound();
   const path = documentPath(item.id, item.title);
@@ -130,6 +131,7 @@ export default async function DocumentPage({ params }: Props) {
                     <span className="muted">Mượn tại quầy thư viện.</span>
                   </div>
                   <span className={onShelf ? 'tag shelf' : 'tag'}>{onShelf ? `Còn ${onShelf} bản trên kệ` : 'Đang được mượn hết'}</span>
+                  <HoldButton instanceId={item.id} back={path} outcome={typeof query['ket-qua'] === 'string' ? query['ket-qua'] : undefined} />
                 </div>
               )}
               {online.length + item.copies.length === 0 && <p>Thư viện hiện chưa có bản in hay bản đọc online của tài liệu này.</p>}

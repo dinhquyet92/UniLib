@@ -8,6 +8,7 @@ import { Access } from './auth/public.js';
 import { AccountsModule } from './modules/accounts/public.js';
 import { BrandModule } from './modules/brand/brand.module.js';
 import { CatalogModule } from './modules/catalog/public.js';
+import { CirculationDeskModule } from './modules/circulation/public.js';
 import { DiscoveryModule } from './modules/discovery/public.js';
 import { EngagementModule } from './modules/engagement/public.js';
 import { IntegrationModule } from './modules/integration/integration.module.js';
@@ -28,7 +29,7 @@ class HealthController {
   }
 }
 
-@Module({ imports: [TenancyModule, AuthModule, AccountsModule, BrandModule, CatalogModule, DiscoveryModule, EngagementModule, IntegrationModule, RepositoryModule, SettingsModule, TenantAdminModule], controllers: [HealthController] })
+@Module({ imports: [TenancyModule, AuthModule, AccountsModule, BrandModule, CatalogModule, CirculationDeskModule, DiscoveryModule, EngagementModule, IntegrationModule, RepositoryModule, SettingsModule, TenantAdminModule], controllers: [HealthController] })
 export class AppModule {}
 
 /** Dùng chung cho main.ts và bài thử, để bài thử chạy đúng cấu hình thật. */

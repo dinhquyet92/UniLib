@@ -90,6 +90,36 @@ SELECT pg_temp.must_fail('Trả sách không thể trước lúc mượn', $q$
   UPDATE circulation.loan SET returned_at = checked_out_at - interval '1 day' $q$, '23514');
 SELECT pg_temp.must_fail('Số lần gia hạn không âm', $q$
   UPDATE circulation.loan SET renewals = -1 $q$, '23514');
+SELECT pg_temp.must_fail('Đóng lượt mượn phải ghi là trả hay mất', $q$
+  UPDATE circulation.loan SET returned_at = now() $q$, '23514');
+SELECT pg_temp.must_fail('Luật mượn: trần phạt không nhỏ hơn mức phạt một ngày', $q$
+  INSERT INTO circulation.rule (priority, max_loans, loan_days, max_renewals, fine_per_day, fine_cap)
+  VALUES (1, 5, 14, 2, 5000, 1000) $q$, '23514');
+INSERT INTO catalog.item (id, instance_id, library_id, barcode) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000a1', 'BC0002');
+SELECT pg_temp.must_fail('Cuốn đang có người mượn thì không giữ cho người đặt trước được', $q$
+  INSERT INTO circulation.hold (instance_id, person_id, pickup_library, item_id, state, pickup_until) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c1', 'ready', now() + interval '3 days') $q$, 'UL202');
+INSERT INTO circulation.hold (instance_id, person_id, pickup_library, item_id, state, pickup_until) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c2', 'ready', now() + interval '3 days');
+SELECT pg_temp.must_fail('Cuốn đang giữ cho người đặt trước thì người khác không mượn được', $q$
+  INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000003',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}') $q$, 'UL201');
+INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}');
+SELECT pg_temp.must_be('Chính người đặt trước mượn được cuốn đang giữ cho mình',
+  (SELECT count(*) FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2') = 1);
+UPDATE circulation.hold SET state = 'fulfilled' WHERE item_id = '00000000-0000-0000-0000-0000000000c2';
+INSERT INTO circulation.ledger (person_id, loan_id, kind, amount)
+  SELECT person_id, id, 'fine', 2000 FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.must_fail('Một lượt mượn chỉ bị phạt quá hạn một lần', $q$
+  INSERT INTO circulation.ledger (person_id, loan_id, kind, amount)
+  SELECT person_id, id, 'fine', 2000 FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2' $q$, '23505');
 
 -- Tìm kiếm -------------------------------------------------------------
 CREATE FUNCTION pg_temp.queued(change text) RETURNS boolean LANGUAGE plpgsql AS $$
