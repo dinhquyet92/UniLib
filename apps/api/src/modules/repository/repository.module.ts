@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ObjectStorage } from '@unilib/storage';
 import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
+import { Addresses } from '../../tenancy/addresses.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
 import { AccessModule, Policies } from '../access/public.js';
 import { SandboxProcessor } from './file-processor.js';
@@ -52,8 +53,8 @@ const storage = (identity: 'upload' | 'worker') => {
     },
     {
       provide: Submissions,
-      inject: [Database, Policies, Uploads],
-      useFactory: (db: Database, policies: Policies, uploads: Uploads) => new Submissions(db, policies, uploads),
+      inject: [Database, Policies, Uploads, Addresses],
+      useFactory: (db: Database, policies: Policies, uploads: Uploads, addresses: Addresses) => new Submissions(db, policies, uploads, addresses),
     },
   ],
   exports: [Uploads, Ingestion, Reprocessing],

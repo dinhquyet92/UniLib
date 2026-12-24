@@ -545,7 +545,7 @@ it('Câu "ai đọc được" trên màn hình thủ thư không bao giờ trái
   const today = '2027-03-10';
   const base: Resource = {
     published: true, level: 'open', hasFile: true, licenceFrom: null, licenceUntil: null, embargoUntil: null, affiliations: null, courseIds: null,
-    onsiteOnly: false, allowDownload: false, copies: { limit: 1, inUse: 1, mine: false },
+    onsiteOnly: false, reviewing: false, allowDownload: false, copies: { limit: 1, inUse: 1, mine: false },
   };
   const pick = <K extends keyof Resource>(key: K, ...values: Resource[K][]) => values.map((value) => ({ [key]: value }));
   let combos: Partial<Resource>[] = [{}];

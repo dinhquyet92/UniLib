@@ -1,8 +1,10 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { Principal } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import type { Addresses } from '../../tenancy/addresses.js';
 import { parsePolicy, type Policies, type PolicySettings, today } from '../access/public.js';
+import { grantReview } from '../access/public/review.js';
 import { actorOf, audit, createThesisRecord, invalid, publishThesisRecord, renameThesisRecord } from '../catalog/public.js';
 import { type FieldErrors, metadataOf, missing, parseMetadata, type SubmissionMetadata } from './submission-form.js';
 import { MAX_BYTES, PART_BYTES, type Uploads, type UploadView } from './uploads.js';
@@ -85,6 +87,7 @@ export class Submissions {
     private readonly db: Database,
     private readonly policies: Policies,
     private readonly uploads: Uploads,
+    private readonly addresses: Addresses,
   ) {}
 
   targets() {
@@ -272,6 +275,24 @@ export class Submissions {
         await this.move(tx, row, decision === 'reject' ? 'rejected' : 'changes_requested', me, note);
       }
       return this.view(tx, id, 'library');
+    });
+  }
+
+  /**
+   * Thủ thư đọc thử toàn văn trước khi duyệt hay công bố. Endpoint đã đòi vai trò ở ứng dụng quản trị; trình đọc nằm
+   * ở cổng bạn đọc nên trả về địa chỉ đăng nhập cổng rồi mở thẳng tài liệu.
+   */
+  async preview(id: string, user: Principal): Promise<{ urls: Record<string, string> }> {
+    const me = actorOf(user);
+    const web = await this.addresses.of('web');
+    if (!web) throw new ServiceUnavailableException('Trường chưa có tên miền cổng bạn đọc');
+    return this.db.transaction(async (tx) => {
+      const row = await this.libraryRow(tx, id, false);
+      if (row.state !== 'library_review' && row.state !== 'approved') throw busy('Chỉ đọc thử khi bản nộp đang chờ thư viện');
+      await grantReview(tx, me, row.instanceId);
+      await audit(tx, me, 'repository.submission.preview', id, {});
+      const objects = await tx.query<{ id: string }>(sql`SELECT id FROM repository.digital_object WHERE instance_id = ${row.instanceId}`);
+      return { urls: Object.fromEntries(objects.map((o) => [o.id, `${web}/api/auth/login?ve=${encodeURIComponent(`/vi/doc/${o.id}`)}`])) };
     });
   }
 

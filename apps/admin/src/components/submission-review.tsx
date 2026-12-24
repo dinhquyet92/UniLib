@@ -61,6 +61,17 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
     setMessage({ good: false, text: explain(problem) });
   }
 
+  /** Trình đọc ở cổng bạn đọc: cho phép đọc thử rồi chuyển sang đó; nút quay lại của trình duyệt đưa về đây. */
+  async function preview(objectId: string) {
+    setBusy(true);
+    setMessage(null);
+    const sent = await sendTo<{ urls: Record<string, string> }>('luan-van', 'POST', `${view.id}/preview`, {});
+    setBusy(false);
+    const url = sent.ok ? sent.data.urls[objectId] : undefined;
+    if (url) window.location.assign(url);
+    else setMessage({ good: false, text: sent.ok ? 'Không còn tìm thấy tệp này.' : explain(sent.problem) });
+  }
+
   const decide = () => act('/decision', 'POST', {
     decision, note, ...(decision === 'approve' && { access: toPolicy(policy, view.access?.settings ?? null) }),
   }, decision === 'approve' ? 'Đã duyệt. Bấm Công bố khi trường cho phép.' : decision === 'changes' ? 'Đã trả lại cho người nộp.' : 'Đã từ chối bản nộp.');
@@ -131,12 +142,15 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
                       {last.hasText === false && <strong className="bad"> Bản quét, không có lớp chữ: bạn đọc không tìm được trong nội dung.</strong>}
                     </p>
                   )}
+                  {(view.state === 'library_review' || view.state === 'approved') && (
+                    <button type="button" disabled={busy} aria-label={`Đọc thử ${file.label}`} onClick={() => void preview(file.objectId)}>Đọc thử</button>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
-        <p className="hint">Đã quét virus và kiểm tra PDF. Chưa xem trước được toàn văn ở đây.</p>
+        <p className="hint">Đã quét virus và kiểm tra PDF. “Đọc thử” mở trình đọc ở cổng bạn đọc, đăng nhập bằng tài khoản của bạn.</p>
       </section>
 
       {view.can.decide && (

@@ -79,6 +79,12 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await student.getByRole('button', { name: 'Nộp lại' }).click();
   await student.getByText('Đang chờ Nguyễn Giảng Viên duyệt').waitFor();
   await lecturer.reload();
+  // Đọc thử trước khi đồng ý: trình đọc mở được tài liệu chưa công bố, không có nút tải về.
+  await lecturer.getByRole('link', { name: 'Đọc Toàn văn' }).click();
+  await lecturer.locator('.page .textLayer span').first().waitFor();
+  assert.equal(await lecturer.getByRole('button', { name: 'Tải về' }).count(), 0);
+  await shot(lecturer, 'luan-van-gvhd-doc');
+  await lecturer.goBack();
   await lecturer.getByRole('button', { name: 'Đồng ý' }).click();
   await lecturer.getByText('Đã chuyển cho thư viện.').waitFor();
   console.log('Luận văn: giảng viên trả lại có ghi chú, học viên sửa và nộp lại, giảng viên đồng ý');
@@ -95,6 +101,12 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await staff.getByText('Đã lưu thông tin luận văn.').waitFor();
   await staff.getByRole('radio', { name: /Thành viên trường, chỉ đọc trên trang/ }).check();
   await shot(staff, 'luan-van-thu-thu');
+  const review = staff.url();
+  idp.user = { sub: sql(`SELECT idp_subject FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TT-LV'`).trim(), code: 'TT-LV', amr: ['totp'] };
+  await staff.getByRole('button', { name: 'Đọc thử Toàn văn' }).click();
+  await staff.locator('.page .textLayer span').first().waitFor();
+  await staff.goto(review);
+  await staff.getByRole('radio', { name: /Thành viên trường, chỉ đọc trên trang/ }).check();
   await staff.getByRole('button', { name: 'Duyệt', exact: true }).click();
   await staff.getByText('Đã duyệt. Bấm Công bố khi trường cho phép.').waitFor();
   assert.equal(sql(`SELECT count(*) FROM platform.outbox WHERE subject = 'submissions/${id}' AND type = 'vn.edu.unilib.submission.approved.v1'`).trim(), '1');
