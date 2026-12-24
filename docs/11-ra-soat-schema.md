@@ -92,7 +92,7 @@ Nhánh `claude/sua-luoc-do` xếp trên PR số 4 rồi PR số 5, và đã gộ
 
 | Điểm | Trạng thái | Ghi chú |
 |---|---|---|
-| 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT. Worker gọi `platform.ensure_audit_partitions()` lúc khởi động và mỗi 6 giờ, giữ sẵn 3 tháng tới, báo lỗi khi thiếu ([mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân)). Hàm không có tham số, ranh giới tháng theo UTC, chạy cùng lúc được và không chặn người đang ghi. **Chưa có** việc tự gỡ phân vùng quá 24 tháng |
+| 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT. Worker gọi `platform.ensure_audit_partitions()` lúc khởi động và mỗi 6 giờ, giữ sẵn 3 tháng tới, báo lỗi khi thiếu ([mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân)). Hàm không có tham số, ranh giới tháng theo UTC, chạy cùng lúc được và không chặn người đang ghi. Worker tự gỡ phân vùng quá 24 tháng bằng `platform.drop_expired_audit_partitions()` |
 | 2. `purge_tenant` và sổ phí phạt | Đã sửa | Phải xuất sau khi đóng trường, và không có dòng nào ghi sau lần xuất. Lệnh `dist/export.js` xuất sổ phí phạt, nhật ký rồi ghi `exported_at`; quy trình ở [mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường). Đã kiểm với các bảng của Biên mục và Trình đọc |
 | 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Công bố từng cuốn và cấp bù (mỗi lần 200 cuốn) đều là giao dịch ngắn, nên chưa cần đổi. Nhập hàng loạt sau này cũng phải chia lô như vậy |
 | 4. `active_tenants()` | Đã sửa | Vai trò `unilib_worker` riêng cho worker và lệnh vận hành. API không còn quyền này |

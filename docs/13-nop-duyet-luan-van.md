@@ -47,7 +47,7 @@ Trạng thái `submitted` trong lược đồ chưa dùng: tệp phải quét xo
 - GVHD được xác định bằng **email trường** mà sinh viên nhập. Người đó phải có hồ sơ đang hoạt động và tư cách `lecturer` còn hiệu lực. Không được tự làm GVHD của mình.
 - **Giả định:** mọi loại bản nộp đều qua GVHD, và CSDL buộc bản đã nộp phải có GVHD. Loại không cần GVHD (bài báo, công trình) để sau; khi đó dùng trạng thái `submitted`.
 - **Giả định:** chưa duyệt theo khoa. Mọi `repository_manager` của trường thấy mọi bản nộp. Duyệt nhiều cấp theo khoa ([mục 2.3](02-chuc-nang.md#23-kho-tài-liệu-số)) để giai đoạn sau.
-- Vai trò `repository_manager` cấp bằng SQL lúc cài đặt như các vai trò khác ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)). Quản trị trường không tự có vai trò này.
+- Quản trị trường cấp vai trò `repository_manager` (tên hiện "Thủ thư kho số") ở màn hình phân quyền ([mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường)). Quản trị trường không tự có vai trò này.
 - Chỉ người nộp gửi được tệp vào lượt tải của mình. Người khác gọi đúng địa chỉ nhận 404, không biết bản nộp có tồn tại.
 
 ## 13.3. Dữ liệu

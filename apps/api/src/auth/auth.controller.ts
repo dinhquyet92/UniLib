@@ -35,7 +35,7 @@ export class AuthController {
     const { sub, claims } = await this.verifier.id(body.idToken, settings);
     if (sub !== user.sub) throw new UnauthorizedException();
     const code = claims[settings.codeClaim];
-    return { result: await this.accounts.link(sub, typeof code === 'string' ? code.trim() || null : null) };
+    return { result: await this.accounts.link(sub, typeof code === 'string' ? code.trim() || null : null, { name: claims.name, email: claims.email }) };
   }
 
   @Get('me')
