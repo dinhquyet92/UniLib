@@ -1,10 +1,10 @@
 # 12. Tiến độ và việc tiếp theo
 
-Cập nhật: 23/12/2026, sau khi làm xong giao diện cho LMS. Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
+Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quyền của quản trị. Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
 
 **Đang ở đâu:** giữa giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình). Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 249 bài thử, 96 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250 bài thử, 97 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
 
 ## 12.1. Đã làm
 
@@ -39,6 +39,7 @@ Việc nhỏ còn nợ:
 - Chưa tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường chưa áp dụng.
 - Chưa có màn hình tạo bộ sưu tập và xếp tài liệu vào đó; LMS và OAI-PMH đã lọc được theo bộ sưu tập.
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
+- Chưa có màn hình cấp vai trò và cấu hình đăng nhập cho quản trị trường, hiện phải chạy SQL lúc cài đặt ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)).
 - Chưa có màn hình xử lý tài khoản không khớp mã sinh viên.
 
 ## 12.3. Chưa thử với hệ thống thật
@@ -52,7 +53,6 @@ Việc nhỏ còn nợ:
 
 | Việc | Chặn gì |
 |---|---|
-| Người vận hành có được vào dữ liệu của trường khi hỗ trợ kỹ thuật không ([mục 11.6](11-ra-soat-schema.md#116-cần-người-dùng-quyết)) | Chỉ phần hỗ trợ kỹ thuật |
 | API của Quản lý đào tạo, quy ước ORM đang dùng | Đồng bộ người học, học phần |
 | IP máy chủ LMS, gửi riêng cho hạ tầng, **không ghi vào kho mã** | Chỉ việc chạy thật |
 | Tiền tố handle thật và ai đứng tên đăng ký | OAI-PMH và liên kết cố định; phần còn lại của LMS không cần |

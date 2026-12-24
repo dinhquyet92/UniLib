@@ -120,6 +120,20 @@ describe('Ai được vào', () => {
     }
   });
 
+  it('Vai trò quản trị không tự mở được dữ liệu nghiệp vụ, chỉ vai trò đúng việc mới được', async () => {
+    const record = await create(lan);
+    for (const role of ['admin', 'tenant_admin', 'platform_admin', 'support']) {
+      const user = await makeUser(a, 'a-admin', [{ role }]);
+      for (const path of ['records', `records/${record.id}`, `records/${record.id}/history`]) {
+        expect((await call(user, 'GET', path)).status, `${role} ${path}`).toBe(403);
+      }
+    }
+    const helper = await makeUser(a, 'a-admin', [{ role: 'cataloger' }]);
+    expect((await call(helper, 'GET', 'records')).status).toBe(200);
+    await admin.query(`UPDATE iam.role_grant SET expires_at = now() - interval '1 second' WHERE person_id = $1`, [helper.personId]);
+    expect((await call(helper, 'GET', 'records')).status).toBe(403); // hết hạn là mất quyền ngay
+  });
+
   it('Trường B không đọc, sửa, công bố hay thêm bản in được vào biểu ghi của trường A', async () => {
     const record = await create(lan, { isbn: ['9780306406157'] });
     const body = { form: { ...base, title: 'Chiếm' }, version: 1 };

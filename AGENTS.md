@@ -13,6 +13,7 @@ UniLib là hệ thống thư viện số cho nhiều trường đại học, xâ
 - Nhiều trường **dùng chung một CSDL**. Nhận diện của từng trường là dữ liệu trong CSDL, không viết cứng trong mã.
 - Giao diện theo phong cách A "học thuật, trang trọng" ([mục 9.4](docs/09-nhieu-truong.md)).
 - Đăng nhập chung bằng WSO2. LMS nối qua giao diện tương thích DSpace ([tài liệu 8](docs/08-tuong-thich-dspace.md)).
+- Vai trò quản trị không kèm quyền xem dữ liệu nghiệp vụ; chỉ người được trường cấp đúng vai trò mới xem được, kể cả khi hỗ trợ kỹ thuật ([mục 9.5](docs/09-nhieu-truong.md#95-ai-quản-lý)).
 - "Hệ sinh thái có sẵn" là phần mềm Quản lý đào tạo. Trường không có phần mềm thư viện cũ, nên không có việc chuyển dữ liệu từ đó.
 
 ## Quy tắc mã

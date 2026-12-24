@@ -25,7 +25,7 @@ export interface SourceResult {
 
 /**
  * Lấy biểu ghi có sẵn theo ISBN từ thư viện khác qua SRU. Danh sách máy chủ nằm ở dòng 'sru' của
- * tenancy.integration, riêng từng trường, chỉ người vận hành sửa được.
+ * tenancy.integration, riêng từng trường, ứng dụng không sửa được.
  */
 @Injectable()
 export class SruClient {

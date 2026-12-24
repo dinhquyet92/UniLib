@@ -362,16 +362,24 @@ SELECT pg_temp.must_fail('Người vận hành không đọc được bạn đ�
 UPDATE tenancy.tenant SET status = 'suspended' WHERE slug = 'mau2';
 SELECT pg_temp.must_fail('Không đổi được slug',
   $q$ UPDATE tenancy.tenant SET slug = 'khac' WHERE slug = 'mau1' $q$, 'P0001');
+SELECT pg_temp.must_fail('Người vận hành không đổi được máy chủ đăng nhập của trường để giả làm thủ thư', $q$
+  UPDATE tenancy.integration SET config = '{"issuer":"https://gia.example"}' $q$, '42501');
+RESET ROLE;
 SELECT pg_temp.must_fail('Không lưu được mật khẩu trong cấu hình', $q$
   INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
   ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"client_secret":"x"}') $q$, '23514');
 SELECT pg_temp.must_fail('Không lưu được mật khẩu lồng trong cấu hình', $q$
   INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
   ('0000000b-0000-0000-0000-000000000000', 'lms', '{"auth":{"basic":[{"password":"x"}]}}') $q$, '23514');
-SELECT pg_temp.must_fail('Quyền hỗ trợ không quá 4 giờ', $q$
-  INSERT INTO tenancy.support_access (tenant_id, operator, approved_by, reason, expires_at) VALUES
-  ('0000000a-0000-0000-0000-000000000000', 'a', 'b', 'xem lỗi đồng bộ', now() + interval '1 day') $q$, '23514');
-RESET ROLE;
+SELECT pg_temp.must_be('Người vận hành chỉ chạm được danh bạ trường và tên miền, không bảng hay hàm nào khác',
+  (SELECT array_agg(c.oid::regclass::text ORDER BY c.relname) = ARRAY['tenancy.domain', 'tenancy.tenant']
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind IN ('r','p','v','m') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+      AND (has_table_privilege('unilib_platform', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+        OR has_any_column_privilege('unilib_platform', c.oid, 'SELECT, INSERT, UPDATE')))
+  AND NOT EXISTS (SELECT FROM pg_proc p WHERE p.prosecdef AND p.pronamespace IN ('tenancy'::regnamespace, 'platform'::regnamespace)
+                     AND has_function_privilege('unilib_platform', p.oid, 'EXECUTE'))
+  AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = 'unilib_platform'::regrole));
 SELECT pg_temp.must_be('Trường tạm dừng không được phục vụ',
   NOT EXISTS (SELECT FROM tenancy.resolve('lib.mau2.example')));
 
