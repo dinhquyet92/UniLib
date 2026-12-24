@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quy�
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển: 250 bài thử, 97 kiểm tra CSDL và `scripts/thu-chay.sh` đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh việc nhỏ còn nợ (24/12/2026): 263 bài thử, 112 kiểm tra CSDL và `scripts/thu-chay.sh` (thêm luồng tài khoản chưa khớp và quản trị trường bằng trình duyệt) đều đạt.
 
 ## 12.1. Đã làm
 
