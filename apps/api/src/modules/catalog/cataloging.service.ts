@@ -50,6 +50,9 @@ export class CatalogingService {
                (SELECT count(*)::int FROM catalog.item t WHERE t.tenant_id = i.tenant_id AND t.instance_id = i.id) AS copies
           FROM catalog.instance i
          WHERE (${status}::text IS NULL OR visibility = ${status})
+           -- Luận văn đang nộp, duyệt là việc của kho số; công bố xong mới vào danh sách biên mục (docs/13).
+           AND NOT EXISTS (SELECT FROM repository.submission s
+                            WHERE (s.tenant_id, s.instance_id) = (i.tenant_id, i.id) AND s.state <> 'published')
            AND (${q} = '' OR (cardinality(${patterns}::text[]) > 0 AND title_key LIKE ALL (${patterns}))
                 OR id IN (SELECT instance_id FROM catalog.identifier WHERE value = ANY (${number}))
                 OR id IN (SELECT instance_id FROM catalog.item WHERE barcode IN (${q}, ${q.toUpperCase()}))
@@ -118,6 +121,7 @@ export class CatalogingService {
       const to = body.visibility as Visibility;
       if (!MOVES[record.visibility].includes(to)) throw invalid({ visibility: 'Không chuyển được sang trạng thái này' });
       if (to === 'withdrawn') await this.items.assertMayWithdraw(tx, id, user);
+      if (to === 'public') await assertNotInReview(tx, id);
       await tx.query(sql`
         UPDATE catalog.instance
            SET visibility = ${to}, version = version + 1, updated_at = now(),
@@ -259,6 +263,15 @@ export class CatalogingService {
   }
 }
 
+/** Luận văn đang nộp, duyệt thì công bố ở màn hình kho số; CSDL cũng chặn (docs/13). */
+async function assertNotInReview(tx: Tx, id: string): Promise<void> {
+  const [pending] = await tx.query(sql`
+    SELECT 1 FROM repository.submission WHERE instance_id = ${id} AND state NOT IN ('approved','published')`);
+  if (pending) {
+    throw new ConflictException({ code: 'submission', message: 'Luận văn này chưa được duyệt xong. Hãy công bố ở mục Luận văn sau khi duyệt.' });
+  }
+}
+
 const current = ({ id, createdAt, form, marc }: StoredRecord) => merge(marc, form, { id, at: createdAt });
 
 const abstractJson = ({ abstract: { vi, en } }: RecordForm) =>
@@ -291,7 +304,7 @@ export async function insertRecord(
 }
 
 /** Chỉ ghi phần đã đổi. Handle, OCLC và các số khác ngoài biểu mẫu được giữ nguyên. */
-async function writeParts(tx: Tx, id: string, form: RecordForm, before: RecordForm | null): Promise<void> {
+export async function writeParts(tx: Tx, id: string, form: RecordForm, before: RecordForm | null): Promise<void> {
   const changes: Partial<Record<keyof RecordForm, unknown>> = before
     ? changesBetween(before, form)
     : { contributors: 1, subjects: 1, isbn: 1, issn: 1, doi: 1 };

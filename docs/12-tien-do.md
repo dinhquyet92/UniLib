@@ -1,12 +1,14 @@
 # 12. Tiến độ và việc tiếp theo
 
-Cập nhật: 24/12/2026, sau khi làm xong giao diện cho LMS và chốt quyền của quản trị. Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
+Cập nhật: 24/12/2026, sau khi làm xong nộp và duyệt luận văn (nhánh `claude/nop-duyet-luan-van`). Ai làm xong một phần thì sửa tài liệu này trong cùng commit.
 
 **Đang ở đâu:** giữa giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình). Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
 Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh việc nhỏ còn nợ (24/12/2026): 263 bài thử, 112 kiểm tra CSDL và `scripts/thu-chay.sh` (thêm luồng tài khoản chưa khớp và quản trị trường bằng trình duyệt) đều đạt.
+
+Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn nợ: 272 bài thử và 121 kiểm tra CSDL đạt. `scripts/thu-chay.sh` chưa chạy lại vì máy làm việc không có Chrome; bài thử trình duyệt `apps/admin/test/luan-van.mjs` chưa từng chạy. Luồng nộp, duyệt, công bố đã chạy thật qua cầu nối của cổng web và quản trị, không có trình duyệt.
 
 ## 12.1. Đã làm
 
@@ -21,6 +23,7 @@ Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở 
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
+| Nộp và duyệt luận văn: sinh viên nộp, GVHD và thủ thư kho số duyệt, công bố | `modules/repository/submissions*.ts`, `apps/web/.../tai-khoan/luan-van`, `apps/admin/.../luan-van` | [Tài liệu 13](13-nop-duyet-luan-van.md); chưa xem trước toàn văn khi duyệt, chưa gửi email |
 | Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `worker.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
 | Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
 | Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
@@ -31,10 +34,9 @@ Thứ tự là đề xuất dựa trên lộ trình, người dùng chưa chốt
 
 Còn lại của **giai đoạn 1**:
 
-1. **Nộp và duyệt luận văn.** `verify.sql` đã kiểm phần lược đồ, chưa có API và màn hình.
-2. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
-3. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
-4. Gợi ý khi gõ, lọc theo khoa, trích dẫn (APA, BibTeX, RIS), nhập hàng loạt Excel/CSV kèm ZIP, màn hình chỉnh nhận diện trường.
+1. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
+2. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
+3. Gợi ý khi gõ, lọc theo khoa, trích dẫn (APA, BibTeX, RIS), nhập hàng loạt Excel/CSV kèm ZIP, màn hình chỉnh nhận diện trường.
 
 **Giai đoạn 2:** mượn trả bản in, đặt trước, phí, xác nhận không nợ. Bảng và ràng buộc đã có trong `schema.sql`; mã mới chỉ đọc được bản nào đang được mượn.
 
@@ -43,6 +45,7 @@ Việc nhỏ còn nợ:
 - Trên điện thoại, bảng bản in ở trang thủ thư bị khuất bớt cột bên phải.
 - Chưa có màn hình tạo bộ sưu tập và xếp tài liệu vào đó; LMS và OAI-PMH đã lọc được theo bộ sưu tập.
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
+- Luận văn: GVHD và thủ thư chưa mở được toàn văn khi duyệt; chưa có email báo đổi trạng thái; loại nhận nộp (`repository.submission_target`) phải thêm bằng SQL ([mục 13.8](13-nop-duyet-luan-van.md#138-chưa-làm)).
 
 ## 12.3. Chưa thử với hệ thống thật
 
@@ -63,6 +66,7 @@ Việc nhỏ còn nợ:
 | Thời hạn giữ nhật ký kiểm toán (đề xuất 24 tháng), có tách vai trò quản lý tài khoản bạn đọc không ([mục 18](18-viec-nho-con-no.md)) | Chỉ việc chạy thật |
 | Danh mục sách hiện có, số trường dự kiến, các câu còn lại ở [mục 6.7](06-van-hanh-lo-trinh.md#67-cần-nhà-trường-trả-lời) và [10.12](10-lien-thong-he-sinh-thai.md#1012-câu-hỏi-cần-nhà-trường-trả-lời) | Nhập dữ liệu, quy mô máy chủ |
 | Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra |
+| Lời thoả thuận bản quyền chính thức khi nộp luận văn; luận văn có cần GVHD duyệt cho mọi bậc không; cấp duyệt theo khoa | Nộp luận văn chạy thật ([giả định ở mục 13.2, 13.6](13-nop-duyet-luan-van.md)) |
 
 ## 12.5. Ở ngoài kho mã
 
