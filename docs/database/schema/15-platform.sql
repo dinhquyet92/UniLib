@@ -102,6 +102,41 @@ CREATE TABLE platform.feature (
   FOREIGN KEY (tenant_id, updated_by) REFERENCES iam.person
 );
 
+-- Hệ thống ngoài nhận sự kiện (docs/dac-ta/events.md, mục 4). Không có khoá ký ở đây: khoá suy ra từ khoá gốc trong kho bí mật.
+CREATE TABLE platform.webhook_endpoint (
+  tenant_id       uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id              uuid NOT NULL DEFAULT uuidv7(),
+  name            text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+  url             text NOT NULL CHECK (url ~ '^https?://' AND length(url) <= 500),
+  types           text[] NOT NULL CHECK (cardinality(types) > 0 AND array_position(types, NULL) IS NULL),
+  enabled         boolean NOT NULL DEFAULT true,
+  key_version     integer NOT NULL DEFAULT 1 CHECK (key_version > 0),
+  old_key_until   timestamptz,                -- tới lúc này vẫn ký thêm bằng khoá trước đó
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
+);
+
+-- Một sự kiện gửi cho một nơi nhận. Nội dung đọc từ outbox lúc gửi, nên xoá sự kiện là xoá luôn, không còn bản chép nào.
+CREATE TABLE platform.webhook_delivery (
+  tenant_id       uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  event_id        uuid NOT NULL,
+  endpoint_id     uuid NOT NULL,
+  status          text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','failed')),
+  attempts        integer NOT NULL DEFAULT 0,
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  expires_at      timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  last_error      text,
+  finished_at     timestamptz,
+  PRIMARY KEY (tenant_id, event_id, endpoint_id),
+  FOREIGN KEY (tenant_id, event_id) REFERENCES platform.outbox ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, endpoint_id) REFERENCES platform.webhook_endpoint ON DELETE CASCADE,
+  CHECK ((status = 'queued') = (finished_at IS NULL))
+);
+CREATE INDEX webhook_pending ON platform.webhook_delivery (tenant_id, next_attempt_at) WHERE status = 'queued';
+CREATE INDEX ON platform.webhook_delivery (tenant_id, endpoint_id, status);
+
 CREATE TABLE platform.idempotency_key (      -- API ghi an toàn khi gọi lại
   tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   client_id    text NOT NULL,

@@ -22,7 +22,7 @@ Tên có dạng `vn.edu.unilib.<danh từ>.<động từ>.v<số>`, chữ thư�
 async onLoan(event: EventOf<CirculationEvents, 'vn.edu.unilib.loan.due_soon.v1' | 'vn.edu.unilib.loan.overdue.v1'>) { ... }
 ```
 
-`*` thay cho đúng một phần của tên. Ba điều phải nhớ:
+`*` thay cho đúng một phần của tên, `v*` là mọi phiên bản. Ba điều phải nhớ:
 
 1. Phương thức chạy trong một giao dịch, trong ngữ cảnh của trường. Lỗi thì mọi thứ đã ghi được huỷ, sự kiện được giao lại sau.
 2. **Chỉ ghi CSDL, không gọi ra ngoài.** Cần gửi thư hay gọi HTTP thì ghi một dòng chờ, để một `@BackgroundJob` gửi.
@@ -48,7 +48,7 @@ Hai việc nền trong `worker`, chạy lần lượt từng trường. Không d
 
 **Giới hạn thời gian:** một câu lệnh tối đa 10 giây, giao dịch bỏ không tối đa 15 giây (cấu hình sẵn của kết nối), nên consumer treo cũng tự bị huỷ.
 
-Xem sự kiện đã ngừng thử, và phát lại sau khi sửa lỗi (chạy bằng tài khoản quản trị CSDL, tới khi có màn hình ở lát cắt 3):
+Xem sự kiện đã ngừng thử, và phát lại sau khi sửa lỗi (chạy bằng tài khoản quản trị CSDL; lỗi ở đây là lỗi mã của một consumer, không phải việc của trường):
 
 ```sql
 SELECT tenant_id, id, type, last_error FROM platform.outbox WHERE failed_at IS NOT NULL;
@@ -76,7 +76,67 @@ Giới hạn: tên người gõ thẳng vào ô tìm vẫn được ghi trong 90
 
 ## 4. Webhook (lát cắt 3)
 
-Theo [mục 4.6](../04-tich-hop.md#46-sự-kiện-và-webhook): một consumer nhận mọi loại sự kiện và ghi dòng chờ cho từng địa chỉ đã đăng ký; một việc nền gửi đi, ký HMAC-SHA256, thử lại trong 24 giờ, chặn địa chỉ nội bộ như `outbound/safe-get.ts`. Quản trị trường khai địa chỉ, xem lỗi và phát lại. Đặc tả chi tiết viết khi bắt đầu lát cắt.
+Báo cho hệ thống ngoài (LMS, Quản lý đào tạo, tài chính) khi có việc, theo [mục 4.6](../04-tich-hop.md#46-sự-kiện-và-webhook).
+
+```mermaid
+flowchart LR
+  R[Relay] --> C[Consumer webhook] --> D[(platform.webhook_delivery)] --> S[Việc nền Gửi webhook] --> E[Hệ thống ngoài]
+```
+
+### 4.1. Bên nhận thấy gì
+
+`POST` tới địa chỉ đã khai, thân là CloudEvents 1.0 dạng JSON (`content-type: application/cloudevents+json`):
+
+```json
+{ "specversion": "1.0", "id": "019b45c2-7f10-7c3e-9a51-2f6f0f4f8a11", "type": "vn.edu.unilib.loan.created.v1",
+  "source": "/unilib/truong-a", "tenant": "truong-a", "subject": "loans/019b45c2-11aa-7d20-8d0e-6a1b1c9e0f42",
+  "time": "2026-12-22T02:00:00.000Z", "datacontenttype": "application/json",
+  "data": { "personCode": "20210001", "dueAt": "2027-01-05T16:59:59Z" } }
+```
+
+`source` và `tenant` là mã ngắn của trường, để một hệ thống phục vụ nhiều trường không lẫn. `data` đúng như trong `packages/contracts`, trừ `personId` (mã nội bộ) bị bỏ.
+
+Header `X-UniLib-Signature: t=<giây>,v1=<hex>` với `v1 = HMAC-SHA256(khoá, "<t>.<thân>")`, khoá là nguyên chuỗi `whsec_...`. Bên nhận phải:
+
+1. Tính lại trên thân thô, chấp nhận nếu khớp **một trong các** `v1` (lúc xoay khoá có hai); từ chối nếu `t` lệch quá 5 phút.
+2. Trả mã 2xx trong 10 giây, xử lý sau. Mã khác, kể cả chuyển hướng, là chưa nhận.
+3. Khử trùng theo `id`; so `time` vì sự kiện có thể tới sai thứ tự.
+
+### 4.2. Gửi
+
+| Việc | Cách làm |
+|---|---|
+| Xếp hàng | Consumer ghi một dòng cho mỗi nơi nhận đang bật có đăng ký loại đó. Nội dung không chép lại, đọc từ `platform.outbox` lúc gửi; sự kiện bị xoá sau 30 ngày thì lượt gửi cũng mất |
+| Thử lại | Sau 1, 2, 4... phút, tối đa 1 giờ, trong 24 giờ. Sau đó dừng, giữ lý do, chờ người quản lý bấm gửi lại |
+| Ngắt mạch | Không nối được, hết giờ, mã 5xx hoặc 429 thì hoãn cả hàng của nơi nhận đó 1 phút. Các nơi nhận gửi song song nên không chờ nhau. Mã 4xx chỉ hoãn đúng sự kiện đó |
+| Chống SSRF | Chỉ HTTPS, không theo chuyển hướng, kiểm IP ngay trong bước phân giải của kết nối (`outbound/safe-post.ts`). Không đọc, không hiện nội dung trả lời, chỉ hiện mã trạng thái |
+
+Máy chủ trong mạng nội bộ của trường phải do người vận hành khai, ở khoá `webhook_hosts` của một dòng `lms` hoặc `sis` trong `tenancy.integration`: `{"webhook_hosts": ["lms.truong.example"]}`.
+
+### 4.3. Khoá ký
+
+Người vận hành đặt một khoá gốc cho mỗi trường ở `<SECRETS_DIR>/<mã ngắn của trường>/webhook-key` (`openssl rand -hex 32`). Khoá của từng nơi nhận suy ra từ khoá gốc, mã nơi nhận và số phiên bản, nên CSDL không giữ khoá nào. API và worker đều cần đọc tệp này. Khoá hiện đúng một lần lúc tạo và lúc xoay. Xoay khoá thì trong 7 ngày UniLib ký bằng cả khoá mới lẫn khoá cũ. Đổi khoá gốc là đổi mọi khoá ngay lập tức.
+
+### 4.4. Ai quản lý
+
+Vai trò riêng `webhook_admin`, quản trị trường cấp cho người khác. Không gộp vào `tenant_admin`: ai chọn được nơi nhận thì cũng nhận được mã người mượn, mà vai trò quản trị không kèm quyền xem dữ liệu nghiệp vụ ([mục 9.5](../09-nhieu-truong.md#95-ai-quản-lý)). Tạo, sửa, xoá, xoay khoá, gửi lại đều có nhật ký kiểm toán.
+
+| Gọi | Việc |
+|---|---|
+| `GET /v1/webhooks` | Nơi nhận, số lượng chờ, đã gửi trong 7 ngày, đã bỏ, và lỗi. Không có nội dung sự kiện |
+| `POST /v1/webhooks` | Tạo, trả `{ id, secret }`. Tối đa 20 nơi mỗi trường |
+| `PUT`, `DELETE /v1/webhooks/:id` | Sửa tên, địa chỉ, loại sự kiện, bật tắt; xoá |
+| `POST /v1/webhooks/:id/key` | Xoay khoá, trả `{ secret }` |
+| `POST /v1/webhooks/:id/ping` | Gửi `vn.edu.unilib.webhook.ping.v1`, `data` rỗng |
+| `POST /v1/webhooks/:id/replay` | Gửi lại mọi sự kiện đã bỏ |
+
+### 4.5. Thêm loại sự kiện được gửi ra ngoài
+
+Mặc định sự kiện chỉ dùng bên trong. Muốn cho ra ngoài, module phát nó thêm vào `providers`:
+
+```ts
+declareWebhookEvent('vn.edu.unilib.loan.overdue.v1', 'Sách quá hạn'),   // modules/events/public/webhooks.ts
+```
 
 ## 5. Khác với kế hoạch
 
@@ -85,10 +145,14 @@ Theo [mục 4.6](../04-tich-hop.md#46-sự-kiện-và-webhook): một consumer n
 | `index.ts` của `packages/contracts` sinh tự động | Không có `index.ts`; import thẳng `@unilib/contracts/events/<module>` | Không cần danh sách chung nào nên không phải sửa `scripts/` |
 | Một việc nền toàn cục đi qua các trường | Việc nền `scope: 'tenant'` | Cơ chế N1 đã đi lần lượt từng trường và cô lập lỗi |
 | `platform.feature` có cột `config` | Chưa có cột này | Chưa tính năng nào cần. Cấu hình riêng nên nằm ở bảng của module để có kiểm tra kiểu |
+| Quản trị trường khai webhook | Vai trò riêng `webhook_admin` | Mục 4.4 |
+| `source` là `/unilib/<module>` | `/unilib/<mã trường>`, thêm `tenant` | Bên nhận cần biết trường nào; module nào phát thì đã thấy ở `type` |
 | Khoá chính của `inbox` là `(consumer, event_id)` | `(event_id, consumer)` | Cùng tính duy nhất, thêm được việc xoá theo sự kiện mà không cần chỉ mục nữa |
 
 ## 6. Trạng thái
 
-**Đã làm:** lát cắt 1 (mục 1 và 2), bài thử ở `apps/api/test/events.test.ts` và `docs/database/verify/15-platform.sql`; lát cắt 2 (mục 3), bài thử ở `apps/api/test/search-log.test.ts` và `docs/database/verify/75-discovery.sql`.
+**Đã làm:** lát cắt 1 (mục 1 và 2), bài thử ở `apps/api/test/events.test.ts` và `docs/database/verify/15-platform.sql`; lát cắt 2 (mục 3), bài thử ở `apps/api/test/search-log.test.ts` và `docs/database/verify/75-discovery.sql`; lát cắt 3 (mục 4), bài thử ở `apps/api/test/webhook.test.ts`, màn hình `/webhook` với bài thử `apps/admin/test/tinh-nang/webhook.mjs`; màn hình bật tắt cờ `/cau-hinh/tinh-nang`.
 
-**Chưa làm:** lát cắt 3; màn hình bật tắt cờ (làm cùng tính năng đầu tiên có cờ); `circulation` và `repository` vẫn ghi `platform.outbox` bằng câu lệnh riêng, chuyển sang `emitter` khi thread sở hữu sửa tới.
+**Chưa làm:** `circulation` và `repository` vẫn ghi `platform.outbox` bằng câu lệnh riêng, chuyển sang `emitter` khi thread sở hữu sửa tới.
+
+**Chưa kiểm tra được:** gửi webhook qua HTTPS tới một hệ thống thật; bài thử dùng máy chủ HTTP giả.

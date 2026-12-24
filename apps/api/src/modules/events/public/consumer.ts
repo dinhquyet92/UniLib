@@ -2,12 +2,12 @@ import 'reflect-metadata';
 import type { DomainEvent } from '@unilib/contracts/event';
 
 const CONSUMER = Symbol('unilib:event-consumer');
-const PATTERN = /^vn\.edu\.unilib\.([a-z_]+|\*)\.([a-z_]+|\*)\.v[1-9]\d*$/;
+const PATTERN = /^vn\.edu\.unilib\.([a-z_]+|\*)\.([a-z_]+|\*)\.v([1-9]\d*|\*)$/;
 
 export interface EventConsumerOptions {
   /** Ghi vào platform.inbox để khử trùng lặp, nên đặt rồi thì đừng đổi: đổi là sự kiện đang chờ bị xử lý lại. */
   readonly name: string;
-  /** Loại sự kiện, `*` thay cho một phần: 'vn.edu.unilib.loan.*.v1'. */
+  /** Loại sự kiện, `*` thay cho một phần, `v*` là mọi phiên bản: 'vn.edu.unilib.loan.*.v1'. */
   readonly types: readonly [string, ...string[]];
 }
 
@@ -40,7 +40,7 @@ export function consumerOf(instance: object, method: (event: DomainEvent) => Pro
     name: options.name,
     accepts: (type) => {
       const parts = type.split('.');
-      return patterns.some((pattern) => pattern.length === parts.length && pattern.every((part, i) => part === '*' || part === parts[i]));
+      return patterns.some((pattern) => pattern.length === parts.length && pattern.every((part, i) => part === '*' || part === 'v*' || part === parts[i]));
     },
     handle: (event) => method.call(instance, event),
   };

@@ -49,12 +49,23 @@ SELECT pg_temp.must_fail('Một consumer không ghi nhận hai lần cùng một
 INSERT INTO platform.feature (key, enabled) VALUES ('thu_nghiem', true);
 SELECT pg_temp.must_fail('Khoá cờ tính năng sai dạng bị từ chối',
   $q$ INSERT INTO platform.feature (key, enabled) VALUES ('Thử nghiệm', true) $q$, '23514');
+INSERT INTO platform.webhook_endpoint (id, name, url, types) VALUES
+  ('15000000-0000-0000-0000-0000000000e1', 'LMS', 'https://lms.example/nhan', '{vn.edu.unilib.loan.created.v1}');
+INSERT INTO platform.webhook_delivery (event_id, endpoint_id) VALUES
+  ('15000000-0000-0000-0000-000000000001', '15000000-0000-0000-0000-0000000000e1');
+SELECT pg_temp.must_fail('Một sự kiện chỉ xếp hàng một lần cho mỗi nơi nhận webhook',
+  $q$ INSERT INTO platform.webhook_delivery (event_id, endpoint_id) VALUES ('15000000-0000-0000-0000-000000000001', '15000000-0000-0000-0000-0000000000e1') $q$, '23505');
+SELECT pg_temp.must_fail('Nơi nhận webhook phải chọn ít nhất một loại sự kiện',
+  $q$ INSERT INTO platform.webhook_endpoint (name, url, types) VALUES ('Trống', 'https://lms.example/nhan', '{}') $q$, '23514');
 SET LOCAL app.tenant_id = '0000000b-0000-0000-0000-000000000000';
 SELECT pg_temp.must_be('Trường 2 không thấy sự kiện hay cờ của trường 1',
-  NOT EXISTS (SELECT FROM platform.outbox) AND NOT EXISTS (SELECT FROM platform.inbox) AND NOT EXISTS (SELECT FROM platform.feature));
+  NOT EXISTS (SELECT FROM platform.outbox) AND NOT EXISTS (SELECT FROM platform.inbox) AND NOT EXISTS (SELECT FROM platform.feature)
+  AND NOT EXISTS (SELECT FROM platform.webhook_endpoint) AND NOT EXISTS (SELECT FROM platform.webhook_delivery));
 INSERT INTO platform.feature (key, enabled) VALUES ('thu_nghiem', false);
 SET LOCAL app.tenant_id = '0000000a-0000-0000-0000-000000000000';
 SELECT pg_temp.must_be('Hai trường đặt cờ độc lập', (SELECT enabled FROM platform.feature WHERE key = 'thu_nghiem'));
+DELETE FROM platform.outbox WHERE id = '15000000-0000-0000-0000-000000000001';
+SELECT pg_temp.must_be('Xoá sự kiện thì lượt gửi webhook của nó cũng mất', NOT EXISTS (SELECT FROM platform.webhook_delivery));
 
 -- Phân vùng nhật ký theo tháng
 RESET ROLE;

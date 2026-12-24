@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { BlockList, isIP } from 'node:net';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
 
 const blocked = new BlockList();
 for (const [network, prefix] of [
@@ -21,6 +21,17 @@ export function isPublicAddress(address: string): boolean {
   if (isIP(address) === 6) return publicV6.check(address, 'ipv6') && !blocked.check(address, 'ipv6');
   return false;
 }
+
+/** Phân giải tên miền cho một kết nối, báo lỗi nếu có địa chỉ nội bộ mà không được phép. */
+export const guardedLookup = (allowPrivate: boolean): LookupFunction => (name, options, callback) =>
+  lookup(name, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error, '', 0);
+    if (!addresses[0] || (!allowPrivate && !addresses.every(({ address }) => isPublicAddress(address)))) {
+      return callback(new Error('Tên miền trỏ tới địa chỉ nội bộ, bị chặn'), '', 0);
+    }
+    if (options.all) (callback as unknown as (e: null, a: typeof addresses) => void)(null, addresses);
+    else callback(null, addresses[0].address, addresses[0].family);
+  });
 
 export interface SafeGetOptions {
   /** Máy chủ nội bộ mà người vận hành đã khai rõ là được phép. */
@@ -50,15 +61,7 @@ export function safeGet(url: URL, { allowPrivate, allowHttp, timeoutMs, maxBytes
         agent: false,
         signal: AbortSignal.timeout(timeoutMs), // cả lượt, không chỉ lúc im lặng
         headers: { accept: 'application/xml, text/xml', 'user-agent': 'UniLib' },
-        lookup: (name, options, callback) =>
-          lookup(name, { ...options, all: true }, (error, addresses) => {
-            if (error) return callback(error, '', 0);
-            if (!addresses[0] || (!allowPrivate && !addresses.every(({ address }) => isPublicAddress(address)))) {
-              return callback(new Error('Tên miền trỏ tới địa chỉ nội bộ, bị chặn'), '', 0);
-            }
-            if (options.all) (callback as unknown as (e: null, a: typeof addresses) => void)(null, addresses);
-            else callback(null, addresses[0].address, addresses[0].family);
-          }),
+        lookup: guardedLookup(allowPrivate),
       },
       (response) => {
         if (response.statusCode !== 200) {
