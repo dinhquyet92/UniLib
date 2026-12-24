@@ -2,6 +2,10 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   poweredByHeader: false,
+  redirects: async () => [
+    // Địa chỉ kiểu DSpace mà LMS dùng khi tài liệu chưa có handle.
+    { source: '/items/:id([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})', destination: '/vi/tai-lieu/:id', statusCode: 301 },
+  ],
   headers: async () => [
     {
       source: '/:path*',

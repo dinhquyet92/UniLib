@@ -24,7 +24,7 @@ export async function asReader<T>(path: string, body?: object): Promise<T> {
 
 export const readings = (instanceId: string) => asReader<Reading[]>(`/v1/instances/${instanceId}/readings`);
 
-export async function readingObject(id: string): Promise<(Reading & { instanceId: string; title: string | null }) | null> {
+export async function readingObject(id: string): Promise<(Reading & { instanceId: string; title: string | null; openUrl: string | null }) | null> {
   if (!UUID.test(id)) return null;
   try {
     return await asReader(`/v1/digital-objects/${id}`);

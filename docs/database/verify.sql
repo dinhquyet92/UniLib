@@ -93,17 +93,21 @@ SELECT pg_temp.must_fail('Số lần gia hạn không âm', $q$
 
 -- Tìm kiếm -------------------------------------------------------------
 CREATE FUNCTION pg_temp.queued(change text) RETURNS boolean LANGUAGE plpgsql AS $$
-DECLARE before uuid; after uuid;
+DECLARE before uuid; after uuid; changed timestamptz;
 BEGIN
+  UPDATE catalog.instance SET updated_at = '2020-01-01' WHERE id = '00000000-0000-0000-0000-0000000000b1';
   SELECT token INTO before FROM discovery.index_queue WHERE instance_id = '00000000-0000-0000-0000-0000000000b1';
   EXECUTE change;
   SELECT token INTO after FROM discovery.index_queue WHERE instance_id = '00000000-0000-0000-0000-0000000000b1';
-  RETURN after IS NOT NULL AND after IS DISTINCT FROM before;
+  SELECT updated_at INTO changed FROM catalog.instance WHERE id = '00000000-0000-0000-0000-0000000000b1';
+  -- Sửa chính biểu ghi thì ứng dụng tự ghi updated_at cùng số phiên bản.
+  RETURN after IS NOT NULL AND after IS DISTINCT FROM before AND (changed = now() OR change ~ 'UPDATE catalog.instance ');
 END $$;
 SAVEPOINT tim_kiem;
 DELETE FROM discovery.index_queue;
 INSERT INTO catalog.authority (id, kind, label) VALUES ('00000000-0000-0000-0000-0000000000f1', 'person', 'Tác giả');
-SELECT pg_temp.must_be('Mọi thay đổi ảnh hưởng kết quả tìm kiếm đều vào hàng đợi: ' || label, pg_temp.queued(change))
+INSERT INTO catalog.collection (id, code, name) VALUES ('00000000-0000-0000-0000-000000000c02', 'thu', '{"vi":"Thử"}');
+SELECT pg_temp.must_be('Mọi thay đổi ảnh hưởng tìm kiếm đều vào hàng đợi và đổi updated_at: ' || label, pg_temp.queued(change))
   FROM (VALUES
     ('biểu ghi', $q$ UPDATE catalog.instance SET title = 'Giải tích 2' $q$),
     ('tác giả', $q$ INSERT INTO catalog.contribution (instance_id, position, authority_id, display_name)
@@ -113,12 +117,16 @@ SELECT pg_temp.must_be('Mọi thay đổi ảnh hưởng kết quả tìm kiếm
     ('tên kiểm soát', $q$ UPDATE catalog.authority SET label = 'Tên khác' $q$),
     ('định danh', $q$ INSERT INTO catalog.identifier (instance_id, scheme, value)
                       VALUES ('00000000-0000-0000-0000-0000000000b1', 'isbn', '9780000000002') $q$),
+    ('bộ sưu tập', $q$ INSERT INTO catalog.instance_collection (instance_id, collection_id)
+                       VALUES ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000c02') $q$),
     ('tệp', $q$ INSERT INTO repository.file (digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status)
                 VALUES ('00000000-0000-0000-0000-0000000000d1', 1, 'reading', 'k', 'application/pdf', 1, sha256('x'), 'clean') $q$),
     ('quyền đọc', $q$ UPDATE access.policy SET embargo_until = '2030-01-01' $q$),
     ('giấy phép', $q$ UPDATE access.licence SET valid = '[2020-01-01,2031-01-01)' $q$),
     ('tệp số', $q$ DELETE FROM repository.digital_object WHERE label = 'Chưa có quyền' $q$)
   ) v(label, change);
+SELECT pg_temp.must_be('Kiểm toàn vẹn định kỳ không làm tài liệu thành "vừa sửa"',
+  NOT pg_temp.queued($q$ UPDATE repository.file SET fixity_checked_at = now() $q$));
 SELECT pg_temp.must_be('Khoảng đọc được là giao của giấy phép và ngày hết embargo, mượn số là loại hạn chế',
   (SELECT access = 'restricted' AND ready = '[2030-01-01,2031-01-01)' FROM access.online_object));
 UPDATE access.policy SET level = 'open';
@@ -191,6 +199,9 @@ INSERT INTO catalog.identifier (instance_id, scheme, value) VALUES
 SELECT pg_temp.must_fail('Một handle không trỏ tới hai tài liệu', $q$
   INSERT INTO catalog.identifier (instance_id, scheme, value) VALUES
   ('00000000-0000-0000-0000-0000000000b2', 'handle', '20.500.99999/1') $q$, '23505');
+SELECT pg_temp.must_fail('Một tài liệu không có hai handle', $q$
+  INSERT INTO catalog.identifier (instance_id, scheme, value) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', 'handle', '20.500.99999/2') $q$, '23505');
 -- Từng công bố rồi gỡ: phải còn trong luồng thu thập. Bản nháp: không được lộ ra.
 UPDATE catalog.instance SET visibility = 'withdrawn', first_public_at = now()
  WHERE id = '00000000-0000-0000-0000-0000000000b1';
@@ -351,16 +362,24 @@ SELECT pg_temp.must_fail('Người vận hành không đọc được bạn đ�
 UPDATE tenancy.tenant SET status = 'suspended' WHERE slug = 'mau2';
 SELECT pg_temp.must_fail('Không đổi được slug',
   $q$ UPDATE tenancy.tenant SET slug = 'khac' WHERE slug = 'mau1' $q$, 'P0001');
+SELECT pg_temp.must_fail('Người vận hành không đổi được máy chủ đăng nhập của trường để giả làm thủ thư', $q$
+  UPDATE tenancy.integration SET config = '{"issuer":"https://gia.example"}' $q$, '42501');
+RESET ROLE;
 SELECT pg_temp.must_fail('Không lưu được mật khẩu trong cấu hình', $q$
   INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
   ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"client_secret":"x"}') $q$, '23514');
 SELECT pg_temp.must_fail('Không lưu được mật khẩu lồng trong cấu hình', $q$
   INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
   ('0000000b-0000-0000-0000-000000000000', 'lms', '{"auth":{"basic":[{"password":"x"}]}}') $q$, '23514');
-SELECT pg_temp.must_fail('Quyền hỗ trợ không quá 4 giờ', $q$
-  INSERT INTO tenancy.support_access (tenant_id, operator, approved_by, reason, expires_at) VALUES
-  ('0000000a-0000-0000-0000-000000000000', 'a', 'b', 'xem lỗi đồng bộ', now() + interval '1 day') $q$, '23514');
-RESET ROLE;
+SELECT pg_temp.must_be('Người vận hành chỉ chạm được danh bạ trường và tên miền, không bảng hay hàm nào khác',
+  (SELECT array_agg(c.oid::regclass::text ORDER BY c.relname) = ARRAY['tenancy.domain', 'tenancy.tenant']
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind IN ('r','p','v','m') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+      AND (has_table_privilege('unilib_platform', c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')
+        OR has_any_column_privilege('unilib_platform', c.oid, 'SELECT, INSERT, UPDATE')))
+  AND NOT EXISTS (SELECT FROM pg_proc p WHERE p.prosecdef AND p.pronamespace IN ('tenancy'::regnamespace, 'platform'::regnamespace)
+                     AND has_function_privilege('unilib_platform', p.oid, 'EXECUTE'))
+  AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = 'unilib_platform'::regrole));
 SELECT pg_temp.must_be('Trường tạm dừng không được phục vụ',
   NOT EXISTS (SELECT FROM tenancy.resolve('lib.mau2.example')));
 

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { ObjectMissingError, ObjectStorage } from '@unilib/storage';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { Api, type Grant, type GrantRequest } from './api.js';
@@ -16,6 +16,14 @@ export interface GatewayOptions {
 /** Trình đọc xin từng dải nhỏ. Lấy một lần cả tệp phải đi đường tải về, có kiểm quyền riêng. */
 const MAX_CHUNK = 4 * 1024 * 1024;
 const DEVICE_SECONDS = 12 * 3600;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** Ai gọi cũng được: không cần đến từ cổng của trường. */
+    readonly open?: boolean;
+  }
+}
 
 /**
  * Phát nội dung số từ tên miền riêng của từng trường (docs/01 mục 1.8). Trình duyệt chỉ
@@ -50,6 +58,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
     });
     const hosts = await api.webHosts(request.headers.host ?? '');
     if (!hosts) return reply.code(404).send({ reason: 'not_found' });
+    if (request.routeOptions.config.open) return;
     const { origin } = request.headers;
     if (!origin || !allowed(origin, hosts, options.allowHttp)) return reply.code(403).send({ reason: 'origin' });
     void reply.headers({
@@ -111,10 +120,34 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
       bytes: Number.MAX_SAFE_INTEGER,
     });
     if (!grant.ok) return refuse(reply, grant);
-    const name = `${grant.fileName.replace(/\.pdf$/, '').slice(0, 150)}.pdf`;
-    const plain = name.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replaceAll('Đ', 'D').replace(/[^\w .-]+/g, '_');
-    return send(reply, grant, null,
-      `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
+    return send(reply, grant, null, attachment(`${grant.fileName.replace(/\.pdf$/, '').slice(0, 150)}.pdf`));
+  });
+
+  /**
+   * Tệp mở, theo đúng địa chỉ của DSpace vì LMS tự dựng địa chỉ này. Ở tên miền kho, proxy chỉ chuyển riêng
+   * đường dẫn này tới đây; phần còn lại của /server do API trả lời. Quyền hỏi lại mỗi lần nên gỡ là dừng ngay.
+   */
+  app.route<{ Params: { id: string } }>({
+    method: ['GET', 'HEAD'], url: '/server/api/core/bitstreams/:id/content', exposeHeadRoute: false, config: { open: true },
+    handler: async (request, reply) => {
+      const grant = UUID.test(request.params.id)
+        ? await api.publicFile(request.headers.host ?? '', request.params.id)
+        : { ok: false as const, status: 404, reason: 'not_found' };
+      if (!grant.ok) return refuse(reply, grant);
+      const etag = `"${createHash('sha256').update(grant.key).digest('base64url').slice(0, 27)}"`;
+      const { range: asked, 'if-range': version } = request.headers;
+      // Thư viện vừa thay tệp, hoặc xin nhiều dải một lúc: gửi lại cả tệp, chuẩn HTTP cho phép.
+      const range = asked?.includes(',') || (version && version !== etag) ? null : parseRange(asked, grant.size);
+      void reply.headers({ 'accept-ranges': 'bytes', etag });
+      if (range === 'invalid') return reply.code(416).header('content-range', `bytes */${grant.size}`).send({ reason: 'range' });
+      if (range) void reply.code(206).header('content-range', `bytes ${range[0]}-${range[1]}/${grant.size}`);
+      if (request.method === 'HEAD') {
+        return reply.type(grant.mediaType).headers({
+          'content-length': range ? range[1] - range[0] + 1 : grant.size, 'content-disposition': attachment(grant.fileName),
+        }).send();
+      }
+      return send(reply, grant, range, attachment(grant.fileName));
+    },
   });
 
   return app;
@@ -138,6 +171,13 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
       throw error;
     }
   }
+}
+
+/** Tên tiếng Việt cho trình duyệt mới, tên không dấu cho phần mềm cũ. */
+function attachment(name: string): string {
+  const plain = name.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replaceAll('Đ', 'D').replace(/[^\w .-]+/g, '_');
+  const full = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${plain}"; filename*=UTF-8''${full}`;
 }
 
 function refuse(reply: FastifyReply, grant: Extract<Grant, { ok: false }>) {

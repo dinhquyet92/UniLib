@@ -94,21 +94,15 @@ Nhánh `claude/sua-luoc-do` xếp trên PR số 4 rồi PR số 5, và đã gộ
 |---|---|---|
 | 1. Phân vùng `audit_log` | Đã sửa | Bỏ phân vùng DEFAULT. Worker gọi `platform.ensure_audit_partitions()` lúc khởi động và mỗi 6 giờ, giữ sẵn 3 tháng tới, báo lỗi khi thiếu ([mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân)). Hàm không có tham số, ranh giới tháng theo UTC, chạy cùng lúc được và không chặn người đang ghi. **Chưa có** việc tự gỡ phân vùng quá 24 tháng |
 | 2. `purge_tenant` và sổ phí phạt | Đã sửa | Phải xuất sau khi đóng trường, và không có dòng nào ghi sau lần xuất. Lệnh `dist/export.js` xuất sổ phí phạt, nhật ký rồi ghi `exported_at`; quy trình ở [mục 9.6](09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường). Đã kiểm với các bảng của Biên mục và Trình đọc |
-| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Chưa có mã nào cấp handle, nên chưa cần đổi |
+| 3. Khoá dòng đếm handle | Chưa sửa cấu trúc | Đã ghi chú trong `schema.sql`: gọi trong giao dịch ngắn riêng. Công bố từng cuốn và cấp bù (mỗi lần 200 cuốn) đều là giao dịch ngắn, nên chưa cần đổi. Nhập hàng loạt sau này cũng phải chia lô như vậy |
 | 4. `active_tenants()` | Đã sửa | Vai trò `unilib_worker` riêng cho worker và lệnh vận hành. API không còn quyền này |
 | 5. Quyền bảng tạo sau | Đã sửa | `ALTER DEFAULT PRIVILEGES`, áp dụng khi migration chạy bằng cùng tài khoản đã nạp `schema.sql` |
-| 6. `support_access` | Chờ quyết định | Xem [mục 11.6](#116-cần-người-dùng-quyết). Mục 9.5 đã ghi rõ là chưa có |
+| 6. `support_access` | Đã chốt và làm | Bỏ bảng này: không có lối vào riêng. Hỗ trợ kỹ thuật dùng vai trò do trường cấp, có hạn ([mục 9.5](09-nhieu-truong.md#95-ai-quản-lý)). `unilib_platform` cũng không còn sửa được cấu hình đăng nhập |
 | 7. CHECK `integration`, `loan` | Đã sửa | Khoá bí mật ở mọi cấp; `returned_at >= checked_out_at`, `renewals >= 0`. Có kiểm tra |
 | 7. Giãn cách khi máy chủ định danh hỏng | Đã sửa | Hỏng lần đầu thì thử lại ngay; hỏng liên tiếp thì nghỉ 1, 2, 4... tới 30 giây và báo 503 luôn. Áp dụng cho cả tài liệu khám phá và bộ khoá ký |
 | 7. `hold` ở trạng thái `ready` | Chưa sửa | Làm cùng mượn trả bản in, vì luật nằm ở luồng mượn |
 | 7. `worker_slots` | Chưa dùng | Worker vẫn đi lần lượt, mỗi trường một lô mỗi lượt. Làm khi có trường nhập nhiều tới mức trường khác phải chờ |
 
-## 11.6. Cần người dùng quyết
+## 11.6. Đã chốt: tệp xuất không mã hoá
 
-**Người vận hành vào dữ liệu của trường khi hỗ trợ kỹ thuật bằng cách nào?** `tenancy.support_access` ghi được ai duyệt, lý do và hạn 4 giờ, nhưng chưa mở được cửa nào.
-
-| Cách | Được | Mất |
-|---|---|---|
-| Hàm trong CSDL, chỉ mở khi có dòng còn hạn | Hết hạn là tự đóng; có dấu vết ngay trong hệ thống | Thêm một hàm bỏ qua được ranh giới trường, phải duyệt kỹ |
-| Tài khoản khẩn cấp lấy từ Vault, ngoài CSDL | Không thêm mã | Phải có Vault; hạn 4 giờ do quy trình giữ, không do CSDL |
-| Không vào dữ liệu; nhân viên của trường chia sẻ màn hình | An toàn nhất, không phải làm gì | Lỗi khó thì xử lý lâu |
+Khi một trường rời đi, lệnh xuất ghi sổ phí phạt và nhật ký ra tệp thường, không mã hoá. Người vận hành chạy lệnh đọc được tệp này; đây là ngoại lệ được chấp nhận của quy tắc ở [mục 9.5](09-nhieu-truong.md#95-ai-quản-lý), để quy trình đơn giản.

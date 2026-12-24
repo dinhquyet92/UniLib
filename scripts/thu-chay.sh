@@ -25,7 +25,7 @@ q -d postgres -c "CREATE DATABASE $db"
 q -d "$db" -f schema.sql
 q -d "$db" -f verify.sql 2>&1 | tee /tmp/$db.log | grep -E 'SAI|ERROR' && exit 1
 echo "verify.sql: $(grep -c 'OK  ' /tmp/$db.log) kiểm tra đạt"; rm -f /tmp/$db.log
-q -d "$db" -v ma=$ma1 -v ten='Trường Đại học [TÊN TRƯỜNG]' -v ten_mien=lib.truong1.example \
+q -d "$db" -v ma=$ma1 -v ten='Trường Đại học [TÊN TRƯỜNG]' -v ten_mien=lib.truong1.example -v tien_to=20.500.99999 \
   -f seed-truong-dau-tien.sql
 
 pw=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
@@ -33,7 +33,7 @@ q -d "$db" -c "CREATE ROLE $db LOGIN PASSWORD '$pw' IN ROLE unilib_app" -c "CREA
 export DATABASE_URL="postgres://$db:$pw@${PGHOST:-127.0.0.1}:${PGPORT:-5432}/$db"
 # Worker và lệnh nạp tệp đi qua mọi trường nên dùng tài khoản riêng; API không có quyền đó.
 export WORKER_DATABASE_URL="${DATABASE_URL/$db:/${db}_w:}"
-export MEDIA_PORT=3997 MEDIA_GATEWAY_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+export WEB_PORT=3998 MEDIA_PORT=3997 REPO_PORT=3995 MEDIA_GATEWAY_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 PORT=3999 ALLOW_HTTP=1 TRUSTED_PROXIES=127.0.0.1 node ../../apps/api/dist/main.js &
 api=$!
 # Giả làm hệ thống đã chạy tới tháng cuối cùng còn phân vùng nhật ký: worker phải tự tạo lại.

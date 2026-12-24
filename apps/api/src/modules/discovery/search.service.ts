@@ -49,9 +49,14 @@ export class SearchService {
     private readonly search: OpenSearch | null,
   ) {}
 
+  /** Chỉ mã và số đếm. Bên gọi đọc lại nội dung từ PostgreSQL. */
+  async find(request: SearchRequest): Promise<Found> {
+    return (await this.indexed(request)) ?? (await this.simple(request));
+  }
+
   async run(request: SearchRequest) {
     const query = words(request.q);
-    const found = (await this.indexed(request)) ?? (await this.simple(request));
+    const found = await this.find(request);
 
     // Chỉ mục chỉ cho biết mã. Mọi thứ hiển thị đọc lại từ PostgreSQL qua RLS, nên tài liệu
     // vừa gỡ, hay một chỉ mục sai, không làm lộ được nội dung.
@@ -135,14 +140,14 @@ export class SearchService {
     }
   }
 
-  private async simple({ q, page }: SearchRequest): Promise<Found> {
+  private async simple({ q, page, pageSize = PAGE_SIZE, scope = { collection: null, digital: false } }: SearchRequest): Promise<Found> {
     // Câu truy vấn dự phòng phải quét danh mục. Chặn số chạy cùng lúc để không kéo sập
     // luôn quầy mượn trả, vốn dùng chung CSDL.
     if (this.simpleRunning >= MAX_SIMPLE) throw new ServiceUnavailableException('Tìm kiếm đang quá tải');
     this.simpleRunning++;
     try {
       const { ids, total } = await this.catalog.simpleSearch(
-        words(q), identifierForms(q), PAGE_SIZE, (page - 1) * PAGE_SIZE,
+        words(q), identifierForms(q), scope, pageSize, (page - 1) * pageSize,
       );
       return { ids, total, mode: 'simple', facets: null };
     } catch (error) {

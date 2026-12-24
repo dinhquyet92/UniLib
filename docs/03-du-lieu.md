@@ -1,7 +1,7 @@
 # 3. Dữ liệu
 
 Lược đồ lõi: [`database/schema.sql`](database/schema.sql). Đã nạp và kiểm tra trên PostgreSQL 18.7 bằng
-[`database/verify.sql`](database/verify.sql) (93/93 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
+[`database/verify.sql`](database/verify.sql) (97/97 kiểm tra đạt). Mọi trường dùng chung CSDL này: mỗi bảng có `tenant_id` và RLS, danh bạ các trường ở schema `tenancy` ([tài liệu 9](09-nhieu-truong.md)). Sơ đồ dưới đây bỏ qua `tenant_id` cho dễ đọc. Đây là phần lõi; `acquisition`, `analytics`, `notification` và `assistant`
 được thiết kế chi tiết khi tới giai đoạn của chúng.
 
 Chạy lại trên một CSDL trống (PostgreSQL 18 trở lên, tài khoản superuser):
@@ -68,7 +68,7 @@ Kiểm tra ở tầng ứng dụng không đủ khi có hai yêu cầu đến c�
 | Không vượt số bản số đồng thời | `access.borrow_digital()`, khoá dòng `policy` |
 | Hai lượt tải không nhận cùng một số phiên bản | Chỉ mục duy nhất một phần trên `repository.upload` |
 | Gọi mượn hai lần không tạo hai lượt | Trả về lượt đang mở |
-| Một handle chỉ trỏ tới một tài liệu | Chỉ mục duy nhất một phần |
+| Một handle chỉ trỏ tới một tài liệu, một tài liệu chỉ có một handle | Hai chỉ mục duy nhất một phần |
 | Đã công bố thì luôn còn dấu vết để báo "đã gỡ" | `CHECK` trên `first_public_at` |
 | Không đặt chồng phòng | Ràng buộc loại trừ trên khoảng thời gian |
 | Không công bố khi chưa đồng ý bản quyền | `CHECK` trên `submission` |

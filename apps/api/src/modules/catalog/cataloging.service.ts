@@ -3,6 +3,7 @@ import type { Principal } from '../../auth/public.js';
 import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { audit, history } from './audit.js';
+import { assignHandle } from './handles.js';
 import { findDuplicates } from './duplicates.js';
 import { normalizeIsbn } from './identifiers.js';
 import { ItemEditor } from './item-editor.js';
@@ -122,6 +123,7 @@ export class CatalogingService {
            SET visibility = ${to}, version = version + 1, updated_at = now(),
                first_public_at = CASE WHEN ${to} = 'public' THEN coalesce(first_public_at, now()) ELSE first_public_at END
          WHERE id = ${id}`);
+      if (to === 'public') await assignHandle(tx, id);
       await audit(tx, actorOf(user), to === 'public' ? 'catalog.instance.publish' : 'catalog.instance.withdraw', id, {});
       return this.view(tx, await this.load(tx, id), user);
     });

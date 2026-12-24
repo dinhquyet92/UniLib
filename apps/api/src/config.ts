@@ -11,8 +11,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     clamd: { host: env.CLAMD_HOST || '127.0.0.1', port: positive('CLAMD_PORT', env.CLAMD_PORT, 3310) },
     /** Khoá chung với media-gateway. Không đặt: không ai hỏi được quyền phát tệp. */
     mediaGatewayKey: secret('MEDIA_GATEWAY_KEY', env.MEDIA_GATEWAY_KEY),
-    /** Cổng của media-gateway trên máy phát triển. Máy thật để trống, dùng 443. */
-    mediaPort: env.MEDIA_PORT ? positive('MEDIA_PORT', env.MEDIA_PORT, 0) : null,
+    /** Cổng của cổng web, media-gateway và tên miền kho trên máy phát triển. Máy thật để trống, dùng 443. */
+    ports: { web: port('WEB_PORT', env.WEB_PORT), media: port('MEDIA_PORT', env.MEDIA_PORT), repo: port('REPO_PORT', env.REPO_PORT) },
     /** Địa chỉ proxy và cổng web, cách nhau bằng dấu phẩy. Trống: không tin X-Forwarded-For của ai. */
     trustedProxies: (env.TRUSTED_PROXIES ?? '').split(',').map((part) => part.trim()).filter(Boolean),
     /** Quá số trang này trong một giờ thì phát chậm lại, quá gấp đôi thì ngừng phát. */
@@ -21,6 +21,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     allowHttp: env.ALLOW_HTTP === '1',
   };
 }
+
+const port = (name: string, raw: string | undefined) => (raw ? positive(name, raw, 0) : null);
 
 function secret(name: string, raw: string | undefined): string | null {
   if (!raw) return null;
