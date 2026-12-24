@@ -412,6 +412,23 @@ SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vư
   (SELECT count(*) FROM iam.person) = 1);
 RESET ROLE;
 
+-- Tài khoản chưa khớp (docs/18, mục 18.3) ---------------------------------------------------------
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-X', 'not_found');
+SELECT pg_temp.must_fail('Mỗi tài khoản đăng nhập chỉ có một dòng đang chờ', $q$
+  INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-Y', 'conflict') $q$, '23505');
+SELECT pg_temp.must_fail('Đã xử lý thì phải có thời điểm, và ngược lại', $q$
+  UPDATE iam.account_mismatch SET resolution = 'dismissed' WHERE idp_subject = 'sub-x' $q$, '23514');
+UPDATE iam.account_mismatch SET resolution = 'dismissed', resolved_at = now() WHERE idp_subject = 'sub-x';
+INSERT INTO iam.account_mismatch (idp_subject, code, kind) VALUES ('sub-x', 'SV-X', 'not_found');
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Đóng dòng cũ thì mở được dòng mới; trường khác không thấy',
+  (SELECT count(*) FROM iam.account_mismatch) = 0);
+RESET ROLE;
+SELECT pg_temp.must_be('Có hai dòng của tài khoản đó ở trường 1, một đã đóng',
+  (SELECT count(*) FILTER (WHERE resolved_at IS NULL) = 1 AND count(*) = 2 FROM iam.account_mismatch WHERE idp_subject = 'sub-x'));
+
 -- Nhật ký kiểm toán: phân vùng theo tháng -----------------------------------------------------
 SELECT pg_temp.must_be('Nhật ký có chỗ ghi cho tháng này và 3 tháng tới', platform.audit_months_ahead() = 3);
 -- Giả làm lúc sắp hết chỗ: gỡ hai tháng cuối.

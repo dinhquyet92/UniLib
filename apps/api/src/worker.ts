@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.js';
 import { ReadSessions } from './modules/access/public.js';
+import { AccountIssues } from './modules/accounts/public.js';
 import { Handles } from './modules/catalog/public.js';
 import { Indexer } from './modules/discovery/public.js';
 import { UploadWorker } from './modules/repository/public.js';
@@ -46,6 +47,7 @@ console.log('UniLib worker: đang chạy');
 app.get(UploadWorker, { strict: false }).start(); // vòng riêng: quét tệp lớn không bắt chỉ mục chờ; app.close() dừng nó
 const sessions = app.get(ReadSessions, { strict: false });
 const handles = app.get(Handles, { strict: false });
+const accountIssues = app.get(AccountIssues, { strict: false });
 const audit = app.get(AuditPartitions);
 let cleanUpAt = 0;
 let auditAt = 0;
@@ -62,9 +64,10 @@ while (!stopping) {
     cleanUpAt = Date.now() + CLEAN_UP_MS;
     const failures = await runner.forEach(async () => {
       await sessions.cleanUp();
+      await accountIssues.cleanUp(); // xoá tài khoản chưa khớp đã xử lý quá 90 ngày
       while (!stopping && (await handles.fill()) > 0); // trường vừa có tiền tố handle
     }).catch((error) => [{ tenant: { slug: 'mọi trường' }, error }]);
-    for (const { tenant, error } of failures) console.error('Dọn phiên đọc, cấp handle lỗi:', tenant.slug, (error as Error).message);
+    for (const { tenant, error } of failures) console.error('Dọn phiên đọc, tài khoản chưa khớp, cấp handle lỗi:', tenant.slug, (error as Error).message);
   }
   let done = 0;
   try {

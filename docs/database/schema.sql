@@ -171,6 +171,32 @@ CREATE TABLE iam.role_grant (                -- vai trò nghiệp vụ, có ph�
   FOREIGN KEY (tenant_id, granted_by) REFERENCES iam.person
 );
 
+-- Lần đăng nhập không nối được với hồ sơ nào (docs/18, mục 18.3): mã trong token không có trong iam.person,
+-- hoặc mã đó đã nối với một tài khoản đăng nhập khác. Mỗi tài khoản đăng nhập có tối đa một dòng đang chờ;
+-- đăng nhập lại thì cập nhật dòng đó. Tên và email lấy từ ID token, chỉ để thủ thư nhận ra người.
+CREATE TABLE iam.account_mismatch (
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  idp_subject   text NOT NULL,
+  code          text NOT NULL,
+  kind          text NOT NULL CHECK (kind IN ('not_found','conflict')),
+  claimed_name  text,
+  claimed_email text,
+  first_seen    timestamptz NOT NULL DEFAULT now(),
+  last_seen     timestamptz NOT NULL DEFAULT now(),
+  attempts      integer NOT NULL DEFAULT 1 CHECK (attempts > 0),
+  resolution    text CHECK (resolution IN ('linked','relinked','auto_linked','dismissed')),
+  resolved_at   timestamptz,
+  resolved_by   uuid,                        -- NULL khi tự nối được ở lần đăng nhập sau
+  person_id     uuid,                        -- hồ sơ đã nối, nếu có
+  note          text CHECK (length(note) <= 500),
+  CHECK ((resolution IS NULL) = (resolved_at IS NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, resolved_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE SET NULL (person_id)
+);
+CREATE UNIQUE INDEX account_mismatch_open ON iam.account_mismatch (tenant_id, idp_subject) WHERE resolved_at IS NULL;
+
 -- ============================================================ CATALOG
 CREATE SCHEMA catalog;
 
