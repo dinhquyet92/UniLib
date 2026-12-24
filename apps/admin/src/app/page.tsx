@@ -1,9 +1,12 @@
 import { redirect } from 'next/navigation';
 import { Crest } from '../components/shell';
-import { ROLE as PATRON_RECORDS } from '../lib/account-issues';
-import { TENANT_ADMIN } from '../lib/tenant-admin';
+import { FEATURES } from '../features.generated';
 import { loginReady, me } from '../lib/auth';
 import { brand } from '../lib/brand';
+import { byOrder, holds } from '../lib/feature';
+
+const HOMES = FEATURES.flatMap(({ home }) => home ?? []).sort(byOrder);
+const WORK = HOMES.map(({ work }) => work).join(', ').replace(/, ([^,]*)$/, ' hay $1');
 
 const PROBLEMS: Record<string, string> = {
   loi: 'Chưa đăng nhập được vì máy chủ định danh đang gặp lỗi. Hãy thử lại sau ít phút.',
@@ -16,12 +19,8 @@ const PROBLEMS: Record<string, string> = {
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ 'dang-nhap': code }, ready, look] = await Promise.all([searchParams, loginReady(), brand()]);
   const user = ready ? await me() : null;
-  if (user?.roles.some(({ role }) => role === 'cataloger')) redirect('/bien-muc');
-  if (user?.roles.some(({ role }) => role === 'course_reserves')) redirect('/hoc-lieu');
-  if (user?.roles.some(({ role }) => role === 'circulation_desk' || role === 'circulation_manager')) redirect('/quay');
-  if (user?.roles.some(({ role }) => role === 'repository_manager')) redirect('/luan-van');
-  if (user?.roles.some(({ role }) => role === PATRON_RECORDS)) redirect('/tai-khoan-chua-khop');
-  if (user?.roles.some(({ role }) => role === TENANT_ADMIN)) redirect('/cau-hinh/phan-quyen');
+  const first = user && HOMES.find(({ roles }) => holds(user, roles));
+  if (first) redirect(first.href);
   const problem = typeof code === 'string' ? PROBLEMS[code] : undefined;
   return (
     <main className="center">
@@ -34,7 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       {user && (
         <>
           <p className="alert" role="alert">
-            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục, mượn trả, luận văn, học liệu, quản lý tài khoản bạn đọc hay quản trị trường. Hãy liên hệ người quản trị thư viện của trường.
+            {`${user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền ${WORK}. Hãy liên hệ người quản trị thư viện của trường.`}
           </p>
           <form action="/api/auth/logout" method="post"><button type="submit">Đăng xuất</button></form>
         </>

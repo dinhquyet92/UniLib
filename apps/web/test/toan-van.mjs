@@ -66,15 +66,17 @@ export async function toanVan({ hosts: [A, B], slugs, secrets, sql, idp, port, s
     const results = (page) => page.locator('.result-list > li');
     const hit = (page, title) => results(page).filter({ hasText: title }).locator('.in-text');
 
-    // Worker đang chạy tự đưa trang vào chỉ mục; chờ tới khi tìm thấy.
+    // Worker đưa trang vào chỉ mục sau tối đa khoảng 3 giây (nghỉ 2 giây một lượt, OpenSearch làm mới mỗi giây): tìm lại tới khi thấy.
+    const findIn = async (page, q, title) => {
+      for (let tries = 0; ; tries++) {
+        await page.goto(url(A, `/vi/tim-kiem?q=${encodeURIComponent(q)}`));
+        if (await hit(page, title).count()) return;
+        assert.ok(tries < 60, `chỉ mục trang chưa có “${title}” sau 60 giây`);
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+      }
+    };
     const guest = await visitor(null);
-    const find = (q) => guest.goto(url(A, `/vi/tim-kiem?q=${encodeURIComponent(q)}`));
-    for (let tries = 0; ; tries++) {
-      await find('sông Cửu Long');
-      if (await hit(guest, 'Giao thức tiết kiệm').count()) break;
-      assert.ok(tries < 60, 'chỉ mục trang chưa có bản quét sau 60 giây');
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-    }
+    await findIn(guest, 'sông Cửu Long', 'Giao thức tiết kiệm');
     const shown = hit(guest, 'Giao thức tiết kiệm');
     assert.match(await shown.innerText(), /Khớp ở trang 1/);
     assert.equal(await shown.locator('mark').first().innerText(), 'sông Cửu Long');
@@ -99,8 +101,7 @@ export async function toanVan({ hosts: [A, B], slugs, secrets, sql, idp, port, s
 
     // Bạn đọc đã đăng nhập: tìm được cả trong nội dung tài liệu chỉ thành viên đọc.
     const member = await visitor('SV-1');
-    await member.goto(url(A, `/vi/tim-kiem?q=${encodeURIComponent('Đồng Tháp')}`));
-    await hit(member, 'Báo cáo nội bộ').waitFor();
+    await findIn(member, 'Đồng Tháp', 'Báo cáo nội bộ');
     // Trường B không thấy gì của trường A.
     await member.goto(url(B, `/vi/tim-kiem?q=${encodeURIComponent('Đồng Tháp')}`));
     assert.equal(await results(member).count(), 0);

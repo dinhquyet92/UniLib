@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { makeBook } from '../../web/test/doc-online.mjs';
+import { makeBook } from '../../../web/test/doc-online.mjs';
 
 /** ZIP nén deflate như công cụ nén của máy tính. */
 function zip(files) {
@@ -49,7 +49,7 @@ function zip(files) {
   return Buffer.concat([...locals, directory, end]);
 }
 
-export async function tienIch({ browser, open, staff, shot, sql, slug, web, webPort, admin, adminPort, secrets, recordWithCopies }) {
+export default async function tienIch({ browser, open, staff, shot, sql, slug, web, webPort, admin, adminPort, secrets, recordWithCopies }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
   // Thủ thư được trường cấp thêm vai trò quản trị trường.
   sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role)

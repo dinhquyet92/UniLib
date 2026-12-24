@@ -1,31 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Me } from '../lib/auth';
-import { ROLE as PATRON_RECORDS } from '../lib/account-issues';
-import { TENANT_ADMIN } from '../lib/tenant-admin';
+import { FEATURES } from '../features.generated';
 import { brand } from '../lib/brand';
+import { byOrder, holds } from '../lib/feature';
 
-const CATALOG = ['cataloger'];
-const DESK = ['circulation_desk', 'circulation_manager'];
-/** Mỗi chỗ hiện cho vai trò làm được việc ở đó. Ẩn chỉ để gọn; API vẫn tự xét quyền. */
-const PLACES = [
-  { href: '/bien-muc', label: 'Biểu ghi', roles: CATALOG },
-  { href: '/bien-muc/moi', label: 'Thêm biểu ghi', roles: CATALOG },
-  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', roles: CATALOG },
-  { href: '/bien-muc/nhap-bang-tinh', label: 'Nhập bảng tính', roles: CATALOG },
-  { href: '/bien-muc/bo-suu-tap', label: 'Bộ sưu tập', roles: CATALOG },
-  { href: '/hoc-lieu', label: 'Học liệu', roles: ['course_reserves'] },
-  { href: '/hoc-lieu/nhap', label: 'Nhập tệp học phần', roles: ['course_reserves'] },
-  { href: '/luan-van', label: 'Luận văn', roles: ['repository_manager'] },
-  { href: '/quay', label: 'Mượn sách', roles: DESK },
-  { href: '/quay/tra', label: 'Trả sách', roles: DESK },
-  { href: '/quay/cho-lay', label: 'Sách chờ lấy', roles: DESK },
-  { href: '/quay/luat', label: 'Luật mượn', roles: DESK },
-  { href: '/tai-khoan-chua-khop', label: 'Tài khoản chưa khớp', roles: [PATRON_RECORDS] },
-  { href: '/cau-hinh/phan-quyen', label: 'Phân quyền', roles: [TENANT_ADMIN] },
-  { href: '/cau-hinh/dang-nhap', label: 'Đăng nhập', roles: [TENANT_ADMIN] },
-  { href: '/cau-hinh/nhan-dien', label: 'Nhận diện', roles: [TENANT_ADMIN] },
-  { href: '/cau-hinh/khoa', label: 'Danh mục khoa', roles: [TENANT_ADMIN] },
-];
+/** Mỗi tính năng tự khai mục của mình ở features/<tên>/feature.ts, không thêm vào đây. */
+const PLACES = FEATURES.flatMap(({ nav }) => nav).sort(byOrder);
 
 export function Crest() {
   return (
@@ -45,7 +25,7 @@ export async function Shell({ user, at, children }: { user: Me; at: string; chil
       <nav aria-label="Nghiệp vụ">
         <div className="shell-name"><Crest />{libraryName.vi}</div>
         <ul>
-          {PLACES.filter(({ roles }) => user.roles.some(({ role }) => roles.includes(role))).map(({ href, label }) => (
+          {PLACES.filter(({ roles }) => holds(user, roles)).map(({ href, label }) => (
             <li key={href}><a href={href} aria-current={href === at ? 'page' : undefined}>{label}</a></li>
           ))}
         </ul>

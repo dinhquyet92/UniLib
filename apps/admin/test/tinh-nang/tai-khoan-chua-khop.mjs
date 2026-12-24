@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export async function taiKhoanChuaKhop({ open, shot, web, webPort, admin, adminPort, slug, sql, idp }) {
+export default async function taiKhoanChuaKhop({ open, shot, web, webPort, admin, adminPort, slug, sql, idp }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
   const oldSub = randomUUID();
   sql(`INSERT INTO iam.person (tenant_id, external_id, full_name, idp_subject) VALUES

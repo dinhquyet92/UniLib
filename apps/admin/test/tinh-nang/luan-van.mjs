@@ -2,9 +2,9 @@
 // giảng viên hướng dẫn trả lại rồi đồng ý; thủ thư kho số duyệt, đặt quyền đọc và công bố; bạn đọc tìm thấy.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { makePdf } from '../../api/test/pdf.mjs';
+import { makePdf } from '../../../api/test/pdf.mjs';
 
-export async function luanVan({ open, shot, web, webPort, admin, adminPort, slug, sql, idp }) {
+export default async function luanVan({ open, shot, web, webPort, admin, adminPort, slug, sql, idp }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
   const email = `gv-lv@${slug}.example`;
   sql(`INSERT INTO iam.person (tenant_id, external_id, full_name, email) VALUES
