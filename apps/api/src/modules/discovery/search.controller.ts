@@ -9,7 +9,14 @@ type Raw = Record<string, string | string[] | undefined>;
 export class SearchController {
   constructor(@Inject(SearchService) private readonly search: SearchService) {}
 
-  /** ?q=&kind=thesis&period=recent&lang=vi&ready=1&sort=newest&page=2; kind, period, lang lặp lại được. */
+  /** ?q=giao+tr. Câu ngắn quá, dài quá: danh sách rỗng, không báo lỗi. */
+  @Get('suggest')
+  @Access('public')
+  suggest(@Query('q') q: unknown) {
+    return this.search.suggest(typeof q === 'string' ? q : '');
+  }
+
+  /** ?q=&kind=thesis&period=recent&lang=vi&unit=CNTT&ready=1&sort=newest&page=2; kind, period, lang, unit lặp lại được. */
   @Get()
   @Access('public')
   run(@Query() raw: Raw) {
@@ -34,6 +41,7 @@ export class SearchController {
       kinds: many<KindGroup>('kind', (v) => Object.hasOwn(KINDS, v)),
       periods: many<Period>('period', (v) => Object.hasOwn(periods(), v)),
       languages: many('lang', (v) => /^[a-z]{2,3}$/.test(v)),
+      units: many('unit', (v) => /^[A-Za-z0-9._-]{1,30}$/.test(v)),
       ready: one('ready') === '1',
       sort,
       page,

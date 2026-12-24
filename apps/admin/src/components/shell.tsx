@@ -11,6 +11,8 @@ const PLACES = [
   { href: '/bien-muc', label: 'Biểu ghi', roles: CATALOG },
   { href: '/bien-muc/moi', label: 'Thêm biểu ghi', roles: CATALOG },
   { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', roles: CATALOG },
+  { href: '/bien-muc/nhap-bang-tinh', label: 'Nhập bảng tính', roles: CATALOG },
+  { href: '/bien-muc/bo-suu-tap', label: 'Bộ sưu tập', roles: CATALOG },
   { href: '/luan-van', label: 'Luận văn', roles: ['repository_manager'] },
   { href: '/quay', label: 'Mượn sách', roles: DESK },
   { href: '/quay/tra', label: 'Trả sách', roles: DESK },
@@ -19,6 +21,8 @@ const PLACES = [
   { href: '/tai-khoan-chua-khop', label: 'Tài khoản chưa khớp', roles: [PATRON_RECORDS] },
   { href: '/cau-hinh/phan-quyen', label: 'Phân quyền', roles: [TENANT_ADMIN] },
   { href: '/cau-hinh/dang-nhap', label: 'Đăng nhập', roles: [TENANT_ADMIN] },
+  { href: '/cau-hinh/nhan-dien', label: 'Nhận diện', roles: [TENANT_ADMIN] },
+  { href: '/cau-hinh/khoa', label: 'Danh mục khoa', roles: [TENANT_ADMIN] },
 ];
 
 export function Crest() {

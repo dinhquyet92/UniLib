@@ -6,7 +6,9 @@ Cập nhật: 24/12/2026, sau khi làm xong nộp và duyệt luận văn (nhán
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh mượn trả sau khi gộp develop có việc nhỏ còn nợ và luận văn (24/12/2026): 293 bài thử, 127 kiểm tra CSDL và `scripts/thu-chay.sh` (có luồng mượn trả, luận văn, tài khoản chưa khớp và quản trị trường bằng trình duyệt) đều đạt.
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển ở nhánh tiện ích tìm kiếm và nhập liệu sau khi gộp develop có việc nhỏ còn nợ, luận văn và mượn trả (24/12/2026): 314 bài thử, 134 kiểm tra CSDL và `scripts/thu-chay.sh` (có luồng mượn trả, luận văn, tài khoản chưa khớp, quản trị trường và tiện ích tìm kiếm bằng trình duyệt) đều đạt.
+
+**Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
 
 Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn nợ: 272 bài thử và 121 kiểm tra CSDL đạt. `scripts/thu-chay.sh` chưa chạy lại vì máy làm việc không có Chrome; bài thử trình duyệt `apps/admin/test/luan-van.mjs` chưa từng chạy. Luồng nộp, duyệt, công bố đã chạy thật qua cầu nối của cổng web và quản trị, không có trình duyệt.
 
@@ -23,6 +25,10 @@ Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn n�
 | Nhật ký theo tháng, xuất và xoá một trường | `worker.ts`, `export.ts` | [Tài liệu 11](11-ra-soat-schema.md) |
 | Giao diện DSpace và OAI-PMH cho LMS, cấp handle khi công bố, tải tệp mở | `modules/integration`, `modules/catalog/handles.ts`, `apps/media-gateway`, `apps/web` | [Tài liệu 8](08-tuong-thich-dspace.md) |
 | `/.well-known/unilib` | `modules/integration` | [Tài liệu 10](10-lien-thong-he-sinh-thai.md) |
+| Gợi ý khi gõ, lọc theo khoa, trích dẫn APA, BibTeX, RIS | `modules/discovery`, `modules/catalog/citation.ts`, `apps/web` | [Mục 17.1 đến 17.3](17-tim-kiem-nhap-lieu.md). Chưa có MLA, Chicago, IEEE; luận văn chưa ghi cấp bậc, bài báo chưa có tên tạp chí |
+| Nhập bảng tính Excel/CSV kèm ZIP PDF | `modules/catalog/sheet-importer.ts`, `apps/admin` | [Mục 17.4](17-tim-kiem-nhap-lieu.md#174-nhập-hàng-loạt-excelcsv-kèm-zip). ZIP mở trong trình duyệt, gửi từng PDF qua đường tải sẵn có |
+| Nhận diện, danh mục khoa cho quản trị trường | `modules/settings`, `apps/admin` | [Mục 17.5](17-tim-kiem-nhap-lieu.md#175-nhận-diện-trường), vai trò `tenant_admin`. Chưa tải logo, ảnh trang chủ |
+| Bộ sưu tập; khoa và bộ sưu tập của biểu ghi | `modules/catalog/collections.ts`, `apps/admin` | [Mục 17.6](17-tim-kiem-nhap-lieu.md#176-bộ-sưu-tập) |
 | Nộp và duyệt luận văn: sinh viên nộp, GVHD và thủ thư kho số duyệt, công bố | `modules/repository/submissions*.ts`, `apps/web/.../tai-khoan/luan-van`, `apps/admin/.../luan-van` | [Tài liệu 13](13-nop-duyet-luan-van.md); chưa xem trước toàn văn khi duyệt, chưa gửi email |
 | Tự gỡ phân vùng nhật ký quá 24 tháng; hạn mức dung lượng theo trường | `worker.ts`, `modules/repository/uploads.ts` | [Mục 18.1, 18.2](18-viec-nho-con-no.md) |
 | Tài khoản chưa khớp mã sinh viên (vai trò `patron_records`) | `modules/accounts`, `apps/admin/.../tai-khoan-chua-khop` | [Mục 18.3](18-viec-nho-con-no.md#183-tài-khoản-chưa-khớp-mã-sinh-viên) |
@@ -37,14 +43,12 @@ Còn lại của **giai đoạn 1**:
 
 1. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
 2. **OCR tiếng Việt, làm sạch PDF**, tìm trong toàn văn.
-3. Gợi ý khi gõ, lọc theo khoa, trích dẫn (APA, BibTeX, RIS), nhập hàng loạt Excel/CSV kèm ZIP, màn hình chỉnh nhận diện trường.
 
 **Giai đoạn 2:** mượn trả bản in đã làm phần lõi (mục 12.1). Còn: API không nợ cho Quản lý đào tạo, thanh toán qua cổng hoặc VietQR, thông báo sắp đến hạn và sách đã về, lịch nghỉ lễ, mượn liên cơ sở, RFID và SIP2, kiểm kê, chế độ mất mạng ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)).
 
 Việc nhỏ còn nợ:
 
-- Trên điện thoại, bảng bản in ở trang thủ thư bị khuất bớt cột bên phải.
-- Chưa có màn hình tạo bộ sưu tập và xếp tài liệu vào đó; LMS và OAI-PMH đã lọc được theo bộ sưu tập.
+- Tải logo, biểu tượng trình duyệt và ảnh trang chủ ở màn hình nhận diện (cần chuyển SVG sang PNG sau khi quét, [mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu)).
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
 - Luận văn: GVHD và thủ thư chưa mở được toàn văn khi duyệt; chưa có email báo đổi trạng thái; loại nhận nộp (`repository.submission_target`) phải thêm bằng SQL ([mục 13.8](13-nop-duyet-luan-van.md#138-chưa-làm)).
 

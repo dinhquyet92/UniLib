@@ -556,6 +556,32 @@ SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm v
            (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
       FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
 
+-- Khoa, bộ sưu tập (docs/17) -----------------------------------------------
+CREATE TEMP TABLE tenant_before AS SELECT current_setting('app.tenant_id') AS id;
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+INSERT INTO iam.org_unit (code, name) VALUES ('CNTT', '{"vi":"Khoa Công nghệ thông tin"}');
+INSERT INTO catalog.collection (id, code, name) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', 'goc', '{"vi":"Gốc"}'),
+  ('00000000-0000-0000-0000-0000000000c2', 'con', '{"vi":"Con"}');
+UPDATE catalog.collection SET parent_id = '00000000-0000-0000-0000-0000000000c1' WHERE id = '00000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.must_fail('Bộ sưu tập không là cha của chính nó, kể cả qua bộ con', $q$
+  UPDATE catalog.collection SET parent_id = '00000000-0000-0000-0000-0000000000c2'
+   WHERE id = '00000000-0000-0000-0000-0000000000c1' $q$, '23514');
+SELECT pg_temp.must_fail('Mã khoa không đổi được sau khi tạo',
+  $q$ UPDATE iam.org_unit SET code = 'IT' WHERE code = 'CNTT' $q$, 'P0001');
+SELECT pg_temp.must_fail('Mã khoa chỉ gồm chữ không dấu, số, chấm, gạch',
+  $q$ INSERT INTO iam.org_unit (code, name) VALUES ('Công nghệ', '{"vi":"x"}') $q$, '23514');
+SELECT pg_temp.must_fail('Khoa phải có tên tiếng Việt',
+  $q$ INSERT INTO iam.org_unit (code, name) VALUES ('KT', '{"en":"Economics"}') $q$, '23514');
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy khoa của trường 1', NOT EXISTS (SELECT FROM iam.org_unit));
+SELECT pg_temp.must_fail('Tài liệu trường 2 không gắn được khoa chỉ có ở trường 1', $q$
+  INSERT INTO catalog.instance (kind, title, org_unit) VALUES ('book', 'x', 'CNTT') $q$, '23503');
+INSERT INTO iam.org_unit (code, name) VALUES ('CNTT', '{"vi":"Khoa CNTT của trường 2"}');
+SELECT pg_temp.must_be('Hai trường dùng trùng mã khoa được', (SELECT count(*) FROM iam.org_unit) = 1);
+RESET ROLE;
+SELECT set_config('app.tenant_id', id, true) FROM tenant_before \g /dev/null
 -- Gỡ phân vùng quá 24 tháng. Giả làm hệ thống đã chạy lâu: thêm phân vùng của 26 và 24 tháng trước.
 CREATE FUNCTION pg_temp.old_part(i int) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE m timestamp := date_trunc('month', now() AT TIME ZONE 'UTC') - make_interval(months => i);
