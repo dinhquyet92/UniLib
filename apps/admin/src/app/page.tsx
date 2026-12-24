@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { Crest } from '../components/shell';
 import { ROLE as PATRON_RECORDS } from '../lib/account-issues';
+import { TENANT_ADMIN } from '../lib/tenant-admin';
 import { loginReady, me } from '../lib/auth';
 import { brand } from '../lib/brand';
 
@@ -17,6 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const user = ready ? await me() : null;
   if (user?.roles.some(({ role }) => role === 'cataloger')) redirect('/bien-muc');
   if (user?.roles.some(({ role }) => role === PATRON_RECORDS)) redirect('/tai-khoan-chua-khop');
+  if (user?.roles.some(({ role }) => role === TENANT_ADMIN)) redirect('/cau-hinh/phan-quyen');
   const problem = typeof code === 'string' ? PROBLEMS[code] : undefined;
   return (
     <main className="center">
@@ -29,7 +31,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       {user && (
         <>
           <p className="alert" role="alert">
-            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục hay quản lý tài khoản bạn đọc. Hãy liên hệ người quản trị thư viện của trường.
+            {user.name ? `Tài khoản ${user.name}` : 'Tài khoản này'} chưa được phân quyền biên mục, quản lý tài khoản bạn đọc hay quản trị trường. Hãy liên hệ người quản trị thư viện của trường.
           </p>
           <form action="/api/auth/logout" method="post"><button type="submit">Đăng xuất</button></form>
         </>

@@ -99,6 +99,28 @@ BEGIN
    WHERE id = tenancy.current_tenant() AND status = 'closing' AND closing_at <= now() - interval '5 minutes';
   IF NOT FOUND THEN RAISE EXCEPTION 'tenant not ready to export' USING ERRCODE = 'P0001'; END IF;
 END $$;
+-- Quản trị trường đổi cấu hình đăng nhập của chính trường mình (docs/18, mục 18.4): chỉ dòng 'oidc' của trường đang
+-- đặt trong giao dịch, chỉ các khoá đã biết, và chỉ khi cấu hình vẫn đúng là bản người sửa đã xem (p_expected), để hai
+-- người sửa cùng lúc không đè nhau. API chỉ gọi hàm này từ endpoint của vai trò tenant_admin; unilib_platform không gọi được.
+CREATE FUNCTION tenancy.set_login_config(p_expected jsonb, p_config jsonb) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE k text;
+BEGIN
+  IF tenancy.current_tenant() IS NULL THEN RAISE EXCEPTION 'tenant not set' USING ERRCODE = 'P0001'; END IF;
+  IF jsonb_typeof(p_config) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'login config must be an object' USING ERRCODE = '22023'; END IF;
+  FOR k IN SELECT jsonb_object_keys(p_config) LOOP
+    IF k NOT IN ('issuer','web_client_id','admin_client_id','code_claim','scope','second_factors') THEN
+      RAISE EXCEPTION 'unknown login config key %', k USING ERRCODE = '22023';
+    END IF;
+  END LOOP;
+  IF NOT (p_config ? 'issuer' AND p_config ? 'web_client_id' AND p_config ? 'code_claim')
+     OR (p_config ? 'admin_client_id' AND jsonb_array_length(coalesce(p_config->'second_factors', '[]')) = 0) THEN
+    RAISE EXCEPTION 'login config incomplete' USING ERRCODE = '22023';
+  END IF;
+  UPDATE tenancy.integration SET config = p_config
+   WHERE tenant_id = tenancy.current_tenant() AND kind = 'oidc' AND config = p_expected;
+  IF NOT FOUND THEN RAISE EXCEPTION 'login config changed meanwhile' USING ERRCODE = 'P0001'; END IF;
+END $$;
 CREATE VIEW tenancy.my_tenant WITH (security_barrier) AS
   SELECT id, slug, name, handle_prefix, storage_bytes FROM tenancy.tenant
    WHERE id = tenancy.current_tenant();
@@ -1191,9 +1213,9 @@ GRANT USAGE ON SCHEMA tenancy TO unilib_platform;
 -- trường đó, tức xem được dữ liệu nghiệp vụ. Cấu hình đăng nhập là việc của quản trị trường.
 GRANT SELECT, INSERT, UPDATE ON tenancy.tenant, tenancy.domain TO unilib_platform;
 GRANT DELETE ON tenancy.domain TO unilib_platform;
-REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.active_tenants(), tenancy.closing_tenant(text),
+REVOKE EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.set_login_config(jsonb, jsonb), tenancy.active_tenants(), tenancy.closing_tenant(text),
   tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION tenancy.resolve(text) TO unilib_app;
+GRANT  EXECUTE ON FUNCTION tenancy.resolve(text), tenancy.set_login_config(jsonb, jsonb) TO unilib_app;
 -- API không liệt kê được các trường: chỉ tra được trường của tên miền đang gọi.
 GRANT  EXECUTE ON FUNCTION tenancy.active_tenants(), tenancy.closing_tenant(text),
   tenancy.mark_exported(), platform.ensure_audit_partitions(), platform.drop_expired_audit_partitions() TO unilib_worker;

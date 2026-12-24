@@ -412,6 +412,31 @@ SELECT pg_temp.must_be('Policy thêm sau có lỏng tới đâu cũng không vư
   (SELECT count(*) FROM iam.person) = 1);
 RESET ROLE;
 
+-- Quản trị trường đổi cấu hình đăng nhập (docs/18, mục 18.4) --------------------------------------
+INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES
+  ('0000000b-0000-0000-0000-000000000000', 'oidc', '{"issuer":"https://idp.mau2.example","web_client_id":"w2","code_claim":"c"}');
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: khoá lạ bị từ chối', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau1.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","client_secret":"x"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: có ứng dụng quản trị thì phải khai bước hai', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau1.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","admin_client_id":"a"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: người khác vừa sửa thì không ghi đè', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://cu.example"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+SELECT tenancy.set_login_config('{"issuer":"https://idp.mau1.example"}',
+  '{"issuer":"https://moi.mau1.example","web_client_id":"w1","code_claim":"ma_sv","admin_client_id":"a1","second_factors":["totp"]}') \g /dev/null
+SELECT pg_temp.must_be('Cấu hình đăng nhập: chỉ đổi dòng của trường đang đặt',
+  (SELECT config->>'issuer' FROM tenancy.my_integration WHERE kind = 'oidc') = 'https://moi.mau1.example');
+SELECT set_config('app.tenant_id', '', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập: chưa đặt trường thì không đổi được gì', $q$ SELECT tenancy.set_login_config(
+  '{"issuer":"https://idp.mau2.example","web_client_id":"w2","code_claim":"c"}', '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+RESET ROLE;
+SELECT pg_temp.must_be('Cấu hình đăng nhập của trường 2 còn nguyên',
+  (SELECT config->>'issuer' FROM tenancy.integration WHERE tenant_id = '0000000b-0000-0000-0000-000000000000') = 'https://idp.mau2.example');
+SET LOCAL ROLE unilib_platform;
+SELECT pg_temp.must_fail('Người vận hành nền tảng không đổi được cấu hình đăng nhập', $q$ SELECT tenancy.set_login_config('{}', '{}') $q$, '42501');
+RESET ROLE;
+
 -- Tài khoản chưa khớp (docs/18, mục 18.3) ---------------------------------------------------------
 SET LOCAL ROLE unilib_app;
 SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
@@ -511,7 +536,7 @@ SELECT pg_temp.must_be('Hàm SECURITY DEFINER: đúng danh sách đã duyệt, k
   (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text COLLATE "C") = ARRAY[
      'platform.drop_expired_audit_partitions()', 'platform.ensure_audit_partitions()',
      'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
-     'tenancy.mark_exported()', 'tenancy.resolve(text)']
+     'tenancy.mark_exported()', 'tenancy.resolve(text)', 'tenancy.set_login_config(jsonb,jsonb)']
      AND bool_and('search_path=""' = ANY (p.proconfig))
      AND NOT bool_or(EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0))
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
