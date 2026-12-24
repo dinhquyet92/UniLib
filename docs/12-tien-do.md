@@ -4,7 +4,7 @@ Cập nhật: 24/12/2026. Tệp này là bảng tóm tắt, do người điều 
 
 **Đang ở đâu:** đã xong phần lớn giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình) và phần lõi mượn trả bản in của giai đoạn 2. Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
 
-**Bắt đầu từ đâu:** đọc [quy trình làm song song](quy-trinh-song-song.md), tìm phần của mình ở [chia thread](ke-hoach/chia-thread.md), tách nhánh từ `develop` mới nhất. Mọi phần ở mục 12.1 đã có trong `develop`; `main` chưa có các phần gộp ngày 24/12.
+**Bắt đầu từ đâu:** đọc [quy trình làm song song](quy-trinh-song-song.md), tìm phần của mình ở [chia thread](ke-hoach/chia-thread.md), tách nhánh từ `develop` mới nhất. Mọi phần ở mục 12.1 đã có trong `develop`.
 
 **Kiểm tra:** `pnpm kiem-tra`, kết quả ghi ở từng pull request. Nếu bước trọn luồng báo SeaweedFS hết chỗ tạo vùng chứa, chạy SeaweedFS với `-volume.max` cao hơn bằng tệp compose riêng trên máy.
 
