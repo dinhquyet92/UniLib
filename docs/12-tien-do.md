@@ -6,7 +6,7 @@ Cập nhật: 24/12/2026, sau khi làm xong nộp và duyệt luận văn (nhán
 
 **Bắt đầu từ đâu:** tách nhánh từ `develop` mới nhất ([quy trình](../AGENTS.md#git)). Mọi phần ở mục 12.1 đã có trong `develop`; không còn việc nào dở dang ở nhánh khác.
 
-Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, nhánh OCR và toàn văn sau khi gộp develop có việc nhỏ còn nợ, luận văn, mượn trả và tìm kiếm (24/12/2026): `pnpm typecheck`, `pnpm build` đạt; 326 bài thử đạt (auth 22, media-gateway 34, api 270); `verify.sql` 140 kiểm tra đạt; `scripts/thu-chay.sh` đạt mọi bước, gồm OCR bản quét, tìm trong toàn văn, luận văn, mượn trả và tiện ích tìm kiếm. Bài thử nay cần ảnh bộ xử lý tệp ([AGENTS.md](../AGENTS.md#kiểm-tra-trước-khi-đẩy)).
+Lần kiểm tra đầy đủ gần nhất, chạy trên máy phát triển, nhánh học liệu theo học phần sau khi gộp develop có mọi nhánh khác (24/12/2026): `pnpm typecheck`, `pnpm build` đạt; 340 bài thử đạt (auth 22, media-gateway 34, api 284); `verify.sql` 149 kiểm tra đạt; `scripts/thu-chay.sh` đạt mọi bước, gồm học liệu, mượn trả, luận văn, OCR và tiện ích tìm kiếm.
 
 **Lược đồ đổi ở nhánh này** (thêm cuối `schema.sql`): bảng `iam.org_unit`, cột `catalog.instance.org_unit`, cột `catalog.marc_import.format`, trigger chặn bộ sưu tập lặp vòng. Chỉ mục OpenSearch lên `INDEX_SCHEMA = 3` (thêm `orgUnit`); worker tự dựng lại.
 
@@ -35,6 +35,7 @@ Trên nhánh nộp luận văn, sau khi gộp `develop` có việc nhỏ còn n�
 | Phân quyền và cấu hình đăng nhập cho quản trị trường | `modules/tenant-admin`, `apps/admin/.../cau-hinh` | [Mục 18.4](18-viec-nho-con-no.md#184-phân-quyền-và-cấu-hình-đăng-nhập-cho-quản-trị-trường). Chưa có báo qua email |
 | Mượn trả bản in, đặt trước, phí, xác nhận không nợ (giai đoạn 2) | `modules/circulation`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` | [Tài liệu 14](14-muon-tra.md). Luật mượn mặc định là giả định, chưa có quy chế của trường. Chưa có API không nợ cho Quản lý đào tạo, cổng thanh toán, thông báo ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)) |
 | OCR tiếng Việt, làm sạch PDF trong container không mạng, tìm trong toàn văn (kết quả tìm và trình đọc) | `apps/file-processor`, `modules/repository`, `modules/fulltext`, `apps/web` | [Tài liệu 16](16-ocr-toan-van.md). Tài liệu vào kho trước đó chưa được xử lý lại |
+| Học liệu theo học phần: nhập học phần, lớp, danh sách lớp và đề cương bằng CSV; đối chiếu với kho; cảnh báo thiếu bản; "Học liệu của tôi" | `modules/course`, `apps/admin` (`/hoc-lieu`), `apps/web` (`/hoc-lieu`) | [Tài liệu 15](15-hoc-lieu-hoc-phan.md). Chưa có: giảng viên tự sắp danh mục, mức sử dụng, webhook cho LMS, đồng bộ qua API |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -42,7 +43,7 @@ Thứ tự là đề xuất dựa trên lộ trình, người dùng chưa chốt
 
 Còn lại của **giai đoạn 1**:
 
-1. **Học liệu theo học phần.** Cần dữ liệu từ Quản lý đào tạo; chưa có API thì bắt đầu bằng CSV.
+1. **Học liệu theo học phần, phần còn lại.** Bản đầu đã có ([tài liệu 15](15-hoc-lieu-hoc-phan.md)). Còn: giảng viên tự sắp theo tuần trên cổng bạn đọc, mức sử dụng dạng tổng hợp, webhook `readinglist.updated`, bộ đọc API thay cho CSV khi Quản lý đào tạo có API.
 2. ~~OCR tiếng Việt, làm sạch PDF, tìm trong toàn văn~~: đã làm (mục 12.1). Còn lệnh xử lý lại tài liệu đã vào kho trước đó.
 
 **Giai đoạn 2:** mượn trả bản in đã làm phần lõi (mục 12.1). Còn: API không nợ cho Quản lý đào tạo, thanh toán qua cổng hoặc VietQR, thông báo sắp đến hạn và sách đã về, lịch nghỉ lễ, mượn liên cơ sở, RFID và SIP2, kiểm kê, chế độ mất mạng ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)).
@@ -66,7 +67,8 @@ Việc nhỏ còn nợ:
 
 | Việc | Chặn gì |
 |---|---|
-| API của Quản lý đào tạo, quy ước ORM đang dùng | Đồng bộ người học, học phần |
+| API của Quản lý đào tạo, quy ước ORM đang dùng | Đồng bộ người học, học phần tự động; hiện nhập bằng CSV |
+| Mẫu tệp CSV thật của phòng đào tạo, ngưỡng bản trên 1.000 người học, có tách vai trò `course_reserves` không ([mục 15.12](15-hoc-lieu-hoc-phan.md#1512-giả-định-chờ-nhà-trường-xác-nhận)) | Chỉ việc chạy thật |
 | IP máy chủ LMS, gửi riêng cho hạ tầng, **không ghi vào kho mã** | Chỉ việc chạy thật |
 | Tiền tố handle thật và ai đứng tên đăng ký | OAI-PMH và liên kết cố định; phần còn lại của LMS không cần |
 | Người quản trị WSO2 khoá việc tự sửa mã sinh viên | Chỉ việc chạy thật |

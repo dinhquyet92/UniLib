@@ -9,6 +9,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
+import { hocLieu } from './hoc-lieu.mjs';
 import { muonTra } from './muon-tra.mjs';
 import { tronLuong } from './tron-luong.mjs';
 
@@ -104,7 +105,7 @@ try {
 
   const reader = await login(A, { ...borrower, amr: ['totp'] });
   assert.equal((await open(A, '/bien-muc', reader.jar)).location, '/');
-  assert.match((await open(A, '/', reader.jar)).text, /chưa được phân quyền biên mục/);
+  assert.match((await open(A, '/', reader.jar)).text, /chưa được phân quyền biên mục, mượn trả, luận văn, học liệu, quản lý tài khoản bạn đọc hay quản trị trường/);
   assert.equal((await open(A, '/api/bien-muc/records', reader.jar)).status, 403);
   console.log('Quản trị: bạn đọc không có vai trò biên mục thì bị từ chối');
 
@@ -153,6 +154,7 @@ try {
   console.log('Quản trị: nháp thì bạn đọc không thấy, công bố xong thì tìm thấy, trường khác không thấy');
 
   await tronLuong({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
+  await hocLieu({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
   await muonTra({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
 } finally {
   server.kill();

@@ -13,6 +13,8 @@ const PLACES = [
   { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', roles: CATALOG },
   { href: '/bien-muc/nhap-bang-tinh', label: 'Nhập bảng tính', roles: CATALOG },
   { href: '/bien-muc/bo-suu-tap', label: 'Bộ sưu tập', roles: CATALOG },
+  { href: '/hoc-lieu', label: 'Học liệu', roles: ['course_reserves'] },
+  { href: '/hoc-lieu/nhap', label: 'Nhập tệp học phần', roles: ['course_reserves'] },
   { href: '/luan-van', label: 'Luận văn', roles: ['repository_manager'] },
   { href: '/quay', label: 'Mượn sách', roles: DESK },
   { href: '/quay/tra', label: 'Trả sách', roles: DESK },
