@@ -5,6 +5,7 @@ import { sql } from '../../database/sql.js';
 import { audit, history } from './audit.js';
 import { assignHandle } from './handles.js';
 import { findDuplicates } from './duplicates.js';
+import { instanceEvent } from './events.js';
 import { normalizeIsbn } from './identifiers.js';
 import { ItemEditor } from './item-editor.js';
 import { derive, kindFits, merge } from './marc/mapping.js';
@@ -128,6 +129,7 @@ export class CatalogingService {
                first_public_at = CASE WHEN ${to} = 'public' THEN coalesce(first_public_at, now()) ELSE first_public_at END
          WHERE id = ${id}`);
       if (to === 'public') await assignHandle(tx, id);
+      await instanceEvent(tx, to === 'public' ? 'published' : 'withdrawn', id);
       await audit(tx, actorOf(user), to === 'public' ? 'catalog.instance.publish' : 'catalog.instance.withdraw', id, {});
       return this.view(tx, await this.load(tx, id), user);
     });
@@ -226,6 +228,7 @@ export class CatalogingService {
              marc = ${marc && JSON.stringify(marc)}, version = version + 1, updated_at = now()
        WHERE id = ${before.id}`);
     await writeParts(tx, before.id, form, before.form);
+    await instanceEvent(tx, 'updated', before.id);
   }
 
   private async load(tx: Tx, id: string): Promise<StoredRecord> {
