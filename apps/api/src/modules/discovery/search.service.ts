@@ -8,6 +8,7 @@ import type { SearchExtensions, TextMatches } from './extensions.js';
 import { aliasOf } from './instance-index.js';
 import { type OpenSearch, OpenSearchError } from './opensearch.js';
 import { buildQuery, KINDS, PAGE_SIZE, periods, type SearchRequest } from './query.js';
+import { buildSuggestQuery, SUGGEST_SIZE, type Suggestion, suggestable } from './suggest.js';
 import { accentedForm, highlight, identifierForms, snippet, words } from './text.js';
 
 interface Reply {
@@ -17,6 +18,7 @@ interface Reply {
     kinds: { count: { buckets: Record<string, { doc_count: number }> } };
     periods: { count: { buckets: Record<string, { doc_count: number }> } };
     languages: { count: { buckets: { key: string; doc_count: number }[] } };
+    units?: { count: { buckets: { key: string; doc_count: number }[] } };
   };
 }
 
@@ -30,6 +32,7 @@ interface Found {
 }
 
 const SEARCH_TIMEOUT_MS = 2_000;
+const SUGGEST_TIMEOUT_MS = 800;
 const RETRY_AFTER_MS = 10_000;
 const FAILURES_TO_BREAK = 5;
 /** Số câu gửi sang OpenSearch cùng lúc. Gửi dồn chỉ làm mọi câu cùng quá giờ. */
@@ -53,6 +56,44 @@ export class SearchService {
     private readonly search: OpenSearch | null,
     private readonly extensions: SearchExtensions | null = null,
   ) {}
+
+  /**
+   * Gợi ý khi gõ. Không xếp hàng chờ như tìm kiếm: chậm thì bỏ, vì người gõ đã gõ tiếp.
+   * Nội dung đọc lại từ PostgreSQL như tìm kiếm thường.
+   */
+  async suggest(raw: string): Promise<{ suggestions: Suggestion[] }> {
+    const q = suggestable(raw);
+    if (!q) return { suggestions: [] };
+    let ids: string[] | null = null;
+    if (this.search && Date.now() >= this.brokenUntil && this.running < MAX_RUNNING) {
+      try {
+        const reply = await this.search.call<Reply>(
+          'POST', `/${aliasOf(this.tenants.require().slug)}/_search`, buildSuggestQuery(q), SUGGEST_TIMEOUT_MS,
+        );
+        ids = reply.hits.hits.map(({ fields }) => fields.id[0]);
+      } catch (error) {
+        console.error('Gợi ý: OpenSearch không trả lời, dùng PostgreSQL:', (error as Error).message);
+      }
+    }
+    if (ids === null) {
+      if (this.simpleRunning >= MAX_SIMPLE) return { suggestions: [] };
+      this.simpleRunning++;
+      try {
+        ids = await this.catalog.titlePrefix(q, identifierForms(q), SUGGEST_SIZE);
+      } catch (error) {
+        if ((error as { code?: string }).code === '57014') return { suggestions: [] };
+        throw error;
+      } finally {
+        this.simpleRunning--;
+      }
+    }
+    const cards = await this.catalog.cards(ids);
+    return {
+      suggestions: cards.map(({ id, title, authors, publishedYear, kind }) => ({
+        id, title, authors: authors.slice(0, 2), year: publishedYear, kind,
+      })),
+    };
+  }
 
   /** Chỉ mã và số đếm. Bên gọi đọc lại nội dung từ PostgreSQL. viewer: để tìm thêm trong nội dung họ được đọc. */
   async find(request: SearchRequest, viewer: Principal | null = null): Promise<Found> {
@@ -95,6 +136,25 @@ export class SearchService {
     };
   }
 
+  /**
+   * Tên khoa đọc lại từ PostgreSQL. Khoa đang chọn mà không còn tài liệu nào vẫn hiện, với số 0, để bỏ chọn được.
+   * Mã có trong chỉ mục mà không có trong danh mục (chỉ mục cũ) thì bỏ.
+   */
+  private async unitLabels(counted: { key: string; count: number }[], chosen: readonly string[]) {
+    const keys = [...new Set([...counted.map(({ key }) => key), ...chosen])];
+    if (keys.length === 0) return [];
+    const names = new Map(
+      (await this.catalog.orgUnits(keys)).map(({ code, name, position }) => [code, { name, position }]),
+    );
+    return keys
+      .flatMap((key) => {
+        const unit = names.get(key);
+        return unit ? [{ key, label: unit.name.vi, count: counted.find((c) => c.key === key)?.count ?? 0, position: unit.position }] : [];
+      })
+      .sort((x, y) => x.position - y.position || x.label.localeCompare(y.label, 'vi'))
+      .map(({ position: _, ...unit }) => unit);
+  }
+
   /** null: OpenSearch không dùng được lúc này. */
   private async indexed(request: SearchRequest, viewer: Principal | null): Promise<Found | null> {
     if (!this.search || Date.now() < this.brokenUntil) return null;
@@ -125,7 +185,7 @@ export class SearchService {
       const loose = reply.aggregations.matched.doc_count === 0 && words(request.q).length > 0;
       if (loose) reply = await send(true); // không có gì khớp: thử gần giống, phòng khi gõ sai
       this.failures = 0;
-      const { kinds, languages, periods: years } = reply.aggregations;
+      const { kinds, languages, periods: years, units } = reply.aggregations;
       const ranges = periods();
       return {
         ids: reply.hits.hits.map(({ fields }) => fields.id[0]),
@@ -139,6 +199,7 @@ export class SearchService {
             key, count: years.count.buckets[key]?.doc_count ?? 0, ...range,
           })),
           languages: languages.count.buckets.map((b) => ({ key: b.key, count: b.doc_count })),
+          units: await this.unitLabels((units?.count.buckets ?? []).map((b) => ({ key: b.key, count: b.doc_count })), request.units ?? []),
         },
       };
     } catch (error) {

@@ -9,7 +9,7 @@ export const ROLES = {
   repository_manager: { label: 'Thủ thư kho số', perLibrary: false, about: 'Duyệt và công bố luận văn, khoá luận nộp lên.' },
   course_reserves: { label: 'Học liệu theo học phần', perLibrary: false, about: 'Nhập học phần, đề cương và đối chiếu học liệu với kho.' },
   patron_records: { label: 'Quản lý tài khoản bạn đọc', perLibrary: false, about: 'Xử lý tài khoản đăng nhập chưa khớp mã sinh viên, cán bộ.' },
-  tenant_admin: { label: 'Quản trị trường', perLibrary: false, about: 'Nhận diện, đăng nhập, phân quyền. Không kèm quyền xem bạn đọc hay biểu ghi.' },
+  tenant_admin: { label: 'Quản trị trường', perLibrary: false, about: 'Nhận diện, danh mục khoa, đăng nhập, phân quyền. Không kèm quyền xem bạn đọc hay biểu ghi.' },
 } as const satisfies Record<string, { label: string; perLibrary: boolean; about: string }>;
 
 export type Role = keyof typeof ROLES;

@@ -90,6 +90,36 @@ SELECT pg_temp.must_fail('Trả sách không thể trước lúc mượn', $q$
   UPDATE circulation.loan SET returned_at = checked_out_at - interval '1 day' $q$, '23514');
 SELECT pg_temp.must_fail('Số lần gia hạn không âm', $q$
   UPDATE circulation.loan SET renewals = -1 $q$, '23514');
+SELECT pg_temp.must_fail('Đóng lượt mượn phải ghi là trả hay mất', $q$
+  UPDATE circulation.loan SET returned_at = now() $q$, '23514');
+SELECT pg_temp.must_fail('Luật mượn: trần phạt không nhỏ hơn mức phạt một ngày', $q$
+  INSERT INTO circulation.rule (priority, max_loans, loan_days, max_renewals, fine_per_day, fine_cap)
+  VALUES (1, 5, 14, 2, 5000, 1000) $q$, '23514');
+INSERT INTO catalog.item (id, instance_id, library_id, barcode) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000a1', 'BC0002');
+SELECT pg_temp.must_fail('Cuốn đang có người mượn thì không giữ cho người đặt trước được', $q$
+  INSERT INTO circulation.hold (instance_id, person_id, pickup_library, item_id, state, pickup_until) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c1', 'ready', now() + interval '3 days') $q$, 'UL202');
+INSERT INTO circulation.hold (instance_id, person_id, pickup_library, item_id, state, pickup_until) VALUES
+  ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000c2', 'ready', now() + interval '3 days');
+SELECT pg_temp.must_fail('Cuốn đang giữ cho người đặt trước thì người khác không mượn được', $q$
+  INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000003',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}') $q$, 'UL201');
+INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}');
+SELECT pg_temp.must_be('Chính người đặt trước mượn được cuốn đang giữ cho mình',
+  (SELECT count(*) FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2') = 1);
+UPDATE circulation.hold SET state = 'fulfilled' WHERE item_id = '00000000-0000-0000-0000-0000000000c2';
+INSERT INTO circulation.ledger (person_id, loan_id, kind, amount)
+  SELECT person_id, id, 'fine', 2000 FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.must_fail('Một lượt mượn chỉ bị phạt quá hạn một lần', $q$
+  INSERT INTO circulation.ledger (person_id, loan_id, kind, amount)
+  SELECT person_id, id, 'fine', 2000 FROM circulation.loan WHERE item_id = '00000000-0000-0000-0000-0000000000c2' $q$, '23505');
 
 -- Tìm kiếm -------------------------------------------------------------
 CREATE FUNCTION pg_temp.queued(change text) RETURNS boolean LANGUAGE plpgsql AS $$
@@ -551,6 +581,32 @@ SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm v
            (SELECT count(*) FROM pg_policy p WHERE p.polrelid = i.inhrelid) AS policies
       FROM pg_inherits i WHERE i.inhparent = 'platform.audit_log'::regclass) x));
 
+-- Khoa, bộ sưu tập (docs/17) -----------------------------------------------
+CREATE TEMP TABLE tenant_before AS SELECT current_setting('app.tenant_id') AS id;
+SET LOCAL ROLE unilib_app;
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+INSERT INTO iam.org_unit (code, name) VALUES ('CNTT', '{"vi":"Khoa Công nghệ thông tin"}');
+INSERT INTO catalog.collection (id, code, name) VALUES
+  ('00000000-0000-0000-0000-0000000000c1', 'goc', '{"vi":"Gốc"}'),
+  ('00000000-0000-0000-0000-0000000000c2', 'con', '{"vi":"Con"}');
+UPDATE catalog.collection SET parent_id = '00000000-0000-0000-0000-0000000000c1' WHERE id = '00000000-0000-0000-0000-0000000000c2';
+SELECT pg_temp.must_fail('Bộ sưu tập không là cha của chính nó, kể cả qua bộ con', $q$
+  UPDATE catalog.collection SET parent_id = '00000000-0000-0000-0000-0000000000c2'
+   WHERE id = '00000000-0000-0000-0000-0000000000c1' $q$, '23514');
+SELECT pg_temp.must_fail('Mã khoa không đổi được sau khi tạo',
+  $q$ UPDATE iam.org_unit SET code = 'IT' WHERE code = 'CNTT' $q$, 'P0001');
+SELECT pg_temp.must_fail('Mã khoa chỉ gồm chữ không dấu, số, chấm, gạch',
+  $q$ INSERT INTO iam.org_unit (code, name) VALUES ('Công nghệ', '{"vi":"x"}') $q$, '23514');
+SELECT pg_temp.must_fail('Khoa phải có tên tiếng Việt',
+  $q$ INSERT INTO iam.org_unit (code, name) VALUES ('KT', '{"en":"Economics"}') $q$, '23514');
+SELECT set_config('app.tenant_id', '0000000b-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_be('Trường 2 không thấy khoa của trường 1', NOT EXISTS (SELECT FROM iam.org_unit));
+SELECT pg_temp.must_fail('Tài liệu trường 2 không gắn được khoa chỉ có ở trường 1', $q$
+  INSERT INTO catalog.instance (kind, title, org_unit) VALUES ('book', 'x', 'CNTT') $q$, '23503');
+INSERT INTO iam.org_unit (code, name) VALUES ('CNTT', '{"vi":"Khoa CNTT của trường 2"}');
+SELECT pg_temp.must_be('Hai trường dùng trùng mã khoa được', (SELECT count(*) FROM iam.org_unit) = 1);
+RESET ROLE;
+SELECT set_config('app.tenant_id', id, true) FROM tenant_before \g /dev/null
 -- Gỡ phân vùng quá 24 tháng. Giả làm hệ thống đã chạy lâu: thêm phân vùng của 26 và 24 tháng trước.
 CREATE FUNCTION pg_temp.old_part(i int) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE m timestamp := date_trunc('month', now() AT TIME ZONE 'UTC') - make_interval(months => i);

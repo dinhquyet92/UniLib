@@ -33,6 +33,7 @@ export interface SearchPage {
     readonly kinds: { key: string; count: number }[];
     readonly periods: { key: string; count: number; from?: number; to?: number }[];
     readonly languages: { key: string; count: number }[];
+    readonly units?: { key: string; label: string; count: number }[];
   } | null;
   readonly results: SearchResult[];
 }
@@ -46,6 +47,7 @@ export interface Instance {
   readonly publisher: string | null;
   readonly publishedYear: number | null;
   readonly abstract: Record<string, string> | null;
+  readonly orgUnit: { code: string; name: Record<string, string> } | null;
   readonly contributors: { name: string; role: string }[];
   readonly subjects: string[];
   readonly identifiers: { scheme: string; value: string }[];
@@ -89,3 +91,17 @@ export const instance = cache(async (id: string): Promise<Instance | null> => {
     throw error;
   }
 });
+
+export interface Citation {
+  readonly apa: { text: string; italic: boolean }[];
+}
+
+/** null: không dựng được trích dẫn lúc này; trang tài liệu vẫn hiện. */
+export async function citation(id: string): Promise<Citation | null> {
+  try {
+    return await callApi<Citation>(await currentHost(), `/v1/instances/${id}/cite`);
+  } catch (error) {
+    console.error('Không lấy được trích dẫn:', (error as Error).message);
+    return null;
+  }
+}

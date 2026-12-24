@@ -93,7 +93,7 @@ tối. Tài liệu quét phải có lớp văn bản OCR; người khiếm thị
 
 - Bản in trong trường 852 không tự thành bản in khi nhập, và không được ghi vào tệp xuất.
 - Tệp bảng mã MARC-8 bị từ chối, phải đổi sang UTF-8 trước. Mỗi tệp tối đa 10 MB và 1.000 biểu ghi.
-- Z39.50; công bố nhiều biểu ghi một lần; xoá một bản nháp lẻ (chỉ hoàn tác được theo lần nhập).
+- Z39.50; công bố nhiều biểu ghi một lần; xoá một bản nháp lẻ (chỉ hoàn tác được theo lần nhập). Hoàn tác giữ lại biểu ghi đã gắn tệp số.
 - Công bố thì cấp handle ngay nếu trường đã có tiền tố; gỡ rồi công bố lại vẫn giữ handle cũ. Chưa phát sự kiện cho webhook. Cổng bạn đọc mới hiện tóm tắt tiếng Việt.
 - Tìm gần trùng dựa vào đầu và cuối nhan đề, nên bỏ sót nhan đề gõ sai ở cả hai đầu.
 

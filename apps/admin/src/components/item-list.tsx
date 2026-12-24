@@ -25,7 +25,7 @@ export function ItemList({ recordId, items: initial, libraries }: { recordId: st
     <section className="panel" aria-labelledby="ban-in">
       <h2 id="ban-in">Bản in{items.length > 0 && ` (${items.length})`}</h2>
       {items.length === 0 ? <p className="muted">Chưa có bản in nào.</p> : (
-        <div className="scroll" tabIndex={0} role="region" aria-label="Danh sách bản in">
+        <div className="scroll copies" tabIndex={0} role="region" aria-label="Danh sách bản in">
           <table>
             <thead>
               <tr>{['Mã vạch', 'Cơ sở', 'Kệ', 'Ký hiệu xếp giá', 'Cách mượn', 'Tình trạng'].map((label) => <th key={label} scope="col">{label}</th>)}<td /></tr>
@@ -34,11 +34,11 @@ export function ItemList({ recordId, items: initial, libraries }: { recordId: st
               {items.map((item) => (
                 <tr key={item.id}>
                   <th scope="row">{item.barcode}</th>
-                  <td>{nameOf(item.library)}</td>
-                  <td>{item.shelf}</td>
-                  <td>{item.callNumber}</td>
-                  <td>{LOAN_TYPES[item.loanType] ?? item.loanType}</td>
-                  <td>{CONDITIONS[item.condition]}{item.away && <small>{AWAY[item.away]}</small>}</td>
+                  <td data-label="Cơ sở">{nameOf(item.library)}</td>
+                  <td data-label="Kệ">{item.shelf}</td>
+                  <td data-label="Ký hiệu xếp giá">{item.callNumber}</td>
+                  <td data-label="Cách mượn">{LOAN_TYPES[item.loanType] ?? item.loanType}</td>
+                  <td data-label="Tình trạng">{CONDITIONS[item.condition]}{item.away && <small>{AWAY[item.away]}</small>}</td>
                   <td>{item.editable && <button type="button" aria-label={`Sửa bản ${item.barcode}`} onClick={() => setEditing(item)}>Sửa</button>}</td>
                 </tr>
               ))}

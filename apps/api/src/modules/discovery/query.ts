@@ -22,6 +22,8 @@ export interface SearchRequest {
   readonly kinds: readonly KindGroup[];
   readonly periods: readonly Period[];
   readonly languages: readonly string[];
+  /** Mã khoa. Không gửi thì không lọc. */
+  readonly units?: readonly string[];
   readonly ready: boolean;
   readonly sort: 'relevance' | 'newest';
   readonly page: number;
@@ -92,6 +94,7 @@ export function buildQuery(request: SearchRequest, day: string, loose = false, t
       ? [{ bool: { should: request.periods.map((p) => ({ range: { year: { gte: ranges[p].from, lte: ranges[p].to } } })) } }]
       : [],
     languages: request.languages.length ? [{ terms: { language: request.languages } }] : [],
+    units: request.units?.length ? [{ terms: { orgUnit: request.units } }] : [],
     ready: request.ready ? [{ term: { ready: day } }] : [],
     collection: request.scope?.collection ? [{ term: { collections: request.scope.collection } }] : [],
     digital: request.scope?.digital ? [{ term: { digital: true } }] : [],
@@ -124,6 +127,7 @@ export function buildQuery(request: SearchRequest, day: string, loose = false, t
         filters: { filters: Object.fromEntries(Object.entries(ranges).map(([k, { from, to }]) => [k, { range: { year: { gte: from, lte: to } } }])) },
       }),
       languages: facet('languages', { terms: { field: 'language', size: 10 } }),
+      units: facet('units', { terms: { field: 'orgUnit', size: 60 } }),
     },
   };
 }

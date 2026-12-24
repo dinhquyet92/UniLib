@@ -1,0 +1,706 @@
+import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Principal } from '../../auth/public.js';
+import { Database, type Tx } from '../../database/database.js';
+import { sql } from '../../database/sql.js';
+import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
+import { AFFILIATIONS, fineFor, LOAN_TYPES, pickRule, type Rule } from './rules.js';
+
+/** Lý do từ chối, ổn định để giao diện và bên ngoài dựa vào (docs/14-muon-tra.md, mục 14.3). */
+export type Refusal =
+  | 'patron_inactive' | 'no_affiliation' | 'has_debt' | 'has_overdue' | 'limit_reached' | 'no_rule' | 'not_loanable'
+  | 'already_on_loan' | 'held_for_other' | 'wrong_library' | 'unknown_barcode' | 'no_renewals_left' | 'overdue'
+  | 'on_hold' | 'available' | 'already_borrowed' | 'already_held' | 'hold_limit' | 'no_copies' | 'over_balance'
+  | 'receipt_used' | 'not_open';
+
+const MESSAGES: Record<Refusal, string> = {
+  patron_inactive: 'Hồ sơ bạn đọc đang bị khoá hoặc đã rời trường',
+  no_affiliation: 'Bạn đọc không còn thuộc nhóm nào của trường (hết hạn thẻ)',
+  has_debt: 'Bạn đọc còn nợ phí, cần nộp trước khi mượn',
+  has_overdue: 'Bạn đọc đang có sách quá hạn, cần trả trước khi mượn',
+  limit_reached: 'Bạn đọc đã mượn đủ số cuốn cho phép',
+  no_rule: 'Chưa có luật mượn cho trường hợp này. Hãy nhờ quản lý thêm luật.',
+  not_loanable: 'Cuốn này không cho mượn về (chỉ đọc tại chỗ, đang sửa, mất hoặc đã thanh lý)',
+  already_on_loan: 'Cuốn này đang có người khác mượn. Hãy nhận trả trước.',
+  held_for_other: 'Cuốn này đang được giữ cho người đặt trước khác',
+  wrong_library: 'Cuốn này thuộc cơ sở bạn không phụ trách',
+  unknown_barcode: 'Không có mã vạch này trong hệ thống',
+  no_renewals_left: 'Đã hết số lần gia hạn',
+  overdue: 'Sách đã quá hạn, không gia hạn được. Hãy trả sách và nộp phạt.',
+  on_hold: 'Có người đang chờ đặt trước tài liệu này, không gia hạn được',
+  available: 'Cơ sở này còn bản trên kệ, hãy đến mượn trực tiếp',
+  already_borrowed: 'Bạn đọc đang mượn tài liệu này',
+  already_held: 'Bạn đọc đã đặt trước tài liệu này',
+  hold_limit: 'Đã đặt trước đủ số tài liệu cho phép',
+  no_copies: 'Cơ sở này không có bản in cho mượn của tài liệu này',
+  over_balance: 'Số tiền lớn hơn số nợ',
+  receipt_used: 'Số biên lai này đã dùng cho khoản thu khác',
+  not_open: 'Lượt mượn hoặc đặt trước này đã đóng',
+};
+
+export const refuse = (code: Refusal, status = 409) => new HttpException({ code, message: MESSAGES[code] }, status);
+
+interface Person { id: string; fullName: string; externalId: string | null; email: string | null; status: string }
+interface Item {
+  id: string; instanceId: string; libraryId: string; barcode: string; loanType: string; condition: string; title: string;
+}
+interface Loan {
+  id: string; itemId: string; personId: string; libraryId: string; dueAt: string; renewals: number; rule: Rule; overdue: boolean;
+}
+export interface Decision {
+  readonly ok: boolean;
+  readonly code: Refusal | null;
+  readonly message: string | null;
+  readonly rule: Rule | null;
+  readonly dueAt: string | null;
+}
+
+const MAX_AMOUNT = 100_000_000;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Vai trò quầy có thể chỉ ở một cơ sở. Quản lý mượn trả làm được ở mọi cơ sở. */
+export const isManager = ({ roles }: Principal) => roles.some(({ role }) => role === 'circulation_manager');
+export const deskAt = (user: Principal, libraryId: string) =>
+  isManager(user) || user.roles.some(({ role, libraryId: at }) => role === 'circulation_desk' && (at === null || at === libraryId));
+
+@Injectable()
+export class Desk {
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(DeskCatalog) private readonly catalog: DeskCatalog,
+  ) {}
+
+  // ------------------------------------------------------------------ đọc
+  libraries(user: Principal) {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.query<{ id: string; code: string; name: Record<string, string> }>(sql`
+        SELECT id, code, name FROM iam.library ORDER BY code`);
+      return rows.map((row) => ({ ...row, desk: deskAt(user, row.id) }));
+    });
+  }
+
+  findPatrons(q: string) {
+    const text = q.normalize('NFC').trim();
+    if (text.length < 2) return Promise.resolve([]);
+    return this.db.transaction((tx) => tx.query(sql`
+      SELECT id, full_name AS "fullName", external_id AS code, email, status FROM iam.person
+       WHERE status <> 'erased' AND (external_id = ${text} OR email = ${text.toLowerCase()}
+          OR public.unaccent(lower(full_name)) LIKE '%' || public.unaccent(lower(${text})) || '%')
+       ORDER BY external_id = ${text} DESC, full_name LIMIT 20`));
+  }
+
+  patron(personId: string) {
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      const affiliations = await this.affiliations(tx, personId);
+      const rules = await this.rules(tx);
+      const loans = await this.openLoans(tx, personId);
+      const balance = await this.balance(tx, personId);
+      const blocks = this.blocks(person, affiliations, loans, balance, rules);
+      return {
+        person: { id: person.id, fullName: person.fullName, code: person.externalId, email: person.email, status: person.status },
+        affiliations,
+        balance,
+        blocks: blocks.map((code) => ({ code, message: MESSAGES[code] })),
+        loans: await Promise.all(loans.map(async (loan) => ({ ...(await this.loanView(tx, loan)) }))),
+        holds: await this.holdsOf(tx, personId),
+        ledger: await this.ledger(tx, personId),
+        clearance: { clear: loans.length === 0 && balance === 0, openLoans: loans.length, balance },
+      };
+    });
+  }
+
+  clearance(personId: string) {
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      const [{ n }] = (await tx.query<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM circulation.loan WHERE person_id = ${personId} AND returned_at IS NULL`)) as [{ n: number }];
+      const balance = await this.balance(tx, personId);
+      const [{ at }] = (await tx.query<{ at: string }>(sql`SELECT now() AS at`)) as [{ at: string }];
+      return { person: { fullName: person.fullName, code: person.externalId }, clear: n === 0 && balance === 0, openLoans: n, balance, checkedAt: at };
+    });
+  }
+
+  readyHolds(libraryId: string) {
+    return this.db.transaction((tx) => tx.query(sql`
+      SELECT h.id, h.pickup_until AS "pickupUntil", p.full_name AS "fullName", p.external_id AS code,
+             i.barcode, c.title, h.pickup_until < now() AS expired
+        FROM circulation.hold h
+        JOIN iam.person p ON (p.tenant_id, p.id) = (h.tenant_id, h.person_id)
+        JOIN catalog.item i ON (i.tenant_id, i.id) = (h.tenant_id, h.item_id)
+        JOIN catalog.instance c ON (c.tenant_id, c.id) = (h.tenant_id, h.instance_id)
+       WHERE h.state = 'ready' AND h.pickup_library = ${libraryId} ORDER BY h.pickup_until, h.id`));
+  }
+
+  // ------------------------------------------------------------------ mượn
+  /** Công cụ "thử": người này mượn cuốn này hôm nay thì ra sao. Không ghi gì. */
+  tryCheckout(personId: string, barcode: string, user: Principal): Promise<Decision> {
+    return this.db.transaction(async (tx) => {
+      const item = await this.item(tx, barcode);
+      if (!item) return decided('unknown_barcode');
+      return this.decide(tx, await this.person(tx, personId), item, user);
+    });
+  }
+
+  checkout(personId: string, barcode: string, user: Principal) {
+    const actor = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      const item = await this.item(tx, barcode);
+      if (!item) throw refuse('unknown_barcode', 404);
+      return this.lend(tx, person, item, user, actor);
+    }).catch(translate);
+  }
+
+  /** Biên mục khi mượn: mã vạch chưa có trong hệ thống. Tạo biểu ghi nháp, bản in, rồi cho mượn, cùng một giao dịch. */
+  quickCheckout(body: Record<string, unknown>, user: Principal) {
+    const actor = actorOf(user);
+    const personId = uuid(body.personId, 'personId');
+    const libraryId = uuid(body.libraryId, 'libraryId');
+    const errors: Record<string, string> = {};
+    const title = text(body.title, 1000);
+    const author = text(body.author, 300) || null;
+    const barcode = typeof body.barcode === 'string' ? body.barcode.trim() : '';
+    const year = body.year === undefined || body.year === null || body.year === '' ? null : Number(body.year);
+    if (!title) errors.title = 'Hãy nhập nhan đề';
+    if (!/^[^\s\p{C}]{1,64}$/u.test(barcode)) errors.barcode = 'Mã vạch không được trống hay có dấu cách, tối đa 64 ký tự';
+    if (year !== null && !(Number.isInteger(year) && year >= 1000 && year <= 2200)) errors.year = 'Năm không hợp lệ';
+    if (Object.keys(errors).length) throw invalid(errors);
+    if (!deskAt(user, libraryId)) throw refuse('wrong_library', 403);
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      const [library] = await tx.query(sql`SELECT 1 FROM iam.library WHERE id = ${libraryId}`);
+      if (!library) throw invalid({ libraryId: 'Không có cơ sở này' });
+      // Kiểm bạn đọc trước khi tạo biểu ghi: bị chặn thì không để lại biểu ghi thừa.
+      const preview = await this.decide(tx, person, {
+        id: '00000000-0000-0000-0000-000000000000', instanceId: '', libraryId, barcode, loanType: 'standard', condition: 'normal', title,
+      }, user);
+      if (!preview.ok) throw refuse(preview.code!);
+      const made = await this.catalog.quickItem(tx, { title, author, year, barcode, libraryId }, actor);
+      if (!made) throw new ConflictException({ code: 'barcode_taken', message: 'Mã vạch vừa được dùng cho bản khác. Hãy quét lại.' });
+      const item = await this.item(tx, barcode);
+      return { ...(await this.lend(tx, person, item!, user, actor)), quick: true };
+    }).catch(translate);
+  }
+
+  private async lend(tx: Tx, person: Person, item: Item, user: Principal, actor: string) {
+    await lockPerson(tx, person.id);
+    const [open] = await tx.query<{ id: string; personId: string }>(sql`
+      SELECT id, person_id AS "personId" FROM circulation.loan WHERE item_id = ${item.id} AND returned_at IS NULL`);
+    if (open?.personId === person.id) {
+      // Quét lại cuốn đang mượn: trả về lượt cũ, không tạo lượt mới.
+      return { already: true, loan: await this.loanView(tx, (await this.loan(tx, open.id))!) };
+    }
+    const decision = await this.decide(tx, person, item, user);
+    if (!decision.ok) throw refuse(decision.code!, decision.code === 'wrong_library' ? 403 : 409);
+    const rule = decision.rule!;
+    const [loan] = (await tx.query<{ id: string }>(sql`
+      INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot)
+      VALUES (${item.id}, ${person.id}, ${item.libraryId}, ${decision.dueAt}, ${JSON.stringify(rule)}) RETURNING id`)) as [{ id: string }];
+    // Mượn được một bản của tài liệu đã đặt trước thì việc đặt trước xong. Cuốn khác đang giữ cho người này thì chuyển cho người kế tiếp.
+    const done = await tx.query<{ itemId: string | null }>(sql`
+      UPDATE circulation.hold SET state = 'fulfilled'
+       WHERE person_id = ${person.id} AND instance_id = ${item.instanceId} AND state IN ('waiting','ready')
+      RETURNING item_id AS "itemId"`);
+    for (const { itemId } of done) if (itemId && itemId !== item.id) await this.offerNext(tx, itemId);
+    await outbox(tx, 'loan.created', `loans/${loan.id}`, { personCode: person.externalId, dueAt: decision.dueAt });
+    await audit(tx, actor, 'circulation.loan.create', `loan:${loan.id}`, {});
+    return { already: false, loan: await this.loanView(tx, (await this.loan(tx, loan.id))!) };
+  }
+
+  private async decide(tx: Tx, person: Person, item: Item, user: Principal): Promise<Decision> {
+    if (!deskAt(user, item.libraryId)) return decided('wrong_library');
+    if (item.condition !== 'normal') return decided('not_loanable');
+    const affiliations = await this.affiliations(tx, person.id);
+    const rules = await this.rules(tx);
+    const loans = await this.openLoans(tx, person.id);
+    const balance = await this.balance(tx, person.id);
+    const block = this.blocks(person, affiliations, loans, balance, rules)[0];
+    if (block) return decided(block);
+    const rule = pickRule(rules, { libraryId: item.libraryId, affiliations, loanType: item.loanType });
+    if (!rule) return decided('no_rule');
+    if (rule.maxLoans === 0 || rule.loanDays === 0) return decided('not_loanable', rule);
+    if (loans.filter((loan) => loan.itemId !== item.id).length >= rule.maxLoans) return decided('limit_reached', rule);
+    const [open] = await tx.query<{ personId: string }>(sql`
+      SELECT person_id AS "personId" FROM circulation.loan WHERE item_id = ${item.id} AND returned_at IS NULL`);
+    if (open && open.personId !== person.id) return decided('already_on_loan', rule);
+    const [held] = await tx.query(sql`
+      SELECT 1 FROM circulation.hold WHERE item_id = ${item.id} AND state = 'ready' AND person_id <> ${person.id}`);
+    if (held) return decided('held_for_other', rule);
+    return { ok: true, code: null, message: null, rule, dueAt: await dueAt(tx, item.libraryId, rule.loanDays) };
+  }
+
+  /** Các lý do chặn chung của bạn đọc. Mức nợ cho phép lấy theo luật của sách thường ở mọi cơ sở. */
+  private blocks(person: Person, affiliations: string[], loans: Loan[], balance: number, rules: Rule[]): Refusal[] {
+    const out: Refusal[] = [];
+    if (person.status !== 'active') out.push('patron_inactive');
+    if (!affiliations.length) out.push('no_affiliation');
+    const general = rules.filter((rule) => rule.libraryId === null);
+    const limit = pickRule(general.length ? general : rules, { libraryId: '', affiliations, loanType: 'standard' })?.maxDebt ?? 0;
+    if (balance > limit) out.push('has_debt');
+    if (loans.some((loan) => loan.overdue)) out.push('has_overdue');
+    return out;
+  }
+
+  // ------------------------------------------------------------------ trả
+  checkin(barcode: string, user: Principal) {
+    const actor = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const item = await this.item(tx, barcode);
+      if (!item) throw refuse('unknown_barcode', 404);
+      const [open] = await tx.query<{ id: string }>(sql`
+        SELECT id FROM circulation.loan WHERE item_id = ${item.id} AND returned_at IS NULL FOR UPDATE`);
+      if (!open) return { returned: false, barcode, title: item.title, message: 'Cuốn này không có ai mượn' };
+      const loan = (await this.loan(tx, open.id))!;
+      const fine = await this.close(tx, loan, 'returned');
+      const person = await this.person(tx, loan.personId);
+      const hold = item.condition === 'normal' ? await this.offerNext(tx, item.id) : null;
+      await outbox(tx, 'loan.returned', `loans/${loan.id}`, { personCode: person.externalId });
+      await audit(tx, actor, 'circulation.loan.return', `loan:${loan.id}`, {});
+      return {
+        returned: true, barcode, title: item.title, borrower: person.fullName,
+        daysLate: fine.daysLate, fine: fine.amount, hold,
+      };
+    });
+  }
+
+  /** Đóng lượt mượn và ghi phạt quá hạn (nếu có), một lần duy nhất cho mỗi lượt. */
+  private async close(tx: Tx, loan: Loan, outcome: 'returned' | 'lost') {
+    const [{ daysLate }] = (await tx.query<{ daysLate: number }>(sql`
+      UPDATE circulation.loan o SET returned_at = greatest(now(), o.checked_out_at), outcome = ${outcome}
+        FROM iam.library l WHERE (l.tenant_id, l.id) = (o.tenant_id, o.library_id) AND o.id = ${loan.id}
+      RETURNING greatest(0, (now() AT TIME ZONE l.timezone)::date - (o.due_at AT TIME ZONE l.timezone)::date) AS "daysLate"`)) as [{ daysLate: number }];
+    const amount = fineFor(daysLate, loan.rule);
+    if (amount > 0) {
+      const [row] = await tx.query(sql`
+        INSERT INTO circulation.ledger (person_id, loan_id, kind, amount) VALUES (${loan.personId}, ${loan.id}, 'fine', ${amount})
+        ON CONFLICT (tenant_id, loan_id) WHERE kind = 'fine' DO NOTHING RETURNING 1`);
+      if (row) await outbox(tx, 'fee.assessed', `loans/${loan.id}`, { kind: 'fine', amount });
+    }
+    return { daysLate, amount };
+  }
+
+  // ------------------------------------------------------------------ gia hạn, mất
+  renew(loanId: string, user: Principal | null, ownerId: string | null) {
+    return this.db.transaction(async (tx) => {
+      await tx.query(sql`SELECT 1 FROM circulation.loan WHERE id = ${loanId} FOR UPDATE`);
+      const loan = await this.loan(tx, loanId);
+      if (!loan || (ownerId !== null && loan.personId !== ownerId)) throw new NotFoundException();
+      if (user && !deskAt(user, loan.libraryId)) throw refuse('wrong_library', 403);
+      const why = await this.whyNotRenew(tx, loan);
+      if (why) throw refuse(why);
+      const due = await dueAt(tx, loan.libraryId, loan.rule.loanDays);
+      await tx.query(sql`UPDATE circulation.loan SET due_at = ${due}, renewals = renewals + 1 WHERE id = ${loanId}`);
+      await audit(tx, user ? actorOf(user) : ownerId, 'circulation.loan.renew', `loan:${loanId}`, {});
+      return this.loanView(tx, (await this.loan(tx, loanId))!);
+    });
+  }
+
+  private async whyNotRenew(tx: Tx, loan: Loan): Promise<Refusal | null> {
+    const person = await this.person(tx, loan.personId);
+    if (person.status !== 'active') return 'patron_inactive';
+    if (loan.overdue) return 'overdue';
+    if (loan.renewals >= loan.rule.maxRenewals) return 'no_renewals_left';
+    if ((await this.balance(tx, loan.personId)) > loan.rule.maxDebt) return 'has_debt';
+    const [waiting] = await tx.query(sql`
+      SELECT 1 FROM circulation.hold h JOIN catalog.item i ON (i.tenant_id, i.instance_id) = (h.tenant_id, h.instance_id)
+       WHERE i.id = ${loan.itemId} AND h.state = 'waiting'`);
+    return waiting ? 'on_hold' : null;
+  }
+
+  lost(loanId: string, body: Record<string, unknown>, user: Principal) {
+    const actor = actorOf(user);
+    const amount = money(body.amount, 'amount', true);
+    return this.db.transaction(async (tx) => {
+      await tx.query(sql`SELECT 1 FROM circulation.loan WHERE id = ${loanId} FOR UPDATE`);
+      const loan = await this.loan(tx, loanId);
+      if (!loan) throw new NotFoundException();
+      if (!deskAt(user, loan.libraryId)) throw refuse('wrong_library', 403);
+      const fine = await this.close(tx, loan, 'lost');
+      if (amount > 0) {
+        await tx.query(sql`
+          INSERT INTO circulation.ledger (person_id, loan_id, kind, amount, created_by) VALUES (${loan.personId}, ${loan.id}, 'lost_fee', ${amount}, ${actor})`);
+        await outbox(tx, 'fee.assessed', `loans/${loan.id}`, { kind: 'lost_fee', amount });
+      }
+      await this.catalog.markLost(tx, loan.itemId, actor);
+      await audit(tx, actor, 'circulation.loan.lost', `loan:${loan.id}`, { amount });
+      return { fine: fine.amount, lostFee: amount, balance: await this.balance(tx, loan.personId) };
+    });
+  }
+
+  // ------------------------------------------------------------------ đặt trước
+  holdOptions(instanceId: string) {
+    return this.db.transaction(async (tx) => tx.query<{ id: string; name: Record<string, string>; copies: number; available: number }>(sql`
+      SELECT l.id, l.name, count(*)::int AS copies,
+             count(*) FILTER (WHERE NOT EXISTS (SELECT FROM circulation.loan o WHERE (o.tenant_id, o.item_id) = (i.tenant_id, i.id) AND o.returned_at IS NULL)
+                                AND NOT EXISTS (SELECT FROM circulation.hold h WHERE (h.tenant_id, h.item_id) = (i.tenant_id, i.id) AND h.state = 'ready'))::int AS available
+        FROM catalog.item i JOIN iam.library l ON (l.tenant_id, l.id) = (i.tenant_id, i.library_id)
+       WHERE i.instance_id = ${instanceId} AND i.condition = 'normal' AND i.loan_type <> 'reference'
+       GROUP BY l.id, l.name, l.code ORDER BY l.code`));
+  }
+
+  placeHold(personId: string, instanceId: string, libraryId: string, actor: string, publicOnly: boolean) {
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      if (person.status !== 'active') throw refuse('patron_inactive');
+      const [instance] = await tx.query<{ visibility: string }>(sql`SELECT visibility FROM catalog.instance WHERE id = ${instanceId}`);
+      if (!instance || (publicOnly && instance.visibility !== 'public')) throw new NotFoundException();
+      await lockPerson(tx, personId);
+      const option = (await this.holdOptions(instanceId)).find(({ id }) => id === libraryId);
+      if (!option) throw refuse('no_copies');
+      if (option.available > 0) throw refuse('available');
+      const [mine] = await tx.query(sql`
+        SELECT 1 FROM circulation.loan o JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)
+         WHERE o.person_id = ${personId} AND o.returned_at IS NULL AND i.instance_id = ${instanceId}`);
+      if (mine) throw refuse('already_borrowed');
+      const affiliations = await this.affiliations(tx, personId);
+      if (!affiliations.length) throw refuse('no_affiliation');
+      const rule = pickRule(await this.rules(tx), { libraryId, affiliations, loanType: 'standard' });
+      if (!rule) throw refuse('no_rule');
+      const [{ n }] = (await tx.query<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM circulation.hold WHERE person_id = ${personId} AND state IN ('waiting','ready')`)) as [{ n: number }];
+      if (n >= rule.maxHolds) throw refuse('hold_limit');
+      const [hold] = await tx.query<{ id: string }>(sql`
+        INSERT INTO circulation.hold (instance_id, person_id, pickup_library) VALUES (${instanceId}, ${personId}, ${libraryId})
+        ON CONFLICT (tenant_id, instance_id, person_id) WHERE state IN ('waiting','ready') DO NOTHING RETURNING id`);
+      if (!hold) throw refuse('already_held');
+      await audit(tx, actor, 'circulation.hold.place', `hold:${hold.id}`, {});
+      return (await this.holdsOf(tx, personId)).find(({ id }) => id === hold.id);
+    });
+  }
+
+  cancelHold(holdId: string, actor: string, ownerId: string | null, user: Principal | null) {
+    return this.db.transaction(async (tx) => {
+      const [hold] = await tx.query<{ personId: string; itemId: string | null; state: string; libraryId: string }>(sql`
+        SELECT person_id AS "personId", item_id AS "itemId", state, pickup_library AS "libraryId"
+          FROM circulation.hold WHERE id = ${holdId} FOR UPDATE`);
+      if (!hold || (ownerId !== null && hold.personId !== ownerId)) throw new NotFoundException();
+      if (user && !deskAt(user, hold.libraryId)) throw refuse('wrong_library', 403);
+      if (hold.state !== 'waiting' && hold.state !== 'ready') throw refuse('not_open');
+      await tx.query(sql`UPDATE circulation.hold SET state = 'cancelled' WHERE id = ${holdId}`);
+      if (hold.itemId && hold.state === 'ready') await this.offerNext(tx, hold.itemId);
+      await audit(tx, actor, 'circulation.hold.cancel', `hold:${holdId}`, {});
+      return { cancelled: true };
+    });
+  }
+
+  /**
+   * Cuốn vừa rảnh: giữ cho người chờ lâu nhất nhận ở chính cơ sở của cuốn đó. Không còn ai thì cuốn về kệ.
+   * Trả về người được giữ để in phiếu kẹp sách.
+   */
+  private async offerNext(tx: Tx, itemId: string): Promise<{ fullName: string; code: string | null; pickupUntil: string } | null> {
+    const [next] = await tx.query<{ id: string; personId: string; libraryId: string }>(sql`
+      SELECT h.id, h.person_id AS "personId", h.pickup_library AS "libraryId" FROM circulation.hold h
+        JOIN catalog.item i ON (i.tenant_id, i.instance_id, i.library_id) = (h.tenant_id, h.instance_id, h.pickup_library)
+       WHERE i.id = ${itemId} AND i.condition = 'normal' AND h.state = 'waiting'
+         AND NOT EXISTS (SELECT FROM circulation.hold r WHERE (r.tenant_id, r.item_id) = (i.tenant_id, i.id) AND r.state = 'ready')
+         AND NOT EXISTS (SELECT FROM circulation.loan o WHERE (o.tenant_id, o.item_id) = (i.tenant_id, i.id) AND o.returned_at IS NULL)
+       ORDER BY h.placed_at, h.id LIMIT 1 FOR UPDATE OF h SKIP LOCKED`);
+    if (!next) return null;
+    const affiliations = await this.affiliations(tx, next.personId);
+    const days = pickRule(await this.rules(tx), { libraryId: next.libraryId, affiliations, loanType: 'standard' })?.holdPickupDays ?? 3;
+    const until = await dueAt(tx, next.libraryId, days);
+    await tx.query(sql`UPDATE circulation.hold SET state = 'ready', item_id = ${itemId}, pickup_until = ${until} WHERE id = ${next.id}`);
+    const person = await this.person(tx, next.personId);
+    await outbox(tx, 'hold.ready', `holds/${next.id}`, { personCode: person.externalId, pickupUntil: until });
+    return { fullName: person.fullName, code: person.externalId, pickupUntil: until };
+  }
+
+  /** Việc nền: đặt trước quá hạn lấy thì hết hiệu lực, cuốn sách chuyển cho người kế tiếp. */
+  expireHolds(): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const gone = await tx.query<{ itemId: string }>(sql`
+        UPDATE circulation.hold SET state = 'expired'
+         WHERE id IN (SELECT id FROM circulation.hold WHERE state = 'ready' AND pickup_until < now() ORDER BY id LIMIT 200 FOR UPDATE SKIP LOCKED)
+        RETURNING item_id AS "itemId"`);
+      for (const { itemId } of gone) await this.offerNext(tx, itemId);
+      return gone.length;
+    });
+  }
+
+  /** Việc nền (docs/03, mục 3.4): lượt đã trả quá 90 ngày, của người hết nợ, bỏ liên kết tới người. */
+  anonymize(): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      const rows = await tx.query(sql`
+        UPDATE circulation.loan SET person_id = NULL
+         WHERE id IN (SELECT o.id FROM circulation.loan o
+                       WHERE o.person_id IS NOT NULL AND o.returned_at < now() - interval '90 days'
+                         AND NOT EXISTS (SELECT FROM circulation.ledger l WHERE l.person_id = o.person_id
+                                          GROUP BY l.person_id HAVING sum(l.amount) <> 0)
+                       ORDER BY o.returned_at LIMIT 1000)
+        RETURNING 1`);
+      return rows.length;
+    });
+  }
+
+  // ------------------------------------------------------------------ phí
+  pay(personId: string, body: Record<string, unknown>, user: Principal) {
+    const actor = actorOf(user);
+    const amount = money(body.amount, 'amount');
+    const receipt = typeof body.receipt === 'string' ? body.receipt.normalize('NFC').trim() : '';
+    if (!/^[^\p{C}]{1,64}$/u.test(receipt)) throw invalid({ receipt: 'Hãy nhập số biên lai (tối đa 64 ký tự)' });
+    return this.db.transaction(async (tx) => {
+      await this.person(tx, personId);
+      await lockPerson(tx, personId);
+      const [used] = await tx.query<{ personId: string; amount: string }>(sql`
+        SELECT person_id AS "personId", amount FROM circulation.ledger WHERE external_ref = ${receipt}`);
+      if (used) {
+        if (used.personId === personId && Number(used.amount) === -amount) return { already: true, balance: await this.balance(tx, personId) };
+        throw refuse('receipt_used');
+      }
+      if (amount > (await this.balance(tx, personId))) throw refuse('over_balance', 422);
+      await tx.query(sql`
+        INSERT INTO circulation.ledger (person_id, kind, amount, external_ref, created_by) VALUES (${personId}, 'payment', ${-amount}, ${receipt}, ${actor})`);
+      await outbox(tx, 'fee.settled', `patrons/${personId}`, { kind: 'payment', amount });
+      await audit(tx, actor, 'circulation.fee.payment', personId, { amount, receipt });
+      return { already: false, balance: await this.balance(tx, personId) };
+    });
+  }
+
+  waive(personId: string, body: Record<string, unknown>, user: Principal) {
+    if (!isManager(user)) throw new ForbiddenException('Chỉ quản lý mượn trả được miễn giảm phí');
+    const actor = actorOf(user);
+    const amount = money(body.amount, 'amount');
+    const note = text(body.note, 500);
+    if (!note) throw invalid({ note: 'Hãy ghi lý do miễn giảm' });
+    return this.db.transaction(async (tx) => {
+      await this.person(tx, personId);
+      await lockPerson(tx, personId);
+      if (amount > (await this.balance(tx, personId))) throw refuse('over_balance', 422);
+      await tx.query(sql`
+        INSERT INTO circulation.ledger (person_id, kind, amount, note, created_by) VALUES (${personId}, 'waiver', ${-amount}, ${note}, ${actor})`);
+      await outbox(tx, 'fee.settled', `patrons/${personId}`, { kind: 'waiver', amount });
+      await audit(tx, actor, 'circulation.fee.waiver', personId, { amount, note });
+      return { balance: await this.balance(tx, personId) };
+    });
+  }
+
+  // ------------------------------------------------------------------ luật
+  listRules() {
+    return this.db.transaction((tx) => this.rules(tx));
+  }
+
+  replaceRules(body: Record<string, unknown>, user: Principal) {
+    if (!isManager(user)) throw new ForbiddenException('Chỉ quản lý mượn trả được sửa luật mượn');
+    const actor = actorOf(user);
+    const raw = Array.isArray(body.rules) ? body.rules : null;
+    if (!raw || raw.length > 200) throw invalid({ rules: 'Gửi danh sách luật, tối đa 200 dòng' });
+    const errors: Record<string, string> = {};
+    const rules = raw.map((value, i) => readRule(value, i, errors));
+    if (Object.keys(errors).length) throw invalid(errors);
+    return this.db.transaction(async (tx) => {
+      const libraries = new Set((await tx.query<{ id: string }>(sql`SELECT id FROM iam.library`)).map(({ id }) => id));
+      rules.forEach((rule, i) => { if (rule.libraryId && !libraries.has(rule.libraryId)) errors[`rules.${i}.libraryId`] = 'Không có cơ sở này'; });
+      if (Object.keys(errors).length) throw invalid(errors);
+      const before = await this.rules(tx);
+      await tx.query(sql`DELETE FROM circulation.rule`);
+      for (const r of rules) {
+        await tx.query(sql`
+          INSERT INTO circulation.rule (library_id, affiliation, loan_type, priority, max_loans, loan_days, max_renewals,
+                                        fine_per_day, fine_cap, max_holds, hold_pickup_days, max_debt, lost_fee)
+          VALUES (${r.libraryId}, ${r.affiliation}, ${r.loanType}, ${r.priority}, ${r.maxLoans}, ${r.loanDays}, ${r.maxRenewals},
+                  ${r.finePerDay}, ${r.fineCap}, ${r.maxHolds}, ${r.holdPickupDays}, ${r.maxDebt}, ${r.lostFee})`);
+      }
+      await audit(tx, actor, 'circulation.rule.replace', 'circulation.rule', { before: before.length, after: rules.length });
+      return this.rules(tx);
+    });
+  }
+
+  // ------------------------------------------------------------------ bạn đọc
+  mine(personId: string) {
+    return this.db.transaction(async (tx) => {
+      const loans = await this.openLoans(tx, personId);
+      return {
+        loans: await Promise.all(loans.map(async (loan) => ({ ...(await this.loanView(tx, loan)), whyNotRenew: await this.whyNotRenew(tx, loan) }))),
+        holds: await this.holdsOf(tx, personId),
+        balance: await this.balance(tx, personId),
+        ledger: await this.ledger(tx, personId),
+      };
+    }).then((view) => ({
+      ...view,
+      loans: view.loans.map(({ whyNotRenew, ...loan }) => ({ ...loan, renewable: whyNotRenew === null, whyNotRenew: whyNotRenew && MESSAGES[whyNotRenew] })),
+    }));
+  }
+
+  // ------------------------------------------------------------------ dùng chung
+  private async person(tx: Tx, id: string): Promise<Person> {
+    const [person] = await tx.query<Person>(sql`
+      SELECT id, full_name AS "fullName", external_id AS "externalId", email, status FROM iam.person WHERE id = ${id}`);
+    if (!person) throw new NotFoundException('Không có bạn đọc này');
+    return person;
+  }
+
+  private async affiliations(tx: Tx, personId: string): Promise<string[]> {
+    const rows = await tx.query<{ kind: string }>(sql`
+      SELECT DISTINCT kind FROM iam.affiliation WHERE person_id = ${personId} AND valid @> current_date ORDER BY kind`);
+    return rows.map(({ kind }) => kind);
+  }
+
+  private async item(tx: Tx, barcode: string): Promise<Item | null> {
+    const [item] = await tx.query<Item>(sql`
+      SELECT i.id, i.instance_id AS "instanceId", i.library_id AS "libraryId", i.barcode, i.loan_type AS "loanType", i.condition, c.title
+        FROM catalog.item i JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
+       WHERE i.barcode = ${barcode} OR i.rfid_uid = ${barcode} ORDER BY i.barcode = ${barcode} DESC LIMIT 1`);
+    return item ?? null;
+  }
+
+  private async rules(tx: Tx): Promise<Rule[]> {
+    const rows = await tx.query<Record<string, unknown>>(sql`
+      SELECT id, library_id AS "libraryId", affiliation, loan_type AS "loanType", priority, max_loans AS "maxLoans",
+             loan_days AS "loanDays", max_renewals AS "maxRenewals", fine_per_day AS "finePerDay", fine_cap AS "fineCap",
+             max_holds AS "maxHolds", hold_pickup_days AS "holdPickupDays", max_debt AS "maxDebt", lost_fee AS "lostFee"
+        FROM circulation.rule ORDER BY priority DESC, id`);
+    return rows.map(toRule);
+  }
+
+  private async loan(tx: Tx, id: string): Promise<Loan | null> {
+    const [row] = await tx.query<Omit<Loan, 'rule'> & { rule: Record<string, unknown> }>(sql`
+      SELECT id, item_id AS "itemId", person_id AS "personId", library_id AS "libraryId", due_at AS "dueAt", renewals,
+             rule_snapshot AS rule, due_at < now() AS overdue
+        FROM circulation.loan WHERE id = ${id} AND returned_at IS NULL`);
+    return row ? { ...row, rule: toRule(row.rule) } : null;
+  }
+
+  private async openLoans(tx: Tx, personId: string): Promise<Loan[]> {
+    const rows = await tx.query<{ id: string }>(sql`
+      SELECT id FROM circulation.loan WHERE person_id = ${personId} AND returned_at IS NULL ORDER BY due_at, id`);
+    return (await Promise.all(rows.map(({ id }) => this.loan(tx, id)))).filter((loan): loan is Loan => loan !== null);
+  }
+
+  private async loanView(tx: Tx, loan: Loan) {
+    const [info] = (await tx.query<{ barcode: string; title: string; instanceId: string; checkedOutAt: string; library: Record<string, string> }>(sql`
+      SELECT i.barcode, c.title, c.id AS "instanceId", o.checked_out_at AS "checkedOutAt", l.name AS library
+        FROM circulation.loan o JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)
+        JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
+        JOIN iam.library l ON (l.tenant_id, l.id) = (o.tenant_id, o.library_id)
+       WHERE o.id = ${loan.id}`)) as [{ barcode: string; title: string; instanceId: string; checkedOutAt: string; library: Record<string, string> }];
+    return {
+      id: loan.id, ...info, dueAt: loan.dueAt, overdue: loan.overdue, renewals: loan.renewals,
+      maxRenewals: loan.rule.maxRenewals, finePerDay: loan.rule.finePerDay, lostFee: loan.rule.lostFee,
+    };
+  }
+
+  private holdsOf(tx: Tx, personId: string) {
+    return tx.query<{ id: string; title: string; instanceId: string; state: string; pickupUntil: string | null; library: Record<string, string>; position: number | null; placedAt: string }>(sql`
+      SELECT h.id, c.title, c.id AS "instanceId", h.state, h.pickup_until AS "pickupUntil", l.name AS library, h.placed_at AS "placedAt",
+             CASE WHEN h.state = 'waiting' THEN (SELECT count(*)::int FROM circulation.hold q
+                    WHERE (q.tenant_id, q.instance_id, q.pickup_library) = (h.tenant_id, h.instance_id, h.pickup_library)
+                      AND q.state = 'waiting' AND (q.placed_at, q.id) <= (h.placed_at, h.id)) END AS position
+        FROM circulation.hold h JOIN catalog.instance c ON (c.tenant_id, c.id) = (h.tenant_id, h.instance_id)
+        JOIN iam.library l ON (l.tenant_id, l.id) = (h.tenant_id, h.pickup_library)
+       WHERE h.person_id = ${personId} AND h.state IN ('waiting','ready') ORDER BY h.state = 'ready' DESC, h.placed_at`);
+  }
+
+  private async ledger(tx: Tx, personId: string) {
+    const rows = await tx.query<{ id: string; kind: string; amount: string; note: string | null; receipt: string | null; createdAt: string; title: string | null }>(sql`
+      SELECT g.id, g.kind, g.amount, g.note, g.external_ref AS receipt, g.created_at AS "createdAt",
+             CASE WHEN o.person_id IS NOT NULL THEN c.title END AS title
+        FROM circulation.ledger g
+        LEFT JOIN circulation.loan o ON (o.tenant_id, o.id) = (g.tenant_id, g.loan_id)
+        LEFT JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)
+        LEFT JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
+       WHERE g.person_id = ${personId} ORDER BY g.created_at DESC, g.id DESC LIMIT 100`);
+    return rows.map((row) => ({ ...row, amount: Number(row.amount) }));
+  }
+
+  private async balance(tx: Tx, personId: string): Promise<number> {
+    const [{ sum }] = (await tx.query<{ sum: string }>(sql`
+      SELECT coalesce(sum(amount), 0) AS sum FROM circulation.ledger WHERE person_id = ${personId}`)) as [{ sum: string }];
+    return Number(sum);
+  }
+}
+
+const decided = (code: Refusal, rule: Rule | null = null): Decision => ({ ok: false, code, message: MESSAGES[code], rule, dueAt: null });
+
+/** Hai quầy cùng phục vụ một người: lần lượt, để không vượt số cuốn hay thu quá số nợ. */
+const lockPerson = (tx: Tx, personId: string) =>
+  tx.query(sql`SELECT pg_advisory_xact_lock(hashtextextended('circulation.person:' || ${tx.tenantId}::text || ${personId}::text, 0))`);
+
+/** 23:59:59 theo giờ của cơ sở, sau đúng `days` ngày kể từ hôm nay. */
+async function dueAt(tx: Tx, libraryId: string, days: number): Promise<string> {
+  const [row] = await tx.query<{ at: Date }>(sql`
+    SELECT (date_trunc('day', now() AT TIME ZONE timezone) + make_interval(days => ${days}::int + 1)) AT TIME ZONE timezone
+           - interval '1 second' AS at
+      FROM iam.library WHERE id = ${libraryId}`);
+  if (!row) throw invalid({ libraryId: 'Không có cơ sở này' });
+  return new Date(row.at).toISOString();
+}
+
+async function outbox(tx: Tx, type: string, subject: string, data: object): Promise<void> {
+  await tx.query(sql`
+    INSERT INTO platform.outbox (type, subject, data) VALUES (${`vn.edu.unilib.${type}.v1`}, ${subject}, ${JSON.stringify(data)})`);
+}
+
+/** Hai yêu cầu cùng lúc mà CSDL chặn người đến sau: báo bằng mã như khi kiểm trước. */
+function translate(error: unknown): never {
+  const code = (error as { code?: string; constraint?: string }).code;
+  if (code === 'UL201') throw refuse('held_for_other');
+  if (code === '23505' && (error as { constraint?: string }).constraint === 'one_open_loan_per_item') throw refuse('already_on_loan');
+  throw error;
+}
+
+function toRule(row: Record<string, unknown>): Rule {
+  const n = (key: string) => Number(row[key]);
+  return {
+    ...(typeof row.id === 'string' && { id: row.id }),
+    libraryId: (row.libraryId as string | null) ?? null,
+    affiliation: (row.affiliation as string | null) ?? null,
+    loanType: (row.loanType as string | null) ?? null,
+    priority: n('priority'), maxLoans: n('maxLoans'), loanDays: n('loanDays'), maxRenewals: n('maxRenewals'),
+    finePerDay: n('finePerDay'), fineCap: row.fineCap === null || row.fineCap === undefined ? null : n('fineCap'),
+    maxHolds: n('maxHolds'), holdPickupDays: n('holdPickupDays'), maxDebt: n('maxDebt'), lostFee: n('lostFee'),
+  };
+}
+
+function readRule(value: unknown, i: number, errors: Record<string, string>): Rule {
+  const raw = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const at = (key: string) => `rules.${i}.${key}`;
+  const int = (key: string, min: number, max: number, fallback?: number) => {
+    const v = raw[key] ?? fallback;
+    if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) errors[at(key)] = `Số nguyên từ ${min} đến ${max.toLocaleString('vi')}`;
+    return v as number;
+  };
+  const pick = (key: string, allowed: readonly string[]) => {
+    const v = raw[key] ?? null;
+    if (v !== null && !allowed.includes(v as string)) errors[at(key)] = 'Hãy chọn một mục trong danh sách';
+    return v as string | null;
+  };
+  const libraryId = raw.libraryId ?? null;
+  if (libraryId !== null && !(typeof libraryId === 'string' && UUID.test(libraryId))) errors[at('libraryId')] = 'Hãy chọn cơ sở';
+  const finePerDay = int('finePerDay', 0, 10_000_000, 0);
+  const fineCap = raw.fineCap === null || raw.fineCap === undefined ? null : int('fineCap', 0, MAX_AMOUNT);
+  if (fineCap !== null && Number.isInteger(finePerDay) && fineCap < finePerDay) errors[at('fineCap')] = 'Trần phạt không nhỏ hơn mức phạt một ngày';
+  return {
+    libraryId: (libraryId as string | null)?.toLowerCase() ?? null,
+    affiliation: pick('affiliation', AFFILIATIONS),
+    loanType: pick('loanType', LOAN_TYPES),
+    priority: int('priority', 0, 1000),
+    maxLoans: int('maxLoans', 0, 200),
+    loanDays: int('loanDays', 0, 366),
+    maxRenewals: int('maxRenewals', 0, 20),
+    finePerDay,
+    fineCap,
+    maxHolds: int('maxHolds', 0, 100, 5),
+    holdPickupDays: int('holdPickupDays', 1, 60, 3),
+    maxDebt: int('maxDebt', 0, MAX_AMOUNT, 0),
+    lostFee: int('lostFee', 0, MAX_AMOUNT, 0),
+  };
+}
+
+function money(value: unknown, key: string, zeroOk = false): number {
+  const amount = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isInteger(amount) || (amount as number) < (zeroOk ? 0 : 1) || (amount as number) > MAX_AMOUNT) {
+    throw invalid({ [key]: `Số tiền là số nguyên đồng, từ ${zeroOk ? 0 : 1} đến ${MAX_AMOUNT.toLocaleString('vi')}` });
+  }
+  return amount as number;
+}
+
+function text(value: unknown, max: number): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string' || value.length > max || value.includes('\u0000')) return '';
+  return value.normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+
+export function uuid(value: unknown, key: string): string {
+  if (typeof value !== 'string' || !UUID.test(value)) throw invalid({ [key]: 'Mã không hợp lệ' });
+  return value.toLowerCase();
+}

@@ -1,0 +1,30 @@
+/* Quầy mượn trả (docs/14-muon-tra.md, mục 14.7). Dùng chung biến màu của trường như phần biên mục. */
+.desk-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 18px; margin-bottom: 18px; }
+.desk-bar .field { flex: 0 1 240px; }
+.desk-card { flex: 1 1 360px; margin-bottom: 18px; }
+.patron { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-bottom: 18px; padding: 18px 22px; background: var(--paper); border-left: 6px solid var(--primary); }
+.patron > div:first-child { flex: 1 1 280px; }
+.patron p { margin: 4px 0 0; }
+.patron-facts { display: flex; gap: 28px; margin: 0; }
+.patron-facts dt { color: var(--muted); font-size: 15px; }
+.patron-facts dd { margin: 0; font-size: 24px; font-weight: 700; font-family: var(--heading); }
+.scan { margin: 0 0 12px; padding: 18px 22px; border: 2px solid var(--primary); border-radius: var(--radius); }
+.scan label { display: block; margin-bottom: 8px; font-weight: 700; font-size: 19px; }
+.scan input { font-size: 20px; letter-spacing: .04em; }
+.scans { margin: 0 0 12px; padding: 0; list-style: none; }
+.scans li { padding: 10px 14px; border-left: 5px solid; margin-top: 6px; overflow-wrap: anywhere; }
+.scans li.ok { border-color: #1f5140; background: #eef6f2; }
+.scans li.no { border-color: #7a1f06; background: #fdf0ec; color: #7a1f06; }
+.scans li.late { border-color: #9a6b1f; background: #fbf3e3; }
+.scans li.hold { border-color: var(--primary); background: #f6eef0; }
+.slip { display: block; margin-top: 6px; padding: 8px 12px; border: 2px dashed var(--primary); font-weight: 700; color: var(--primary); }
+tr.late td, tr.late th { background: #fdf0ec; }
+table.rules { min-width: 1400px; }
+table.rules input { min-width: 84px; padding: 6px 8px; }
+table.rules select { min-width: 160px; padding: 6px 8px; }
+.verdict-line { margin: 12px 0 0; font-weight: 600; }
+.ready-list .expired { color: #7a1f06; font-weight: 600; }
+@media print {
+  .shell > nav, .desk-bar, .scan, .scans, .panel:not(:has(.clearance)), .patron button, .alert { display: none !important; }
+  .clearance button { display: none; }
+}
