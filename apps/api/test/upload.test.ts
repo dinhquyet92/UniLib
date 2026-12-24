@@ -248,6 +248,42 @@ describe('Tải tệp mới', () => {
     expect((await put(2, 100)).status).toBe(409);
   });
 
+  it('Hạn mức dung lượng của trường: tính cả hai bản cất và lượt đang tải; hai người cùng giành chỗ cuối thì chỉ một người được', async () => {
+    const instanceId = await record(a);
+    const path = `records/${instanceId}/uploads`;
+    const begin = (user: User, p = path) => call(user, 'POST', p, { fileName: 'x.pdf', size: pdf.length, label: 'x', policy: READ });
+    const used = async (school: School) => Number((await admin.query(
+      `SELECT (SELECT coalesce(sum(byte_size), 0) FROM repository.file WHERE tenant_id = $1)
+            + 2 * (SELECT coalesce(sum(byte_size), 0) FROM repository.upload WHERE tenant_id = $1
+                     AND state IN ('receiving','queued','scanning','storing')) AS n`, [school.id])).rows[0].n);
+    const limit = (school: School, bytes: number | null) =>
+      admin.query(`UPDATE tenancy.tenant SET storage_bytes = coalesce($2, 1099511627776) WHERE id = $1`, [school.id, bytes]);
+    try {
+      await limit(a, (await used(a)) + 3 * pdf.length); // đủ cho một tệp (hai bản), không đủ cho hai
+      const first = await begin(lan);
+      expect(first.status, first.text).toBe(201);
+      const refused = await begin(minh);
+      expect(refused.status).toBe(422);
+      expect(refused.body.fields.file).toMatch(/hết dung lượng được cấp .* GB trên .* GB.*quản trị nền tảng/);
+      expect((await call(lan, 'POST', `uploads/${first.body.id}/cancel`)).body.state).toBe('cancelled');
+      // Đã huỷ thì trả lại chỗ. Hai người bắt đầu cùng lúc: đúng một người được.
+      const both = await Promise.all([begin(lan), begin(minh)]);
+      expect(both.map((r) => r.status).sort()).toEqual([201, 422]);
+      const owner = both[0]!.status === 201 ? lan : minh;
+      const kept = both.find((r) => r.status === 201)!.body;
+      // Tệp vào kho thì tính bằng chính các bản đã cất, vẫn không còn chỗ.
+      expect((await call(owner, 'PUT', `uploads/${kept.id}/parts/1`, pdf)).status).toBe(200);
+      await call(owner, 'POST', `uploads/${kept.id}/finish`);
+      await work(a, undefined, kept.id);
+      expect((await row(kept.id)).state).toBe('done');
+      expect((await begin(lan)).status).toBe(422);
+      expect((await call(other, 'POST', `records/${await record(b)}/uploads`, { fileName: 'x.pdf', size: pdf.length, label: 'x', policy: READ })).status)
+        .toBe(201); // trường khác không bị ảnh hưởng
+    } finally {
+      await limit(a, null);
+    }
+  });
+
   it('Nhiều phần: gửi lại phần cũ không hỏng, sai thứ tự bị chặn, thiếu phần không kết thúc được; ghép đúng từng byte', async () => {
     const instanceId = await record(a);
     const big = makePdf({ pages: 4, padding: 5 * 1024 * 1024 });

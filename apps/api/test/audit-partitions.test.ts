@@ -105,3 +105,46 @@ describe('Phân vùng nhật ký kiểm toán', () => {
       .toBe('Không rõ nhật ký kiểm toán còn chỗ ghi mấy tháng. Không tạo được phân vùng: mất kết nối');
   });
 });
+
+describe('Gỡ phân vùng nhật ký quá 24 tháng', () => {
+  /** Giả làm hệ thống đã chạy lâu: gắn phân vùng của tháng thứ i trước tháng này. */
+  const attachOld = async (i: number) => {
+    const from = month(-i);
+    await admin.query(`CREATE TABLE ${partition(from)} (LIKE platform.audit_log INCLUDING ALL)`);
+    await admin.query(`ALTER TABLE platform.audit_log ATTACH PARTITION ${partition(from)} FOR VALUES FROM ('${from.toISOString()}') TO ('${month(-i + 1).toISOString()}')`);
+    await admin.query('SELECT tenancy.protect_all()');
+  };
+  const exists = async (at: Date) => (await admin.query('SELECT to_regclass($1) IS NOT NULL AS ok', [partition(at)])).rows[0].ok as boolean;
+  afterAll(() => admin.query(`DROP TABLE IF EXISTS ${partition(month(-24))}, ${partition(month(-25))}, ${partition(month(-26))}`));
+
+  it('Gỡ cả tháng đã quá 24 tháng, giữ tháng vừa tròn 24 tháng; tài khoản API không gọi được', async () => {
+    for (const i of [26, 25, 24]) await attachOld(i);
+    expect(await log(new Date(month(-26).getTime() + 1))).toBe(partition(month(-26)));
+    expect(await log(month(-24))).toBe(partition(month(-24)));
+
+    expect(await new AuditPartitions(app).dropExpired()).toMatch(/unilib_worker/);
+    expect(await exists(month(-26))).toBe(true);
+
+    expect(await new AuditPartitions(worker).dropExpired()).toBe(2);
+    expect([await exists(month(-26)), await exists(month(-25)), await exists(month(-24)), await exists(now)]).toEqual([false, false, true, true]);
+    expect(await new AuditPartitions(worker).dropExpired()).toBe(0);
+  });
+
+  it('Đang có giao dịch ghi nhật ký dở thì chờ tối đa 1 giây rồi lùi lại, không chặn người ghi lâu', async () => {
+    await attachOld(25);
+    const writing = await admin.connect();
+    try {
+      await writing.query('BEGIN');
+      await writing.query(`INSERT INTO platform.audit_log (tenant_id, actor_kind, action, resource) VALUES ($1, 'system', 'thu', 'x')`, [school.id]);
+      const started = Date.now();
+      expect(await new AuditPartitions(worker).dropExpired()).toMatch(/bảng đang bận/);
+      expect(Date.now() - started).toBeLessThan(2_500);
+      await writing.query('COMMIT');
+    } finally {
+      writing.release(true);
+    }
+    expect(await exists(month(-25))).toBe(true);
+    expect(await new AuditPartitions(worker).dropExpired()).toBe(1);
+    expect(await exists(month(-25))).toBe(false);
+  });
+});
