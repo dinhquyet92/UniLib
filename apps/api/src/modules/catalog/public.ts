@@ -6,3 +6,4 @@ export { type Harvested, type PublicRecord, PublicRecords, type Scope } from './
 export { actorOf, invalid } from './support.js';
 export { findDuplicates, titleSimilarity } from './duplicates.js';
 export { normalizeIsbn } from './identifiers.js';
+export { createThesisRecord, publishThesisRecord, renameThesisRecord, type ThesisRecord } from './submission-records.js';

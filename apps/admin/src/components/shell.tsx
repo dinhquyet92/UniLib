@@ -11,6 +11,7 @@ const PLACES = [
   { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', role: 'cataloger' },
   { href: '/hoc-lieu', label: 'Học liệu', role: 'course_reserves' },
   { href: '/hoc-lieu/nhap', label: 'Nhập tệp học phần', role: 'course_reserves' },
+  { href: '/luan-van', label: 'Luận văn', role: 'repository_manager' },
   { href: '/tai-khoan-chua-khop', label: 'Tài khoản chưa khớp', role: PATRON_RECORDS },
   { href: '/cau-hinh/phan-quyen', label: 'Phân quyền', role: TENANT_ADMIN },
   { href: '/cau-hinh/dang-nhap', label: 'Đăng nhập', role: TENANT_ADMIN },

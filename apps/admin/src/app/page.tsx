@@ -18,6 +18,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const user = ready ? await me() : null;
   if (user?.roles.some(({ role }) => role === 'cataloger')) redirect('/bien-muc');
   if (user?.roles.some(({ role }) => role === 'course_reserves')) redirect('/hoc-lieu');
+  if (user?.roles.some(({ role }) => role === 'repository_manager')) redirect('/luan-van');
   if (user?.roles.some(({ role }) => role === PATRON_RECORDS)) redirect('/tai-khoan-chua-khop');
   if (user?.roles.some(({ role }) => role === TENANT_ADMIN)) redirect('/cau-hinh/phan-quyen');
   const problem = typeof code === 'string' ? PROBLEMS[code] : undefined;
