@@ -1,6 +1,6 @@
 // Chạy bản build của ứng dụng thủ thư với API thật, Valkey thật và máy chủ định danh giả: ai vào được,
 // phiên có tách khỏi cổng bạn đọc không, tạo và công bố một cuốn sách tới khi bạn đọc tìm thấy.
-// Cuối cùng là trọn luồng từ thủ thư tới bạn đọc (tron-luong.mjs). Do scripts/thu-chay.sh gọi.
+// Cuối cùng là trọn luồng từ thủ thư tới bạn đọc (tron-luong.mjs) và mượn trả bản in (muon-tra.mjs). Do scripts/thu-chay.sh gọi.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TestIdp } from '@unilib/test-idp';
+import { muonTra } from './muon-tra.mjs';
 import { tronLuong } from './tron-luong.mjs';
 
 const PORT = 3996;
@@ -152,6 +153,7 @@ try {
   console.log('Quản trị: nháp thì bạn đọc không thấy, công bố xong thì tìm thấy, trường khác không thấy');
 
   await tronLuong({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
+  await muonTra({ web: WEB[0], admin: A, adminPort: PORT, slug: slugs[0], secrets, sql, idp, staff, borrower });
 } finally {
   server.kill();
   await idp.stop();

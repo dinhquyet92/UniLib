@@ -2,10 +2,16 @@ import type { ReactNode } from 'react';
 import type { Me } from '../lib/auth';
 import { brand } from '../lib/brand';
 
+const CATALOG = ['cataloger'];
+const DESK = ['circulation_desk', 'circulation_manager'];
 const PLACES = [
-  { href: '/bien-muc', label: 'Biểu ghi' },
-  { href: '/bien-muc/moi', label: 'Thêm biểu ghi' },
-  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC' },
+  { href: '/bien-muc', label: 'Biểu ghi', roles: CATALOG },
+  { href: '/bien-muc/moi', label: 'Thêm biểu ghi', roles: CATALOG },
+  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', roles: CATALOG },
+  { href: '/quay', label: 'Mượn sách', roles: DESK },
+  { href: '/quay/tra', label: 'Trả sách', roles: DESK },
+  { href: '/quay/cho-lay', label: 'Sách chờ lấy', roles: DESK },
+  { href: '/quay/luat', label: 'Luật mượn', roles: DESK },
 ];
 
 export function Crest() {
@@ -26,7 +32,7 @@ export async function Shell({ user, at, children }: { user: Me; at: string; chil
       <nav aria-label="Nghiệp vụ">
         <div className="shell-name"><Crest />{libraryName.vi}</div>
         <ul>
-          {PLACES.map(({ href, label }) => (
+          {PLACES.filter(({ roles }) => user.roles.some(({ role }) => roles.includes(role))).map(({ href, label }) => (
             <li key={href}><a href={href} aria-current={href === at ? 'page' : undefined}>{label}</a></li>
           ))}
         </ul>
