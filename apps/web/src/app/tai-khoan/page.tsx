@@ -9,6 +9,7 @@ export default async function Account() {
       <main className="wide">
         <h1>Tài khoản của bạn</h1>
         <p>{user.name}</p>
+        <p><a href="/tai-khoan/luan-van">Luận văn: nộp luận văn của tôi, hoặc duyệt luận văn tôi hướng dẫn</a></p>
       </main>
     );
   }

@@ -8,6 +8,8 @@ import { AccessModule, Policies } from '../access/public.js';
 import { Ingestion } from './ingestion.js';
 import { OnlineDocuments } from './online-documents.js';
 import { RepositoryController } from './repository.controller.js';
+import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
+import { Submissions } from './submissions.js';
 import { UploadWorker } from './upload-worker.js';
 import { Uploads } from './uploads.js';
 import { VirusScanner } from './virus-scanner.js';
@@ -20,7 +22,7 @@ const storage = (identity: 'upload' | 'worker') => {
 
 @Module({
   imports: [AccessModule],
-  controllers: [RepositoryController],
+  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController],
   providers: [
     {
       provide: Uploads,
@@ -39,6 +41,11 @@ const storage = (identity: 'upload' | 'worker') => {
       provide: OnlineDocuments,
       inject: [Database, Policies, Uploads],
       useFactory: (db: Database, policies: Policies, uploads: Uploads) => new OnlineDocuments(db, policies, uploads),
+    },
+    {
+      provide: Submissions,
+      inject: [Database, Policies, Uploads],
+      useFactory: (db: Database, policies: Policies, uploads: Uploads) => new Submissions(db, policies, uploads),
     },
     {
       provide: UploadWorker,

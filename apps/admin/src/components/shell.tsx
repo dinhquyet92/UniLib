@@ -2,10 +2,12 @@ import type { ReactNode } from 'react';
 import type { Me } from '../lib/auth';
 import { brand } from '../lib/brand';
 
+/** Mỗi người chỉ thấy phần mình có vai trò. */
 const PLACES = [
-  { href: '/bien-muc', label: 'Biểu ghi' },
-  { href: '/bien-muc/moi', label: 'Thêm biểu ghi' },
-  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC' },
+  { href: '/bien-muc', label: 'Biểu ghi', role: 'cataloger' },
+  { href: '/bien-muc/moi', label: 'Thêm biểu ghi', role: 'cataloger' },
+  { href: '/bien-muc/nhap-marc', label: 'Nhập tệp MARC', role: 'cataloger' },
+  { href: '/luan-van', label: 'Luận văn', role: 'repository_manager' },
 ];
 
 export function Crest() {
@@ -26,7 +28,7 @@ export async function Shell({ user, at, children }: { user: Me; at: string; chil
       <nav aria-label="Nghiệp vụ">
         <div className="shell-name"><Crest />{libraryName.vi}</div>
         <ul>
-          {PLACES.map(({ href, label }) => (
+          {PLACES.filter(({ role }) => user.roles.some((grant) => grant.role === role)).map(({ href, label }) => (
             <li key={href}><a href={href} aria-current={href === at ? 'page' : undefined}>{label}</a></li>
           ))}
         </ul>
