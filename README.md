@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang phát triển, giữa giai đoạn 1; đã chạy được trên máy phát triển, chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Đã có phần đầu của nộp luận văn, học liệu theo học phần và mượn trả bản in; chưa thử với hệ thống thật của trường nên chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** phần mềm của giai đoạn 1 đến 3 đã viết xong, chạy được trên máy phát triển và đã kiểm bằng dữ liệu giả; chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Gồm đăng nhập riêng từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, kho số và [trình đọc PDF online](#đọc-online), OCR toàn văn, biên mục, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), nộp luận văn, học liệu theo học phần, mượn trả bản in (liên cơ sở, trạm tự mượn qua SIP2, kiểm kê, quầy khi mất mạng), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, đặt phòng, mua bổ sung, thống kê kiểm định và trợ lý AI. Lược đồ CSDL đã đóng băng: đổi lược đồ phải kèm migration. Chưa thử với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) nên chưa dùng thật được; liên trường và ứng dụng di động (giai đoạn 4) chưa làm. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -31,9 +31,9 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [Quy trình làm song song](docs/quy-trinh-song-song.md) | Thêm tính năng ở đâu để không conflict, các bước tới lúc gộp | Mọi người viết mã |
 | [Kế hoạch giai đoạn 2 đến 4](docs/ke-hoach/giai-doan-2-4.md) | Thứ tự việc, chia thread, hợp đồng giữa các phần | Mọi người |
 
-Tài liệu tính năng mới nằm ở `docs/dac-ta/`, không đánh số.
+Tài liệu từng tính năng của giai đoạn 2 đến 4 nằm ở [`docs/dac-ta/`](docs/dac-ta), không đánh số; mỗi tệp có mục "Đã làm" và "Chưa làm". Kế hoạch cũ ở [`docs/ke-hoach/`](docs/ke-hoach).
 
-Lược đồ CSDL: [`docs/database/schema/`](docs/database/schema), mỗi module một tệp; kiểm tra ở [`docs/database/verify/`](docs/database/verify), chạy bằng `pnpm db:verify`.
+Lược đồ CSDL: [`docs/database/schema/`](docs/database/schema), mỗi module một tệp (đã đóng băng, đổi thì thêm [migration](docs/database/migrations/README.md)); kiểm tra ở [`docs/database/verify/`](docs/database/verify), chạy bằng `pnpm db:verify`.
 
 ## Chạy thử
 
@@ -93,7 +93,7 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/api/src/database/` | Cửa duy nhất tới CSDL: giao dịch gắn trường, SQL có tham số |
 | `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
 | `apps/api/src/auth/` | Kiểm token, nối tài khoản với hồ sơ, chặn mặc định mọi endpoint chưa khai báo quyền |
-| `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; học liệu, mượn trả. Mỗi module tự đăng ký ở `manifest.ts` |
+| `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; học liệu, mượn trả, sự kiện và thông báo, đào tạo, thanh toán, đặt phòng, mua bổ sung, kiểm kê, tự mượn, thống kê, trợ lý AI. Mỗi module tự đăng ký ở `manifest.ts` |
 | `apps/api/src/worker.ts` | Chạy mọi việc nền mà các module khai bằng `@BackgroundJob`: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn, quét và cất tệp tải lên, tạo trước phân vùng nhật ký. Phải luôn có một worker chạy. Cần `OPENSEARCH_URL` |
 | `apps/api/src/ingest.ts` | Lệnh nạp PDF cho kỹ thuật viên, dùng chung đường xử lý với màn hình tải tệp |
 | `apps/api/src/export.ts` | Lệnh xuất sổ phí phạt và nhật ký của một trường đang rời đi ([quy trình](docs/09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) |
@@ -104,6 +104,8 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, bản đọc online, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
 | `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, trình đọc PDF, tài khoản, đăng nhập |
 | `apps/media-gateway/` | Phát tệp theo dải từ tên miền riêng, hỏi quyền API trước mỗi dải; phát tệp mở ở tên miền kho |
+| `apps/sip-bridge/`, `apps/file-processor/` | Cầu nối SIP2 cho trạm tự mượn; bộ xử lý tệp cách ly (OCR, làm sạch PDF) |
+| `ops/`, `tests/` | Đo đạc, sao lưu, migration, PgBouncer, bài thử tải và trợ năng |
 | `packages/storage/` | Cửa duy nhất tới SeaweedFS, tạo bucket và khoá cho từng trường |
 | `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng thủ thư |
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |

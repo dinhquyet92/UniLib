@@ -1,22 +1,23 @@
 # 12. Tiến độ và việc tiếp theo
 
-Cập nhật: 24/12/2026. Tệp này là bảng tóm tắt, do người điều phối cập nhật khi gộp `develop` vào `main`; nhánh tính năng không sửa ([quy trình](quy-trinh-song-song.md)). Chi tiết "đã làm, chưa làm" nằm ở tài liệu của từng phần.
+Cập nhật: 25/12/2026. Tệp này là bảng tóm tắt, do người điều phối cập nhật khi gộp `develop` vào `main`; nhánh tính năng không sửa ([quy trình](quy-trinh-song-song.md)). Chi tiết "đã làm, chưa làm" nằm ở tài liệu của từng phần.
 
-**Đang ở đâu:** đã xong phần lớn giai đoạn 1 của [lộ trình](06-van-hanh-lo-trinh.md#65-lộ-trình) và phần lõi mượn trả bản in của giai đoạn 2. Thủ thư nhập sách, tải PDF, đặt quyền đọc; bạn đọc tìm thấy và đọc online; LMS tìm và mở được tài liệu qua giao diện kiểu DSpace. Chưa cài ở trường nào, mới thử bằng dữ liệu giả.
+**Đang ở đâu:** phần mềm của giai đoạn 1 đến 3 đã viết xong và kiểm bằng dữ liệu giả: kho số, tìm kiếm, đọc online, LMS, luận văn, học liệu, mượn trả (kể cả liên cơ sở, mất mạng, trạm tự mượn, kiểm kê), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, mua bổ sung, thống kê kiểm định, trợ lý AI. Lược đồ CSDL **đã đóng băng** (25/12/2026): đổi `docs/database/schema/` phải kèm migration ([cách làm](database/migrations/README.md)). Chưa cài ở trường nào; mọi tích hợp với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) chưa thử. Giai đoạn 4 (liên trường, di động) chưa có đặc tả viết ra, chờ có trường dùng thật.
 
-**Bắt đầu từ đâu:** đọc [quy trình làm song song](quy-trinh-song-song.md), tìm phần của mình ở [chia thread](ke-hoach/chia-thread.md), tách nhánh từ `develop` mới nhất. Mọi phần ở mục 12.1 đã có trong `develop`.
+**Bắt đầu từ đâu:** đọc [quy trình làm song song](quy-trinh-song-song.md), [kế hoạch](ke-hoach/giai-doan-2-4.md) và tài liệu của phần định sửa; tách nhánh từ `develop` mới nhất. Tài liệu từng tính năng mới ở `docs/dac-ta/`.
 
-**Kiểm tra:** `pnpm kiem-tra`, kết quả ghi ở từng pull request. Nếu bước trọn luồng báo SeaweedFS hết chỗ tạo vùng chứa, chạy SeaweedFS với `-volume.max` cao hơn bằng tệp compose riêng trên máy.
+**Kiểm tra:** `pnpm kiem-tra`, kết quả ghi ở từng pull request. Nếu bước trọn luồng báo SeaweedFS hết chỗ tạo vùng chứa, `docker compose rm -sfv seaweedfs` rồi `docker compose up -d --wait`. Bài của `ops/` (sao lưu, migration, PgBouncer, đo vết) chưa nằm trong `pnpm kiem-tra`, chạy riêng khi đổi mã hay lược đồ ([tài liệu vận hành](dac-ta/van-hanh.md)).
 
 | Giai đoạn | Trạng thái | Còn lại |
 |---|---|---|
-| 1. Kho số, tìm kiếm, đọc online, LMS, luận văn, học liệu | Phần mềm gần xong | Tồn đọng ở mục 12.2; một khoa dùng thật 4 tuần |
-| 2A. Mượn trả bản in | Xong phần lõi ([tài liệu 14](14-muon-tra.md)) | Quy chế thật của trường |
+| 1. Kho số, tìm kiếm, đọc online, LMS, luận văn, học liệu | Phần mềm xong, tồn đọng đã xử lý ([ton-dong-gd1](dac-ta/ton-dong-gd1.md)) | Một khoa dùng thật 4 tuần; mục 12.2 |
+| 2A. Mượn trả bản in | Xong, gồm liên cơ sở ([circulation-nang-cao](dac-ta/circulation-nang-cao.md)) | Quy chế thật của trường |
 | Nền làm song song | Xong ([quy trình](quy-trinh-song-song.md)) | |
-| 2B. Sự kiện, thông báo, không nợ, thanh toán, mượn trả nâng cao | Chưa làm | [Chia thread](ke-hoach/chia-thread.md), T1, T2, T5, T6, T7 |
-| 2C. SIP2, RFID, kiểm kê, mất mạng | Chưa làm | T9, T13 |
-| 3. Mua bổ sung, phân tích, trợ lý AI | Chưa làm | T8, T10, T11, T12 |
-| 4. Liên trường, di động | Chỉ viết đặc tả | T14 |
+| 2B. Sự kiện, thông báo, không nợ, thanh toán, đặt phòng và ghi chú | Xong ([events](dac-ta/events.md), [notification](dac-ta/notification.md), [sis](dac-ta/sis.md), [payment](dac-ta/payment.md), [phong-ghi-chu](dac-ta/phong-ghi-chu.md)) | Thử với SMTP, ngân hàng, phần mềm đào tạo thật |
+| 2C. SIP2, tự mượn, kiểm kê, mất mạng | Xong phần mềm ([inventory](dac-ta/inventory.md), [offline-desk](dac-ta/offline-desk.md)) | Thử với thiết bị thật |
+| 3. Mua bổ sung, thống kê kiểm định, trợ lý AI | Xong ([acquisition](dac-ta/acquisition.md), [eresource](dac-ta/eresource.md), [analytics](dac-ta/analytics.md), [assistant](dac-ta/assistant.md)) | Thử với mô hình AI thật |
+| Vận hành | Đo đạc, tải, sao lưu, migration, PgBouncer đã có công cụ ([van-hanh](dac-ta/van-hanh.md)) | Cài thật, đo trên máy chủ thật |
+| 4. Liên trường, di động | Chưa làm, đặc tả chưa viết | T14: mở khi có trường thứ hai hoặc nhu cầu thật |
 
 ## 12.1. Đã làm
 
@@ -42,6 +43,17 @@ Cập nhật: 24/12/2026. Tệp này là bảng tóm tắt, do người điều 
 | Mượn trả bản in, đặt trước, phí, xác nhận không nợ (giai đoạn 2) | `modules/circulation`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` | [Tài liệu 14](14-muon-tra.md). Luật mượn mặc định là giả định, chưa có quy chế của trường. Chưa có API không nợ cho Quản lý đào tạo, cổng thanh toán, thông báo ([mục 14.9](14-muon-tra.md#149-đã-làm-và-chưa-làm)) |
 | OCR tiếng Việt, làm sạch PDF trong container không mạng, tìm trong toàn văn (kết quả tìm và trình đọc) | `apps/file-processor`, `modules/repository`, `modules/fulltext`, `apps/web` | [Tài liệu 16](16-ocr-toan-van.md). Tài liệu vào kho trước đó chưa được xử lý lại |
 | Học liệu theo học phần: nhập học phần, lớp, danh sách lớp và đề cương bằng CSV; đối chiếu với kho; cảnh báo thiếu bản; "Học liệu của tôi" | `modules/course`, `apps/admin` (`/hoc-lieu`), `apps/web` (`/hoc-lieu`) | [Tài liệu 15](15-hoc-lieu-hoc-phan.md). Chưa có: giảng viên tự sắp danh mục, mức sử dụng, webhook cho LMS, đồng bộ qua API |
+| Sự kiện, cờ tính năng, thông báo email, webhook | `modules/events`, `modules/notification`, `packages/contracts`, `apps/admin` (`/thong-bao`, `/webhook`) | [events](dac-ta/events.md), [notification](dac-ta/notification.md). Chưa có nút gửi thư thử, Zalo, web push; chưa thử SMTP thật |
+| Mượn trả nâng cao: liên cơ sở, cổng `LoanPort`, `ClearancePort`, `LedgerPort` | `modules/circulation` | [circulation-nang-cao](dac-ta/circulation-nang-cao.md). Chưa in phiếu liên cơ sở |
+| Token máy, API không nợ, đồng bộ người học và lớp từ phần mềm đào tạo (CSV, cầu dao, duyệt) | `modules/sis`, `auth/`, `apps/admin` (`/dao-tao`) | [sis](dac-ta/sis.md). `ApiFeed` chờ tài liệu API của nhà trường |
+| Thu phí bằng VietQR, đối soát sao kê | `modules/payment`, `apps/admin` (`/thu-phi`), `apps/web/.../tai-khoan` | [payment](dac-ta/payment.md). Chưa quét bằng ứng dụng ngân hàng, chưa có cổng thanh toán |
+| Đặt phòng, ghi chú trong trình đọc, tủ sách | `modules/space`, `modules/engagement`, `apps/web` (`/phong`), `apps/admin` (`/phong`) | [phong-ghi-chu](dac-ta/phong-ghi-chu.md). Luật phòng là giả định |
+| Mua bổ sung, cơ sở dữ liệu mua | `modules/acquisition`, `modules/eresource`, `apps/admin` (`/bo-sung`, `/csdl-mua`) | [acquisition](dac-ta/acquisition.md), [eresource](dac-ta/eresource.md) |
+| Thống kê, báo cáo kiểm định, COUNTER | `modules/analytics`, `apps/admin` (`/thong-ke`) | [analytics](dac-ta/analytics.md). Chưa đếm lượt tải, lượt xem cho COUNTER |
+| Cầu nối SIP2, trạm tự mượn, kiểm kê | `apps/sip-bridge`, `modules/self-service`, `modules/inventory`, `apps/admin` (`/tu-phuc-vu`, `/kiem-ke`) | [inventory](dac-ta/inventory.md). Chưa thử thiết bị SIP2, RFID thật |
+| Quầy mượn trả khi mất mạng | `apps/admin/src/lib/offline`, `modules/circulation/offline.ts` | [offline-desk](dac-ta/offline-desk.md). Chưa gia hạn, thu phí khi mất mạng |
+| Trợ lý AI: hỏi đáp trên học liệu, trợ lý biên mục, lọc quyền trước truy xuất | `modules/assistant`, `packages/ai-eval`, `apps/web` (`/tro-ly`), `apps/admin` (`/tro-ly-bien-muc`) | [assistant](dac-ta/assistant.md), [assistant-ung-dung](dac-ta/assistant-ung-dung.md). Mới thử với mô hình giả |
+| Đo đạc, tải, sao lưu, migration, PgBouncer; lược đồ đóng băng | `ops/`, `tests/`, `packages/telemetry`, `docs/database/migrations` | [van-hanh](dac-ta/van-hanh.md) |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -49,6 +61,17 @@ Thứ tự và cách chia ở [kế hoạch giai đoạn 2 đến 4](ke-hoach/gi
 
 - **Học liệu theo học phần** ([tài liệu 15](15-hoc-lieu-hoc-phan.md)): giảng viên tự sắp theo tuần trên cổng bạn đọc, mức sử dụng dạng tổng hợp, webhook `readinglist.updated`, bộ đọc API thay cho CSV khi Quản lý đào tạo có API.
 - **OCR** ([tài liệu 16](16-ocr-toan-van.md)): lệnh xử lý lại tài liệu đã vào kho trước khi có OCR.
+
+Từ các phần mới (chi tiết ở mục "Chưa làm" của từng tài liệu trong `docs/dac-ta/`):
+
+- Trợ lý AI: nhà cung cấp mô hình thật, vector cho toàn bộ biểu ghi, bộ đánh giá do thủ thư gán nhãn.
+- Thống kê: đếm lượt tải tệp và xem trang cho báo cáo COUNTER.
+- SIP2 và tự mượn: PIN bạn đọc, lệnh SIP2 còn thiếu (chặn thẻ, nộp phí, đặt trước), màn hình gắn thẻ RFID, đóng gói cầu nối để cài.
+- Đồng bộ đào tạo: `ApiFeed` khi có tài liệu API; giới hạn tốc độ `requests_per_s`; báo cho `sis_admin` khi một lần đồng bộ bị chặn.
+- Đặt phòng: thư nhắc lịch, đóng phòng theo lịch nghỉ, tự đánh dấu không đến.
+- Thanh toán: đọc sao kê `.xlsx`, tự lấy sao kê qua API ngân hàng, thư báo đã ghi nhận tiền.
+- Liên trường và ứng dụng di động (giai đoạn 4): chưa có đặc tả; viết khi có trường thứ hai.
+- Điểm schema cũ ở [mục 11.5](11-ra-soat-schema.md#115-trạng-thái-xử-lý): khoá dòng đếm handle (chưa đổi cấu trúc) và `worker_slots` (chưa dùng).
 
 Việc nhỏ còn nợ:
 
@@ -63,6 +86,11 @@ Việc nhỏ còn nợ:
 - LMS thật: mới thử bằng một bộ gọi viết theo tài liệu của nhóm LMS. XML của OAI-PMH chưa kiểm theo XSD của chuẩn.
 - Máy chủ SRU thật; trình đọc trên Safari và điện thoại thật.
 - OCR với bản quét thật của trường (đo tỉ lệ chữ đúng, thời gian mỗi trang), bộ xử lý chạy bằng Podman không root hay gVisor, chỉ mục trang cỡ 30 triệu trang ([mục 16.12](16-ocr-toan-van.md#1612-chưa-làm)).
+- Thiết bị SIP2, đầu đọc RFID, camera điện thoại; WSO2 cấp token cho trạm tự mượn và cho phần mềm đào tạo.
+- Ngân hàng: quét VietQR bằng ứng dụng thật, sao kê thật; cổng VNPay hay SePay chưa nối.
+- Mail server (SMTP) thật; webhook tới LMS thật.
+- Mô hình AI thật: chất lượng tiếng Việt, chi phí, độ trễ; mới thử bằng bản giả.
+- Mạng thật của trường cho quầy mất mạng; Firefox, Safari.
 - Cụm SeaweedFS nhiều máy ([danh sách](07-luu-tru-seaweedfs.md)), PgBouncer, tải của tuần đầu học kỳ.
 
 ## 12.4. Chờ người dùng hoặc nhà trường
@@ -77,7 +105,11 @@ Việc nhỏ còn nợ:
 | Thời hạn giữ nhật ký kiểm toán (đề xuất 24 tháng), có tách vai trò quản lý tài khoản bạn đọc không ([mục 18](18-viec-nho-con-no.md)) | Chỉ việc chạy thật |
 | Danh mục sách hiện có, số trường dự kiến, các câu còn lại ở [mục 6.7](06-van-hanh-lo-trinh.md#67-cần-nhà-trường-trả-lời) và [10.12](10-lien-thong-he-sinh-thai.md#1012-câu-hỏi-cần-nhà-trường-trả-lời) | Nhập dữ liệu, quy mô máy chủ |
 | Quy chế mượn: số cuốn, số ngày, mức phạt, số ngày giữ sách, nợ bao nhiêu thì chặn; ai được miễn giảm; số biên lai do đâu cấp | Mượn trả chạy thật; hiện dùng luật mặc định đề xuất ([mục 14.2](14-muon-tra.md#142-luật-mượn)) |
-| Thanh toán hoặc hạn mức GitHub Actions | CI không khởi động được, phải tự chạy kiểm tra. Kho private tính phút: `ci.yml` đã bớt chạy thừa (không chạy lại khi push vào `develop`, bỏ qua job nặng khi pull request chỉ đổi tài liệu `.md`, schema chỉ chạy khi đổi `docs/database`), vẫn chạy đủ khi đẩy vào `main` |
+| Tên claim mã sinh viên trong WSO2, cột CSV người học, cách xử lý người bảo lưu và tốt nghiệp, token phần mềm đào tạo xin từ WSO2 ([sis](dac-ta/sis.md)) | Đồng bộ đào tạo và không nợ chạy thật |
+| Chính sách mượn và luật phòng (phòng mở 7 đến 21 giờ, tối đa 120 phút, đặt trước 14 ngày, 3 lượt mỗi người), giờ yên lặng thông báo, thời hạn giữ nhật ký tìm kiếm | Đang là giả định chưa ai xác nhận |
+| Ngưỡng thống kê kiểm định (50 trên 1.000 giáo trình, 20 trên 1.000 bắt buộc, 12 tháng không dùng) | Báo cáo kiểm định chạy thật ([analytics](dac-ta/analytics.md)) |
+| Chọn nhà cung cấp mô hình AI, xin đồng ý của tác giả luận văn cho việc dùng AI | Bật trợ lý AI ([assistant](dac-ta/assistant.md)) |
+| Thanh toán hoặc hạn mức GitHub Actions | CI từng không khởi động được (đã chạy lại từ 24/12) nên vẫn quy ước tự chạy `pnpm kiem-tra` ở máy trước khi mở PR. Kho private tính phút: `ci.yml` đã bớt chạy thừa (không chạy lại khi push vào `develop`, bỏ qua job nặng khi pull request chỉ đổi tài liệu `.md`, schema chỉ chạy khi đổi `docs/database`), vẫn chạy đủ khi đẩy vào `main` |
 | Lời thoả thuận bản quyền chính thức khi nộp luận văn; luận văn có cần GVHD duyệt cho mọi bậc không; cấp duyệt theo khoa | Nộp luận văn chạy thật ([giả định ở mục 13.2, 13.6](13-nop-duyet-luan-van.md)) |
 
 ## 12.5. Ở ngoài kho mã
