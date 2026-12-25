@@ -18,6 +18,12 @@ export class RestoreError extends Error {}
 /** Bộ đếm chỉ được tăng: quay về số cũ thì cấp lại handle đã phát ra ngoài. */
 const COUNTERS = [{ table: 'catalog.handle_counter', column: 'last_value' }];
 const TENANT = 'tenancy.tenant';
+/** Hàng chờ gửi ra ngoài: dòng còn chờ lúc sao lưu thì nạp lại là gửi (lại), dù có thể đã gửi rồi. */
+const OUTGOING = [
+  { table: 'platform.outbox', pending: 'published_at IS NULL AND failed_at IS NULL', what: 'sự kiện chưa phát' },
+  { table: 'platform.webhook_delivery', pending: "status = 'queued'", what: 'webhook chờ gửi' },
+  { table: 'notification.message', pending: "status IN ('queued','sending')", what: 'thư chờ gửi' },
+];
 
 const HELP = `Lấy lại một trường từ CSDL bản khôi phục về CSDL đang chạy.
 
@@ -302,8 +308,13 @@ function applyScript({ source, target, exportDir, lockTimeout }) {
 }
 
 /** Cảnh báo về những thứ sẽ "sống lại" khi quay về thời điểm sao lưu. */
-function warnings(destination, id, tables, diff) {
+function warnings(source, destination, id, tables, diff) {
   const found = [];
+  for (const { table, pending, what } of OUTGOING) {
+    if (!tables.some((t) => t.name === table)) continue;
+    const [{ n }] = psql(source, `${emit(`jsonb_build_object('n', (SELECT count(*) FROM ${table} WHERE tenant_id = ${quote(id)} AND ${pending}))`)};`);
+    if (n > 0) found.push(`${n} ${what} trong bản sao lưu (${table}) sẽ được gửi khi mở trường, kể cả cái đã gửi sau thời điểm sao lưu: xem lại trước khi mở (README).`);
+  }
   const back = (name) => diff.find((d) => tables[d.i].name === name)?.back ?? 0;
   if (back('iam.role_grant')) found.push('Quyền đã thu hồi hoặc sửa sau thời điểm sao lưu có thể sống lại (iam.role_grant): rà lại phân quyền.');
   if (back('tenancy.domain') || back('tenancy.integration')) found.push('Tên miền hoặc cấu hình đăng nhập quay về bản cũ (tenancy.domain, tenancy.integration).');
@@ -356,7 +367,7 @@ export function restoreTenant({ source, destination, slug, confirm, exportDir, l
     const report = {
       applied: false, id, slug, tables, blockers, partitions: [], exported: [], skipped: target.skipped,
       tenantMissing: !target.tenant,
-      warnings: warnings(destination, id, target.tables, diff),
+      warnings: warnings(source, destination, id, target.tables, diff),
       timings,
     };
     if (!apply) return report;

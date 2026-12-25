@@ -75,6 +75,13 @@ test('xem trước: in số dòng, không ghi gì, báo lý do sẽ từ chối'
   assert.deepEqual(fingerprint(destination), before);
 });
 
+test('cảnh báo những thứ đang chờ gửi trong bản sao lưu sẽ được gửi lại', () => {
+  const backup = database('chogui', name('nguon'));
+  run(backup, `INSERT INTO platform.outbox (tenant_id, type, subject, data) VALUES ('${A}', 'vn.edu.unilib.loan.created.v1', 'loans/x', '{}')`);
+  const report = restoreTenant({ source: backup, destination: live('chogui_dich'), slug: 'mau1' });
+  assert.match(report.warnings.join('\n'), /sự kiện chưa phát/);
+});
+
 test('từ chối khi trường còn hoạt động, xác nhận sai, hay nguồn trùng đích; không ghi gì', () => {
   const destination = database('tuchoi', name('nguon'));
   disaster(destination, A);

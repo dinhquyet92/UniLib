@@ -56,6 +56,19 @@ Nó từ chối khi:
    - Hồ sơ đã xoá dữ liệu cá nhân (`erased`) sau thời điểm sao lưu sống lại: **xoá lại**.
    - Handle cấp sau thời điểm sao lưu đã mất khỏi biểu ghi: rà, gắn lại.
    - Đối chiếu tệp số (dưới đây).
+   - **Trước khi mở lại**, xử lý thứ đang chờ gửi trong bản sao lưu (sự kiện, webhook, thư): có cái đã gửi rồi sau thời điểm sao lưu, mở trường là gửi lần nữa. Muốn bỏ thì chạy bằng superuser (thay `<mã>`):
+
+     ```sql
+     BEGIN;
+     SELECT set_config('app.tenant_id', id::text, true) FROM tenancy.tenant WHERE slug = '<mã>';
+     UPDATE platform.webhook_delivery SET status = 'failed', finished_at = now(), last_error = 'bỏ sau khôi phục'
+      WHERE tenant_id = tenancy.current_tenant() AND status = 'queued';
+     UPDATE platform.outbox SET published_at = now()
+      WHERE tenant_id = tenancy.current_tenant() AND published_at IS NULL AND failed_at IS NULL;
+     UPDATE notification.message SET status = 'skipped', finished_at = now()
+      WHERE tenant_id = tenancy.current_tenant() AND status IN ('queued', 'sending');
+     COMMIT;
+     ```
 8. Mở lại: `status = 'active'`, rồi dựng lại chỉ mục ngay: `node apps/api/dist/worker.js --reindex <mã>` (lệnh này chỉ chạy với trường đang hoạt động).
 9. Huỷ cụm tạm. Tệp đã xuất có dữ liệu cá nhân: cất theo quy định rồi xoá bản tạm.
 
