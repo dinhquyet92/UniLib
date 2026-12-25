@@ -75,7 +75,8 @@ export class Retriever {
         JOIN assistant.eligible_object e ON (e.tenant_id, e.instance_id) = (r.tenant_id, r.instance_id)
         JOIN assistant.document d ON (d.tenant_id, d.digital_object_id, d.file_id) = (e.tenant_id, e.digital_object_id, e.file_id)
        WHERE n.person_id = ${personId} AND (${courseId}::uuid IS NULL OR s.course_id = ${courseId}::uuid)
-         AND d.indexed_at IS NOT NULL AND d.model = ${model}`);
+         AND d.indexed_at IS NOT NULL AND d.model = ${model}
+         AND NOT EXISTS (SELECT FROM assistant.course_off f WHERE (f.tenant_id, f.course_id) = (s.tenant_id, s.course_id))`);
     const readable = await readableBy(tx, personId, found.map(({ instanceId }) => instanceId));
     return found.filter(({ objectId }) => readable.has(objectId));
   }

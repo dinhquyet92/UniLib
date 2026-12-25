@@ -78,3 +78,15 @@ INSERT INTO assistant.spend_day (day, purpose, cost) VALUES ('2026-01-01', 'ques
 INSERT INTO assistant.spend_person (day, person_id, cost) VALUES ('2026-01-01', '00000000-0000-0000-0000-000000000001', 1.5);
 SELECT pg_temp.must_fail('Chi tiêu không âm', $q$ UPDATE assistant.spend_day SET cost = -1 WHERE day = '2026-01-01' $q$, '23514');
 INSERT INTO assistant.budget (person_daily, school_daily, index_daily) VALUES (1, 2, 3);
+
+INSERT INTO assistant.course_off (course_id, off_by) VALUES ('85000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000001');
+SELECT pg_temp.must_fail('Mỗi học phần chỉ có một dòng tắt trợ lý AI',
+  $q$ INSERT INTO assistant.course_off (course_id, off_by) VALUES ('85000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000001') $q$, '23505');
+SELECT pg_temp.must_be('Tắt học phần không xoá tài liệu khỏi phần được lập chỉ mục',
+  EXISTS (SELECT FROM assistant.eligible_object WHERE digital_object_id = '85000000-0000-0000-0000-0000000000d1'));
+UPDATE catalog.instance SET visibility = 'staff' WHERE id = '85000000-0000-0000-0000-0000000000b1';
+UPDATE repository.submission SET state = 'published' WHERE id = '85000000-0000-0000-0000-0000000000a1';
+SELECT pg_temp.must_be('Gợi ý biên mục dùng được bản chưa công bố mà giấy phép cho AI',
+  EXISTS (SELECT FROM assistant.licensed_object WHERE digital_object_id = '85000000-0000-0000-0000-0000000000d1')
+  AND NOT EXISTS (SELECT FROM assistant.eligible_object WHERE digital_object_id = '85000000-0000-0000-0000-0000000000d1'));
+UPDATE catalog.instance SET visibility = 'public' WHERE id = '85000000-0000-0000-0000-0000000000b1';

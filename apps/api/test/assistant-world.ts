@@ -7,7 +7,7 @@ import { createApp } from '../src/app.js';
 import type { Principal } from '../src/auth/public.js';
 import { ChunkIndexer } from '../src/modules/assistant/chunk-indexer.js';
 import { FakeProvider } from '../src/modules/assistant/fake-provider.js';
-import type { AnswerRequest } from '../src/modules/assistant/public/provider.js';
+import type { AnswerRequest, RecommendRequest, SuggestRequest } from '../src/modules/assistant/public/provider.js';
 import { Readiness } from '../src/modules/assistant/readiness.js';
 import { TenantContext } from '../src/tenancy/tenant-context.js';
 import type { School } from './schools.js';
@@ -23,6 +23,9 @@ export class Recorder extends FakeProvider {
   embedded: string[] = [];
   questions: string[] = [];
   requests: AnswerRequest[] = [];
+  /** Chữ đã gửi để giải thích kết quả tìm và để gợi ý biên mục. */
+  recommended: string[] = [];
+  suggested = '';
   /** Thay cho câu trả lời của bản giả. */
   reply: ((request: AnswerRequest) => ReturnType<FakeProvider['answer']>) | null = null;
   failEmbedding: Error | null = null;
@@ -36,12 +39,21 @@ export class Recorder extends FakeProvider {
     this.requests.push(request);
     return this.reply ? this.reply(request) : super.answer(request, signal);
   }
-  /** Mọi chữ của tài liệu mà mô hình đã thấy khi trả lời. */
+  override async recommend(request: RecommendRequest, signal: AbortSignal) {
+    this.recommended.push(...request.sources.map(({ text }) => text));
+    return super.recommend(request, signal);
+  }
+  override async suggest(request: SuggestRequest, signal: AbortSignal) {
+    this.suggested += `${request.title}\n${request.text}\n`;
+    return super.suggest(request, signal);
+  }
+  /** Mọi chữ của tài liệu mà mô hình đã thấy khi trả lời hay giải thích. */
   context(): string {
-    return this.requests.flatMap(({ sources }) => sources.map(({ text }) => text)).join('\n');
+    return [...this.requests.flatMap(({ sources }) => sources.map(({ text }) => text)), ...this.recommended].join('\n');
   }
   forget(): void {
     [this.embedded, this.questions, this.requests, this.reply, this.failEmbedding] = [[], [], [], null, null];
+    [this.recommended, this.suggested] = [[], ''];
   }
 }
 

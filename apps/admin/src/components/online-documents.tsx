@@ -204,6 +204,7 @@ function Document({ document: { label, versions, policy }, section, published, c
           {BASES[settings.basis] ?? settings.basis}: {settings.licenceName}. Hiệu lực từ {dmy(settings.validFrom)}{settings.validUntil ? ` đến hết ${dmy(shiftDay(settings.validUntil, -1))}` : ', không thời hạn'}.
         </p>
       )}
+      {settings?.allowAi && <p className="muted">Giấy phép cho phép trợ lý AI dùng nội dung.</p>}
       {notes.info.map((text) => <p key={text} className="muted">{text}</p>)}
       {notes.warning && <p className="notice">{notes.warning}</p>}
       {now?.hasText === false && !now.processing?.ocrProblem && (

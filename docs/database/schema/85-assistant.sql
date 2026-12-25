@@ -2,13 +2,12 @@
 
 CREATE SCHEMA assistant;
 
--- Bản đọc nào được đưa vào trợ lý AI ngay lúc này. Chỗ duy nhất định nghĩa điều này: cả lúc lập chỉ mục lẫn mỗi lần hỏi đều
--- đọc view này. Đây là điều kiện của tài liệu; người hỏi có được đọc không thì vẫn do decide.ts quyết.
+-- Bản đọc nào giấy phép cho đưa chữ vào AI ngay lúc này: bản đọc sạch mới nhất, chưa tính biểu ghi đã công bố hay chưa.
+-- Gợi ý cho biên mục viên đọc view này, vì biên mục thường làm trước khi công bố.
 -- security_invoker: view chạy bằng quyền người gọi nên vẫn qua RLS.
-CREATE VIEW assistant.eligible_object WITH (security_invoker = true) AS
+CREATE VIEW assistant.licensed_object WITH (security_invoker = true) AS
   SELECT o.tenant_id, o.id AS digital_object_id, o.instance_id, f.id AS file_id
     FROM repository.digital_object o
-    JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
     JOIN access.policy  p ON (p.tenant_id, p.digital_object_id) = (o.tenant_id, o.id)
     JOIN access.licence l ON (l.tenant_id, l.id) = (p.tenant_id, p.licence_id)
     CROSS JOIN LATERAL (
@@ -18,9 +17,16 @@ CREATE VIEW assistant.eligible_object WITH (security_invoker = true) AS
    WHERE l.allow_ai AND l.valid @> access.today() AND (p.embargo_until IS NULL OR p.embargo_until <= access.today())
      -- controlled_loan giới hạn số người đọc cùng lúc, mà hỏi trợ lý thì không chiếm chỗ nào.
      AND p.level IN ('open','authenticated','read_online') AND NOT p.onsite_only
-     AND i.visibility = 'public'
      AND NOT EXISTS (SELECT FROM repository.submission s       -- bản nộp đang duyệt
-                      WHERE (s.tenant_id, s.instance_id) = (i.tenant_id, i.id) AND s.state <> 'published')
+                      WHERE (s.tenant_id, s.instance_id) = (o.tenant_id, o.instance_id) AND s.state <> 'published');
+
+-- Bản đọc nào được đưa vào chỉ mục hỏi đáp ngay lúc này. Chỗ duy nhất định nghĩa điều này: cả lúc lập chỉ mục lẫn mỗi lần hỏi
+-- đều đọc view này. Đây là điều kiện của tài liệu; người hỏi có được đọc không thì vẫn do decide.ts quyết.
+CREATE VIEW assistant.eligible_object WITH (security_invoker = true) AS
+  SELECT o.tenant_id, o.digital_object_id, o.instance_id, o.file_id
+    FROM assistant.licensed_object o
+    JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
+   WHERE i.visibility = 'public'
      AND EXISTS (SELECT FROM course.reading_item r
                    JOIN course.section s ON (s.tenant_id, s.course_id) = (r.tenant_id, r.course_id) AND (r.section_id IS NULL OR r.section_id = s.id)
                   WHERE (r.tenant_id, r.instance_id) = (o.tenant_id, o.instance_id) AND s.valid @> access.today());
@@ -88,4 +94,15 @@ CREATE TABLE assistant.spend_person (
   cost      numeric(16,4) NOT NULL CHECK (cost >= 0),
   PRIMARY KEY (tenant_id, day, person_id),
   FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE
+);
+
+-- Học phần giảng viên đã tắt hỏi đáp AI. Không có dòng là đang bật. Chỉ lọc lúc hỏi, chỉ mục giữ nguyên.
+CREATE TABLE assistant.course_off (
+  tenant_id  uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  course_id  uuid NOT NULL,
+  off_by     uuid NOT NULL,
+  off_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, course_id),
+  FOREIGN KEY (tenant_id, course_id) REFERENCES course.course ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, off_by) REFERENCES iam.person
 );
