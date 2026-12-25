@@ -659,6 +659,135 @@ describe('Đặt trước hộ', () => {
   });
 });
 
+describe('Mượn liên cơ sở', () => {
+  const feature = (enabled: boolean) =>
+    admin.query(
+      `INSERT INTO platform.feature (tenant_id, key, enabled) VALUES ($1, 'interbranch_loans', $2)
+       ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = EXCLUDED.enabled`,
+      [a.id, enabled],
+    );
+  beforeAll(() => feature(true));
+  afterAll(() => feature(false));
+
+  const hold = (user: User, instanceId: string, libraryId = second) => call(user, 'POST', 'me/holds', { instanceId, libraryId });
+  const holdsOf = async (user: User) => (await call(user, 'GET', 'me/circulation')).body.holds;
+  const moves = async (barcode: string) =>
+    (await admin.query(
+      `SELECT t.state, t.from_library AS "from", t.to_library AS "to", t.hold_id IS NOT NULL AS "forHold"
+         FROM circulation.transfer t JOIN catalog.item i ON i.id = t.item_id WHERE i.barcode = $1 ORDER BY t.requested_at, t.id`, [barcode])).rows;
+  const openId = async (barcode: string): Promise<string> =>
+    (await admin.query(
+      `SELECT t.id FROM circulation.transfer t JOIN catalog.item i ON i.id = t.item_id
+        WHERE i.barcode = $1 AND t.state IN ('requested','in_transit')`, [barcode])).rows[0].id;
+  const act = async (user: User, barcode: string, action: 'ship' | 'receive' | 'cancel') =>
+    call(user, 'POST', `circulation/transfers/${await openId(barcode)}/${action}`);
+  const options = async (id: string) => (await app.inject({ url: `/v1/instances/${id}/hold-options`, headers: { host: a.host } })).json();
+
+  it('Tắt cờ thì như cũ: cơ sở không có bản thì không đặt được, không có điều chuyển', async () => {
+    await feature(false);
+    const [me] = await Promise.all([reader()]);
+    const { instanceId, barcodes: [code] } = await book(a, [{ library: main }]);
+    expect((await options(instanceId)).map(({ id }: { id: string }) => id)).toEqual([main]);
+    expect((await hold(me, instanceId)).body.code).toBe('no_copies');
+    expect(await moves(code!)).toEqual([]);
+    await feature(true);
+  });
+
+  it('Đặt ở cơ sở 2, cuốn của cơ sở chính được gửi sang, cho mượn ở cơ sở 2, trả xong gửi về', async () => {
+    const [me, other] = await Promise.all([reader(), reader()]);
+    const { instanceId, barcodes: [code] } = await book(a, [{ library: main }]);
+    expect(await options(instanceId)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: second, copies: 0, canHold: true }), expect.objectContaining({ id: main, available: 1, canHold: false })]));
+    expect((await hold(me, instanceId)).body).toMatchObject({ state: 'waiting', inTransit: true });
+    expect(await moves(code!)).toEqual([{ state: 'requested', from: main, to: second, forHold: true }]);
+
+    // Cuốn đã dành: người khác không mượn được, nhận trả thì được nhắc gửi đi.
+    expect((await lend(desk, other, code!)).body).toMatchObject({ code: 'not_loanable', message: expect.stringContaining('chuyển giữa hai cơ sở') });
+    expect((await giveBack(desk, code!)).body).toMatchObject({ returned: false, message: expect.stringContaining('Đã gửi') });
+    expect((await call(branchDesk, 'GET', `circulation/transfers?libraryId=${second}`)).body)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ barcode: code, state: 'requested', forHold: true, toId: second })]));
+    expect((await call(branchDesk, 'GET', `circulation/transfers?libraryId=${main}`)).status).toBe(403);
+
+    expect((await act(branchDesk, code!, 'ship')).status).toBe(403); // cơ sở gửi mới ghi đã gửi
+    expect((await act(desk, code!, 'receive')).status).toBe(403);
+    expect((await act(branchDesk, code!, 'receive')).body.code).toBe('not_open'); // chưa gửi thì chưa nhận
+    const id = await openId(code!);
+    expect((await act(desk, code!, 'ship')).body).toEqual({ state: 'in_transit' });
+    const arrived = await call(branchDesk, 'POST', `circulation/transfers/${id}/receive`);
+    expect(arrived.body).toMatchObject({ state: 'received', hold: { code: me.code, libraryId: second }, sendTo: null });
+    expect((await call(branchDesk, 'POST', `circulation/transfers/${id}/receive`)).body.code).toBe('not_open');
+    expect(await holdsOf(me)).toMatchObject([{ state: 'ready', inTransit: false }]);
+    const events = await admin.query(
+      `SELECT 1 FROM platform.outbox WHERE type = 'vn.edu.unilib.hold.ready.v1' AND data->>'personId' = $1`, [me.personId]);
+    expect(events.rowCount).toBe(1);
+
+    expect((await lend(desk, me, code!)).body.code).toBe('wrong_library');
+    const loan = await lend(branchDesk, me, code!);
+    expect(loan.status, loan.text).toBe(201);
+    expect((await admin.query('SELECT library_id FROM circulation.loan WHERE id = $1', [loan.body.loan.id])).rows[0].library_id).toBe(second);
+
+    const back = (await giveBack(branchDesk, code!)).body;
+    expect(back).toMatchObject({ returned: true, hold: null, sendTo: { libraryId: main, fullName: null } });
+    expect((await lend(desk, other, code!)).body.code).toBe('not_loanable');
+    await act(branchDesk, code!, 'ship');
+    expect((await act(desk, code!, 'receive')).body).toMatchObject({ hold: null, sendTo: null });
+    expect((await lend(desk, other, code!)).status).toBe(201);
+  });
+
+  it('Hết sách ở mọi cơ sở thì xếp hàng; trả về là ghi gửi ngay; huỷ trước khi gửi thì sách ở lại', async () => {
+    const [holder, me, other] = await Promise.all([reader(), reader(), reader()]);
+    const { instanceId, barcodes: [code] } = await book(a, [{ library: main }]);
+    await lend(desk, holder, code!);
+    const placed = (await hold(me, instanceId)).body;
+    expect(placed).toMatchObject({ state: 'waiting', inTransit: false, position: 1 });
+    const back = (await giveBack(desk, code!)).body;
+    expect(back).toMatchObject({ hold: null, sendTo: { libraryId: second, fullName: expect.any(String) } });
+    expect(await holdsOf(me)).toMatchObject([{ state: 'waiting', inTransit: true }]);
+    expect((await call(me, 'POST', `me/holds/${placed.id}/cancel`)).body).toEqual({ cancelled: true });
+    expect(await moves(code!)).toEqual([{ state: 'cancelled', from: main, to: second, forHold: true }]);
+    expect((await lend(desk, other, code!)).status).toBe(201);
+  });
+
+  it('Huỷ khi sách đang đi thì tới nơi được gửi trả; quá hạn lấy cũng vậy', async () => {
+    const [me, late] = await Promise.all([reader(), reader()]);
+    const first = await book(a, [{ library: main }]);
+    const placed = (await hold(me, first.instanceId)).body;
+    await act(desk, first.barcodes[0]!, 'ship');
+    await call(me, 'POST', `me/holds/${placed.id}/cancel`);
+    expect((await act(branchDesk, first.barcodes[0]!, 'receive')).body).toMatchObject({ hold: null, sendTo: { libraryId: main } });
+
+    const next = await book(a, [{ library: main }]);
+    await hold(late, next.instanceId);
+    await act(desk, next.barcodes[0]!, 'ship');
+    await act(branchDesk, next.barcodes[0]!, 'receive');
+    await admin.query(`UPDATE circulation.hold SET pickup_until = now() - interval '1 minute' WHERE person_id = $1 AND state = 'ready'`, [late.personId]);
+    await app.get(TenantContext).run({ id: a.id, slug: a.slug }, () => app.get(Desk).expireHolds());
+    expect((await moves(next.barcodes[0]!)).at(-1)).toEqual({ state: 'requested', from: second, to: main, forHold: false });
+  });
+
+  it('Không tìm thấy sách thì tìm cuốn khác; thất lạc dọc đường chỉ quản lý ghi được', async () => {
+    const me = await reader();
+    const { instanceId, barcodes: [one, two] } = await book(a, [{ library: main }, { library: main }]);
+    await hold(me, instanceId);
+    const [chosen, spare] = (await moves(one!)).length ? [one!, two!] : [two!, one!];
+    expect((await act(desk, chosen, 'cancel')).body).toEqual({ state: 'cancelled' });
+    expect(await moves(spare)).toEqual([{ state: 'requested', from: main, to: second, forHold: true }]);
+    await act(desk, spare, 'ship');
+    expect((await act(desk, spare, 'cancel')).status).toBe(403);
+    expect((await act(manager, spare, 'cancel')).status).toBe(200);
+  });
+
+  it('Người đặt ghé cơ sở gửi trước khi sách đi thì mượn luôn, thôi gửi', async () => {
+    const me = await reader();
+    const { instanceId, barcodes: [code] } = await book(a, [{ library: main }]);
+    await hold(me, instanceId);
+    const loan = await lend(desk, me, code!);
+    expect(loan.status, loan.text).toBe(201);
+    expect(await moves(code!)).toEqual([{ state: 'cancelled', from: main, to: second, forHold: true }]);
+    expect(await holdsOf(me)).toEqual([]);
+  });
+});
+
 describe('Trang bạn đọc', () => {
   it('Bạn đọc chỉ thấy và gia hạn được lượt của mình', async () => {
     const [me, other] = await Promise.all([reader(), reader()]);

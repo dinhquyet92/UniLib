@@ -202,6 +202,13 @@ describe('Biểu ghi', () => {
     expect((await move('withdrawn', 2)).status).toBe(200);
     expect((await publicGet(a, record.id)).statusCode).toBe(404);
     expect((await move('public', 3)).body.firstPublicAt).toBe(published.firstPublicAt);
+    // Sự kiện ra ngoài chỉ mang mã; sửa biểu ghi nháp không phát gì, sửa khi đang công khai thì phát 'updated'.
+    const events = async () => (await admin.query(
+      `SELECT split_part(type, '.', 5) AS what, data FROM platform.outbox WHERE subject = $1 ORDER BY id`, [`instances/${record.id}`])).rows;
+    expect((await events()).map(({ what }) => what)).toEqual(['published', 'withdrawn', 'published']);
+    const edited = await call(lan, 'PUT', `records/${record.id}`, { form: { ...record.form, title: 'Mạng cảm biến không dây' }, version: 4 });
+    expect(edited.status).toBe(200);
+    expect((await events()).at(-1)).toEqual({ what: 'updated', data: { instanceId: record.id } });
   });
 
   it('Nhập sai thì chỉ đúng mục sai', async () => {

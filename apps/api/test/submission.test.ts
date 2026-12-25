@@ -106,6 +106,7 @@ beforeAll(async () => {
   idp = await TestIdp.start({});
   [a, b] = [await createSchool(admin, 'nla'), await createSchool(admin, 'nlb')];
   for (const school of [a, b]) {
+    await admin.query(`INSERT INTO tenancy.domain VALUES ($1, $2, 'media', true, now())`, [`media.${school.host}`, school.id]);
     await admin.query(`INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES ($1, 'oidc', $2)`, [
       school.id, { issuer: idp.issuer, web_client_id: `web-${school.slug}`, admin_client_id: `admin-${school.slug}`, code_claim: 'student_code' }]);
     await provisionTenant(school.slug, { endpoint: S3, admin: S3_ADMIN, secretsDir, retentionDays: 1 });
@@ -225,7 +226,13 @@ describe('Thư viện duyệt và công bố', () => {
     const approved = await call(librarian, 'POST', `/v1/repository/submissions/${view.id}/decision`, {
       decision: 'approve', note: 'Đạt', access: { ...READ, embargoUntil: embargo }, version: fixed.body.version });
     expect(approved.body).toMatchObject({ state: 'approved', can: { publish: true }, access: { settings: { level: 'authenticated', embargoUntil: embargo } } });
-    const [event] = (await admin.query(`SELECT type, data FROM platform.outbox WHERE subject = $1`, [`submissions/${view.id}`])).rows;
+    const changed = (await admin.query(
+      `SELECT data FROM platform.outbox WHERE subject = $1 AND type = 'vn.edu.unilib.submission.state_changed.v1' ORDER BY id`, [`submissions/${view.id}`])).rows;
+    expect(changed.map(({ data }) => data.state)).toEqual(['advisor_review', 'library_review', 'approved']);
+    expect(changed[0].data).toEqual({ submissionId: view.id, personCode: expect.any(String), advisorCode: expect.any(String), state: 'advisor_review' });
+    expect(JSON.stringify(changed)).not.toContain(METADATA.title);
+    expect(JSON.stringify(changed)).not.toContain('Đạt');
+    const [event] = (await admin.query(`SELECT type, data FROM platform.outbox WHERE subject = $1 AND type = 'vn.edu.unilib.submission.approved.v1'`, [`submissions/${view.id}`])).rows;
     expect(event).toMatchObject({ type: 'vn.edu.unilib.submission.approved.v1', data: { submissionId: view.id, personCode: expect.any(String) } });
     expect(JSON.stringify(event.data)).not.toContain(METADATA.title);
     expect((await call(a, 'GET', `/v1/instances/${view.instanceId}`)).status).toBe(404); // duyệt chưa phải công bố
@@ -319,5 +326,79 @@ describe('Ai được làm', () => {
     const tried = await call(cataloger, 'PUT', `/v1/cataloging/records/${view.instanceId}/visibility`, { visibility: 'public', version: record.version });
     expect(tried.body).toMatchObject({ code: 'submission' });
     expect((await admin.query('SELECT visibility FROM catalog.instance WHERE id = $1', [view.instanceId])).rows[0].visibility).toBe('staff');
+  });
+});
+
+describe('Loại nhận nộp', () => {
+  const path = '/v1/repository/submission-targets';
+  const fields = () => ({ label: 'Khoá luận tốt nghiệp', degree: 'bachelor', collectionId: collection, open: true });
+
+  it('Thủ thư kho số thêm, đóng loại; đóng rồi thì sinh viên không chọn được', async () => {
+    const added = await call(librarian, 'POST', `${path}/new`, fields());
+    expect(added.status, added.text).toBe(200);
+    const made = added.body.targets.find(({ label }: { label: string }) => label === 'Khoá luận tốt nghiệp');
+    const choices = async () => (await call(student, 'GET', '/v1/submissions/targets')).body.map(({ id }: { id: string }) => id);
+    expect(await choices()).toContain(made.id);
+    expect((await call(librarian, 'PUT', `${path}/${made.id}`, { ...fields(), open: false })).status).toBe(200);
+    expect(await choices()).not.toContain(made.id);
+    expect((await call(student, 'POST', '/v1/submissions', { targetId: made.id })).status).toBe(422);
+  });
+
+  it('Vai trò khác, trường khác không làm được; thiếu mục thì chỉ đúng mục', async () => {
+    for (const user of [cataloger, student, advisor]) expect((await call(user, 'GET', path)).status).toBe(403);
+    const bad = await call(librarian, 'POST', `${path}/new`, {});
+    expect(Object.keys(bad.body.fields).sort()).toEqual(['collectionId', 'degree', 'label', 'open']);
+    // Loại và bộ sưu tập của trường B không thấy được từ trường A.
+    expect((await call(librarian, 'PUT', `${path}/${targetB}`, fields())).status).toBe(404);
+    const other = (await admin.query('SELECT collection_id AS id FROM repository.submission_target WHERE id = $1', [targetB])).rows[0].id;
+    expect((await call(librarian, 'POST', `${path}/new`, { ...fields(), collectionId: other })).status).toBe(422);
+  });
+});
+
+describe('Đọc thử khi duyệt', () => {
+  const object = async (instanceId: string): Promise<string> =>
+    (await admin.query('SELECT id FROM repository.digital_object WHERE instance_id = $1', [instanceId])).rows[0].id;
+  const read = (user: User | School, id: string) => call(user, 'POST', '/v1/read-sessions', { objectId: id });
+  /** Cùng người thủ thư, đăng nhập ở cổng bạn đọc. */
+  const atPortal = async (user: User): Promise<User> => {
+    const { rows } = await admin.query('SELECT idp_subject FROM iam.person WHERE id = $1', [user.id]);
+    return { ...user, token: await idp.accessToken(rows[0].idp_subject, `web-${user.school.slug}`) };
+  };
+
+  it('GVHD đọc được lúc đang chờ mình, không tải về được; người khác không biết có tài liệu', async () => {
+    const view = await ready();
+    const id = await object(view.instanceId);
+    expect((await read(advisor, id)).status).toBe(404); // chưa nộp
+    await call(student, 'POST', `/v1/submissions/${view.id}/submit`, { agree: true, version: view.version });
+    const opened = await read(advisor, id);
+    expect(opened.body, opened.text).toMatchObject({ allow: true, download: false, watermark: true, session: { watermarkCode: expect.any(String) } });
+    expect((await call(advisor, 'GET', `/v1/digital-objects/${id}`)).body).toMatchObject({ reviewing: true, title: METADATA.title, openUrl: null });
+    for (const user of [otherLecturer, classmate, cataloger, librarian, foreigner, a]) expect((await read(user, id)).status).toBe(404);
+    // Đồng ý xong thì hết lượt đọc thử, kể cả phiên đang mở.
+    const decided = await call(advisor, 'POST', `/v1/submissions/${view.id}/advisor`, { decision: 'approve', version: view.version + 1 });
+    expect(decided.status).toBe(200);
+    expect((await read(advisor, id)).status).toBe(404);
+    expect((await call(advisor, 'POST', '/v1/read-sessions/renew', { ticket: opened.body.session.ticket })).body).toMatchObject({ allow: false, session: null });
+  });
+
+  it('Thủ thư kho số phải bấm đọc thử ở ứng dụng quản trị; hết vai trò hay hết hạn thì thôi', async () => {
+    const view = await atLibrary();
+    const id = await object(view.instanceId);
+    const portal = await atPortal(librarian);
+    const path = `/v1/repository/submissions/${view.id}/preview`;
+    expect((await read(portal, id)).status).toBe(404); // có vai trò nhưng chưa qua ứng dụng quản trị
+    for (const user of [portal, cataloger, advisor]) expect((await call(user, 'POST', path)).status).toBe(403);
+    const granted = await call(librarian, 'POST', path);
+    expect(granted.body.urls[id], granted.text).toContain(encodeURIComponent(`/vi/doc/${id}`));
+    expect((await read(portal, id)).body).toMatchObject({ allow: true, download: false, watermark: true });
+    expect((await read(classmate, id)).status).toBe(404); // giấy phép đọc thử là của riêng một người
+
+    await admin.query(`UPDATE access.review_grant SET expires_at = now() - interval '1 minute' WHERE person_id = $1`, [librarian.id]);
+    expect((await read(portal, id)).status).toBe(404);
+    await call(librarian, 'POST', path);
+    await admin.query(`UPDATE iam.role_grant SET expires_at = now() - interval '1 minute' WHERE person_id = $1`, [librarian.id]);
+    expect((await read(portal, id)).status).toBe(404);
+    await admin.query('UPDATE iam.role_grant SET expires_at = NULL WHERE person_id = $1', [librarian.id]);
+    expect((await read(portal, id)).status).toBe(200);
   });
 });
