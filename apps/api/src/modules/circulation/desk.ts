@@ -6,7 +6,7 @@ import { BackgroundJob } from '../../jobs/background-job.js';
 import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
 import { dueAt, lateDays } from './calendar.js';
 import { once } from './idempotency.js';
-import { outbox } from './outbox.js';
+import { emit } from './emit.js';
 import { OVERRIDABLE, permit, use } from './permits.js';
 import type { LedgerEntry, Posted } from './public/ledger.js';
 import type { CirculationActor, PatronRef, Refusal } from './public/loans.js';
@@ -279,7 +279,7 @@ export class Desk {
       RETURNING item_id AS "itemId"`);
     for (const { itemId } of done) if (itemId && itemId !== item.id) await this.offerNext(tx, itemId);
     if (override) await use(tx, override, loan.id);
-    await outbox(tx, 'loan.created', `loans/${loan.id}`, { ...who(person), dueAt: decision.dueAt! });
+    await emit(tx, 'vn.edu.unilib.loan.created.v1', `loans/${loan.id}`, { ...who(person), dueAt: decision.dueAt! });
     await record(tx, hand, 'circulation.loan.create', `loan:${loan.id}`, override ? { override } : {});
     return { already: false, loan: await this.loanView(tx, (await this.loan(tx, loan.id))!) };
   }
@@ -350,7 +350,7 @@ export class Desk {
       const fine = await this.close(tx, loan, 'returned');
       const person = await this.person(tx, loan.personId);
       const hold = item.condition === 'normal' ? await this.offerNext(tx, item.id) : null;
-      await outbox(tx, 'loan.returned', `loans/${loan.id}`, who(person));
+      await emit(tx, 'vn.edu.unilib.loan.returned.v1', `loans/${loan.id}`, who(person));
       await record(tx, hand, 'circulation.loan.return', `loan:${loan.id}`, {});
       return {
         returned: true as const, barcode, title: item.title, borrower: person.fullName,
@@ -369,7 +369,7 @@ export class Desk {
       const [row] = await tx.query(sql`
         INSERT INTO circulation.ledger (person_id, loan_id, kind, amount) VALUES (${loan.personId}, ${loan.id}, 'fine', ${amount})
         ON CONFLICT (tenant_id, loan_id) WHERE kind = 'fine' DO NOTHING RETURNING 1`);
-      if (row) await outbox(tx, 'fee.assessed', `loans/${loan.id}`, { ...who(await this.person(tx, loan.personId)), kind: 'fine', amount });
+      if (row) await emit(tx, 'vn.edu.unilib.fee.assessed.v1', `loans/${loan.id}`, { ...who(await this.person(tx, loan.personId)), kind: 'fine', amount });
     }
     return { daysLate, amount };
   }
@@ -403,7 +403,7 @@ export class Desk {
     if (why) throw refuse(why);
     const due = await dueAt(tx, loan.libraryId, loan.rule.loanDays);
     await tx.query(sql`UPDATE circulation.loan SET due_at = ${due}, renewals = renewals + 1 WHERE id = ${loanId}`);
-    await outbox(tx, 'loan.renewed', `loans/${loanId}`, { ...who(await this.person(tx, loan.personId)), dueAt: due });
+    await emit(tx, 'vn.edu.unilib.loan.renewed.v1', `loans/${loanId}`, { ...who(await this.person(tx, loan.personId)), dueAt: due });
     if (hand) await record(tx, hand, 'circulation.loan.renew', `loan:${loanId}`, {});
     else await audit(tx, ownerId, 'circulation.loan.renew', `loan:${loanId}`, {});
     return this.loanView(tx, (await this.loan(tx, loanId))!);
@@ -433,7 +433,7 @@ export class Desk {
       if (amount > 0) {
         await tx.query(sql`
           INSERT INTO circulation.ledger (person_id, loan_id, kind, amount, created_by) VALUES (${loan.personId}, ${loan.id}, 'lost_fee', ${amount}, ${actor})`);
-        await outbox(tx, 'fee.assessed', `loans/${loan.id}`, { ...who(await this.person(tx, loan.personId)), kind: 'lost_fee', amount });
+        await emit(tx, 'vn.edu.unilib.fee.assessed.v1', `loans/${loan.id}`, { ...who(await this.person(tx, loan.personId)), kind: 'lost_fee', amount });
       }
       await this.catalog.markLost(tx, loan.itemId, actor);
       await audit(tx, actor, 'circulation.loan.lost', `loan:${loan.id}`, { amount });
@@ -515,7 +515,7 @@ export class Desk {
     const until = await dueAt(tx, next.libraryId, days);
     await tx.query(sql`UPDATE circulation.hold SET state = 'ready', item_id = ${itemId}, pickup_until = ${until} WHERE id = ${next.id}`);
     const person = await this.person(tx, next.personId);
-    await outbox(tx, 'hold.ready', `holds/${next.id}`, { ...who(person), pickupUntil: until });
+    await emit(tx, 'vn.edu.unilib.hold.ready.v1', `holds/${next.id}`, { ...who(person), pickupUntil: until });
     return { fullName: person.fullName, code: person.externalId, libraryId: next.libraryId, pickupUntil: until };
   }
 
@@ -528,7 +528,7 @@ export class Desk {
          WHERE id IN (SELECT id FROM circulation.hold WHERE state = 'ready' AND pickup_until < now() ORDER BY id LIMIT 200 FOR UPDATE SKIP LOCKED)
         RETURNING id, item_id AS "itemId", person_id AS "personId"`);
       for (const { id, itemId, personId } of gone) {
-        await outbox(tx, 'hold.expired', `holds/${id}`, who(await this.person(tx, personId)));
+        await emit(tx, 'vn.edu.unilib.hold.expired.v1', `holds/${id}`, who(await this.person(tx, personId)));
         await this.offerNext(tx, itemId);
       }
       return gone.length;
@@ -579,7 +579,7 @@ export class Desk {
         INSERT INTO circulation.ledger (person_id, kind, amount, external_ref, created_by)
         VALUES (${personId}, 'payment', ${-amount}, ${externalRef}, ${createdBy})
         RETURNING id, person_id AS "personId", kind, amount, external_ref AS "externalRef", created_at AS "createdAt"`);
-      await outbox(tx, 'fee.settled', `patrons/${personId}`, { ...who(person), kind: 'payment', amount });
+      await emit(tx, 'vn.edu.unilib.fee.settled.v1', `patrons/${personId}`, { ...who(person), kind: 'payment', amount });
       await audit(tx, createdBy, 'circulation.fee.payment', personId, { amount, receipt: externalRef });
       return { entry: toEntry(row!), already: false, balance: await this.balance(tx, personId) };
     }).catch(translate);
@@ -597,7 +597,7 @@ export class Desk {
       if (amount > (await this.balance(tx, personId))) throw refuse('over_balance', 422);
       await tx.query(sql`
         INSERT INTO circulation.ledger (person_id, kind, amount, note, created_by) VALUES (${personId}, 'waiver', ${-amount}, ${note}, ${actor})`);
-      await outbox(tx, 'fee.settled', `patrons/${personId}`, { ...who(person), kind: 'waiver', amount });
+      await emit(tx, 'vn.edu.unilib.fee.settled.v1', `patrons/${personId}`, { ...who(person), kind: 'waiver', amount });
       await audit(tx, actor, 'circulation.fee.waiver', personId, { amount, note });
       return { balance: await this.balance(tx, personId) };
     });

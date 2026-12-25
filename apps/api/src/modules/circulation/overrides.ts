@@ -5,7 +5,7 @@ import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { actorOf, audit, invalid } from '../catalog/public.js';
 import { Desk, isManager, MESSAGES, refuse, staff, uuid } from './desk.js';
-import { outbox } from './outbox.js';
+import { emit } from './emit.js';
 import { APPROVAL_HOURS } from './permits.js';
 import type { Refusal } from './public/loans.js';
 
@@ -82,7 +82,7 @@ export class Overrides {
       if (approve && row.requestedBy === me) throw refuse('self_approval', 403);
       const state = approve ? 'approved' : 'rejected';
       await tx.query(sql`UPDATE circulation.override SET state = ${state}, decided_by = ${me}, decided_at = now() WHERE id = ${id}`);
-      if (approve) await outbox(tx, 'override.approved', `overrides/${id}`, { personId: row.personId, personCode: row.personCode, overrideId: id });
+      if (approve) await emit(tx, 'vn.edu.unilib.override.approved.v1', `overrides/${id}`, { personId: row.personId, personCode: row.personCode, overrideId: id });
       await audit(tx, me, `circulation.override.${approve ? 'approve' : 'reject'}`, `override:${id}`, {});
       return { state };
     });

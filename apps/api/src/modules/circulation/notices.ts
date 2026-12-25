@@ -3,7 +3,7 @@ import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
 import { KEEP_DAYS, PREFIX } from './idempotency.js';
-import { outbox } from './outbox.js';
+import { emit } from './emit.js';
 
 interface Due extends Record<string, unknown> { id: string; personId: string; personCode: string | null; dueAt: Date; days: number }
 const BATCH = 500;
@@ -38,7 +38,7 @@ export class LoanNotices {
          WHERE o.id = picked.id AND (p.tenant_id, p.id) = (o.tenant_id, o.person_id)
         RETURNING o.id, o.person_id AS "personId", p.external_id AS "personCode", o.due_at AS "dueAt", picked.days`);
       for (const { id, personId, personCode, dueAt, days } of rows) {
-        await outbox(tx, 'loan.due_soon', `loans/${id}`, { personId, personCode, loanId: id, dueAt: dueAt.toISOString(), daysLeft: days });
+        await emit(tx, 'vn.edu.unilib.loan.due_soon.v1', `loans/${id}`, { personId, personCode, loanId: id, dueAt: dueAt.toISOString(), daysLeft: days });
       }
       return rows.length;
     });
@@ -58,7 +58,7 @@ export class LoanNotices {
          WHERE o.id = picked.id AND (p.tenant_id, p.id) = (o.tenant_id, o.person_id)
         RETURNING o.id, o.person_id AS "personId", p.external_id AS "personCode", o.due_at AS "dueAt", picked.days`);
       for (const { id, personId, personCode, dueAt, days } of rows) {
-        await outbox(tx, 'loan.overdue', `loans/${id}`, { personId, personCode, loanId: id, dueAt: dueAt.toISOString(), daysOverdue: days });
+        await emit(tx, 'vn.edu.unilib.loan.overdue.v1', `loans/${id}`, { personId, personCode, loanId: id, dueAt: dueAt.toISOString(), daysOverdue: days });
       }
       return rows.length;
     });

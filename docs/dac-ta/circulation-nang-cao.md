@@ -33,7 +33,7 @@ Mọi hàm ghi của `LoanPort` bắt buộc có `key`. API quầy nhận `reque
 
 ## 3. Sự kiện
 
-Ghi vào `platform.outbox` cùng giao dịch, tên `vn.edu.unilib.<tên>.v1`. Kiểu ở `modules/circulation/outbox.ts`. Mọi sự kiện có `personId`, `personCode` (null nếu chưa có mã); không có tên người, tên sách.
+Ghi vào `platform.outbox` cùng giao dịch bằng `emitter` của [nền sự kiện](events.md), tên `vn.edu.unilib.<tên>.v1`. Kiểu ở `packages/contracts/src/events/circulation.ts`. `loan.overdue` được khai cho webhook ("Sách quá hạn"); `personId` bị bỏ khi gửi ra ngoài. Mọi sự kiện có `personId`, `personCode` (null nếu chưa có mã); không có tên người, tên sách.
 
 | Sự kiện | Khi nào | Trường thêm |
 |---|---|---|
@@ -88,6 +88,6 @@ Mục 1 đến 8. Bài thử: `apps/api/test/circulation-ports.test.ts`, `circul
 
 ## Chưa làm
 
-- **Mượn liên cơ sở** (đặt ở cơ sở này, nhận cuốn của cơ sở khác). Chờ cờ `interbranch_loans` của thread Sự kiện và thông báo.
+- **Mượn liên cơ sở** (đặt ở cơ sở này, nhận cuốn của cơ sở khác). Làm ở pull request sau, bật tắt bằng cờ `interbranch_loans`.
 - Token máy (thread Không nợ cung cấp); hiện chủ thể `machine` chỉ tạo được trong mã.
 - Chưa thử với thiết bị SIP2 thật. Chưa đo tốc độ tìm nhan đề với dữ liệu cỡ thật.
