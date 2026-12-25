@@ -16,6 +16,8 @@ export interface PersonFeed {
 export interface PeopleFeed extends Feed<PersonFeed> {
   /** Mọi mã có trong nguồn, kể cả ở dòng lỗi: dòng lỗi không làm ai bị coi là vắng mặt. */
   readonly codes: ReadonlySet<string>;
+  /** Mã có ít nhất một dòng lỗi: chưa đủ thông tin về người đó nên không đổi gì. */
+  readonly broken: ReadonlySet<string>;
 }
 
 interface Batch<Kind, Records> {

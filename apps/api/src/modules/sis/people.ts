@@ -34,6 +34,8 @@ interface Known {
   readonly email: string | null;
   readonly status: string;
   readonly source: string;
+  /** Đã từng có trong dữ liệu Quản lý đào tạo. */
+  readonly synced: boolean;
 }
 interface Range {
   readonly id: string;
@@ -74,11 +76,12 @@ export class PeopleSync {
     for (const { record } of feed.lines) if (record) (byCode.get(record.code) ?? byCode.set(record.code, []).get(record.code)!).push(record);
     const codes = [...byCode.keys()];
     const known = new Map((await tx.query<Known & Record<string, unknown>>(sql`
-      SELECT id, external_id AS code, full_name AS name, email, status, source FROM iam.person WHERE external_id = ANY (${codes}::text[])`))
+      SELECT id, external_id AS code, full_name AS name, email, status, source, synced_at IS NOT NULL AS synced FROM iam.person WHERE external_id = ANY (${codes}::text[])`))
       .map((person) => [person.code, person]));
+    // Chỉ xét người Quản lý đào tạo từng gửi: người quản trị do người vận hành thêm tay không bị khoá vì vắng mặt.
     const absent = !complete ? [] : (await tx.query<{ id: string; code: string; name: string; status: string }>(sql`
       SELECT id, external_id AS code, full_name AS name, status FROM iam.person
-       WHERE source = 'sis' AND external_id IS NOT NULL AND status IN ('active', 'suspended') ORDER BY external_id`))
+       WHERE source = 'sis' AND synced_at IS NOT NULL AND external_id IS NOT NULL AND status IN ('active', 'suspended') ORDER BY external_id`))
       .filter(({ code }) => !feed.codes.has(code));
     const emails = new Map((await tx.query<{ email: string; code: string | null }>(sql`
       SELECT email, external_id AS code FROM iam.person WHERE email = ANY (${[...byCode.values()].flat().flatMap(({ email }) => email ?? [])}::text[])`))
@@ -94,7 +97,11 @@ export class PeopleSync {
     const writes: Writes = { people: [], changed: [], added: [], moved: [], dropped: [] };
     const stopped: string[] = [];
     const outcome = new Map<string, { status: LineStatus; warnings: string[] }>();
-    for (const [code, records] of byCode) outcome.set(code, this.person(code, records, { known: known.get(code), ranges, emails, today, writes, stopped }));
+    for (const [code, records] of byCode) {
+      outcome.set(code, feed.broken.has(code)
+        ? { status: 'skip', warnings: ['Người này còn dòng khác bị lỗi; sửa dòng đó rồi nhập lại'] }
+        : this.person(code, records, { known: known.get(code), ranges, emails, today, writes, stopped }));
+    }
     for (const { id, code, name, status } of absent) {
       if (status === 'active') stopped.push(`${code} ${name}`);
       writes.changed.push({ id, name, email: null, status: 'departed' });
@@ -102,7 +109,7 @@ export class PeopleSync {
     }
 
     const [{ active }] = (await tx.query<{ active: number }>(sql`
-      SELECT count(*)::int AS active FROM iam.person WHERE source = 'sis' AND status = 'active'`)) as [{ active: number }];
+      SELECT count(*)::int AS active FROM iam.person WHERE source = 'sis' AND synced_at IS NOT NULL AND status = 'active'`)) as [{ active: number }];
     const seen = new Map<string, number>();
     const lines = feed.lines.map(({ line, record, errors, warnings }): PeopleLine => {
       if (!record) return { line, status: 'error', label: `Dòng ${line}`, errors, warnings };
@@ -164,7 +171,7 @@ export class PeopleSync {
       writes.people.push({ code, name, email, status });
       return { status: 'new', warnings };
     }
-    const changed = known.name !== name || known.email !== email || known.status !== status;
+    const changed = known.name !== name || known.email !== email || known.status !== status || !known.synced;
     if (changed) writes.changed.push({ id: known.id, name, email, status });
     return { status: changed || size() !== before ? 'update' : 'same', warnings };
   }

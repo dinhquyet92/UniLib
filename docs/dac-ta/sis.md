@@ -102,8 +102,9 @@ Tối đa 60.000 dòng, 10 MB, quy ước chung như [mục 15.4](../15-hoc-lieu
 | `trang_thai` | | `hoat_dong` (mặc định), `tam_dung`, `da_nghi`; nhận cả `dang_hoc`, `bao_luu`, `tot_nghiep`, `thoi_hoc`, `nghi_viec` |
 | `tu_ngay`, `den_ngay` | | Thời gian học hoặc làm việc. Trống `den_ngay` là chưa biết |
 
-- Một người có nhiều dòng (vừa là học viên vừa là trợ giảng) thì mỗi dòng là một tư cách. Còn một dòng đang hoạt động là người đó đang hoạt động.
+- Một người có nhiều dòng (vừa là học viên vừa là trợ giảng) thì mỗi dòng là một tư cách. Còn một dòng đang hoạt động là người đó đang hoạt động. Có một dòng lỗi thì cả người đó giữ nguyên, chờ sửa.
 - **Chỉ sửa hồ sơ `source = 'sis'`.** Hồ sơ thư viện tự tạo (`local`), từ nhân sự (`hr`) hay đã xoá danh tính thì bỏ qua, có cảnh báo.
+- Danh sách đầy đủ chỉ khoá người Quản lý đào tạo **từng gửi** (`synced_at` có giá trị). Người quản trị do người vận hành thêm tay không bị khoá vì vắng mặt.
 - **Không xoá ai.** Nghỉ thì `status = 'departed'` và tư cách kết thúc hôm nay; vẫn trả sách, trả phí được. Tư cách `guest` không bị đụng tới. Người đã nghỉ mà chưa có hồ sơ thì không tạo.
 - Email đang thuộc hồ sơ khác thì không gán, có cảnh báo.
 - **Cầu dao:** một lần định cho ngừng hoạt động quá 5% số người đang hoạt động (khi có từ 20 người) thì dừng, không ghi gì. Tải lên bằng tay thì phải tích ô xác nhận; từ thư mục thì chờ người có vai trò `sis_admin` bấm duyệt đúng bản tệp đó.

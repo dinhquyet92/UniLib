@@ -83,7 +83,6 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   s = await createSchool(admin, `sis${schools++}`);
-  // createSchool tạo sẵn SV1; nguồn của người đó là 'sis' như mặc định của bảng.
   await admin.query(`INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES ($1, 'oidc', $2)`, [
     s.id, { issuer: idp.issuer, web_client_id: 'web', admin_client_id: 'admin', code_claim: 'student_code' }]);
   token = await staff('sis_admin');
@@ -164,6 +163,10 @@ describe('Tệp người học, cán bộ', () => {
       { kind: 'postgraduate', unit: 'TOAN', from: today, until: null }, { kind: 'undergraduate', unit: 'CNTT', from: '2022-09-05', until: today }]);
     await load(csv('SV10,Mười,sau_dai_hoc,TOAN,,bao_luu,,'));
     expect((await person('SV10')).status).toBe('suspended');
+    // Dòng còn học bị lỗi, chỉ dòng đã tốt nghiệp đọc được: không suy ra là người này đã nghỉ.
+    const { preview } = await load(csv('SV10,Mười,dai_hoc,CNTT,,tot_nghiep,,', 'SV10,Mười,khong_ro,TOAN,,,,'));
+    expect(preview.summary).toMatchObject({ skip: 1, error: 1, stopped: 0 });
+    expect((await person('SV10')).status).toBe('suspended');
     expect((await ranges('SV10'))[0]).toMatchObject({ unit: 'TOAN', until: null });
   });
 
@@ -180,6 +183,15 @@ describe('Tệp người học, cán bộ', () => {
     expect([(await person('SV11')).email, (await person('SV12')).email]).toEqual(['m@truong.example', null]);
     await load(csv('SV11,Một,dai_hoc,,,,,')); // ô email trống: giữ email đang có
     expect((await person('SV11')).email).toBe('m@truong.example');
+  });
+
+  it('Danh sách đầy đủ không khoá hồ sơ Quản lý đào tạo chưa từng gửi, ví dụ người quản trị thêm tay', async () => {
+    expect((await load(csv('SV10,A,dai_hoc,,,,,'), { complete: true })).preview.summary).toMatchObject({ new: 1, absent: 0 });
+    expect((await person('SV1')).status).toBe('active');
+    // Đã có trong một lần gửi thì từ đó theo Quản lý đào tạo.
+    await load(csv('SV1,Bạn đọc,dai_hoc,,,,,'));
+    expect((await load(csv('SV10,A,dai_hoc,,,,,'), { complete: true })).run.status).toBe(201);
+    expect((await person('SV1')).status).toBe('departed');
   });
 
   it('Danh sách đầy đủ: người vắng mặt ngừng hoạt động, trừ người có mặt ở dòng lỗi; quá 5% thì phải xác nhận', async () => {

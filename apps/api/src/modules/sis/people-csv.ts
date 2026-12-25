@@ -33,5 +33,9 @@ export function readPeople(data: Buffer): PeopleFeed {
     else if (from && to && to < from) p.errors.push('Ngày kết thúc trước ngày bắt đầu');
     return { code, fullName, email, kind: kind ?? 'staff', orgUnit: p.text(cell('khoa'), 'Khoa', 100), status: status ?? 'active', from, to };
   });
-  return { lines, ignored: table.unknown, codes: new Set(table.rows.map(({ cells }) => cells.ma_so ?? '').filter(Boolean)) };
+  const codes = table.rows.map(({ cells }) => cells.ma_so ?? '');
+  return {
+    lines, ignored: table.unknown,
+    codes: new Set(codes.filter(Boolean)), broken: new Set(codes.filter((code, i) => code && !lines[i]!.record)),
+  };
 }
