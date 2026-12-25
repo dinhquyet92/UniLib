@@ -126,7 +126,7 @@ afterAll(async () => {
 describe('Luật mượn', () => {
   const base: Rule = {
     libraryId: null, affiliation: null, loanType: null, priority: 1, maxLoans: 5, loanDays: 14, maxRenewals: 2,
-    finePerDay: 2000, fineCap: 100_000, maxHolds: 5, holdPickupDays: 3, maxDebt: 0, lostFee: 0,
+    finePerDay: 2000, fineCap: 100_000, maxHolds: 5, holdPickupDays: 3, maxDebt: 0, lostFee: 0, remindDays: 2,
   };
 
   it('Chọn dòng có priority lớn nhất, hoà thì dòng cụ thể hơn; nhiều nhóm thì lấy luật rộng nhất', () => {
@@ -506,6 +506,156 @@ describe('Phí và xác nhận không nợ', () => {
     while ((await tenants.run({ id: a.id, slug: a.slug }, () => app.get(Desk).anonymize())) > 0);
     const left = await admin.query(`SELECT person_id FROM circulation.loan WHERE person_id = ANY ($1)`, [[clean.personId, owing.personId]]);
     expect(left.rows).toEqual([{ person_id: owing.personId }]);
+  });
+});
+
+describe('Lịch nghỉ', () => {
+  /** Ngày theo giờ cơ sở, cách hôm nay `days` ngày. */
+  const local = (days: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(Date.now() + days * 86_400_000);
+  const dayOf = (at: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(at));
+  let closed: string; // cơ sở riêng, để ngày nghỉ không làm lệch bài thử khác
+  beforeAll(async () => {
+    closed = (await admin.query(`INSERT INTO iam.library (tenant_id, code, name) VALUES ($1, 'CS3', '{"vi":"Cơ sở 3"}') RETURNING id`, [a.id])).rows[0].id;
+  });
+  const close = (from: number, to = from, user = manager) =>
+    call(user, 'POST', 'circulation/calendar', { libraryId: closed, from: local(from), to: local(to), note: 'Nghỉ lễ' });
+
+  it('Hạn trả rơi vào ngày nghỉ thì lùi sang ngày mở cửa, cả lượt đang mượn; ngày nghỉ không tính phạt', async () => {
+    const [early, late, third] = await Promise.all([reader(), reader(), reader()]);
+    const { barcodes: [c1, c2, c3] } = await book(a, [{ library: closed }, { library: closed }, { library: closed }]);
+    expect(dayOf((await lend(manager, early, c1!)).body.loan.dueAt)).toBe(local(14));
+    expect((await close(14, 15, desk)).status).toBe(403);
+    expect((await close(14, 15)).body).toEqual({ days: 2, movedLoans: 1 });
+    expect(dayOf((await patronOf(early)).loans[0].dueAt)).toBe(local(16));
+    expect(dayOf((await lend(manager, late, c2!)).body.loan.dueAt)).toBe(local(16));
+    expect((await call(desk, 'GET', `circulation/calendar?libraryId=${closed}`)).body).toEqual([
+      { day: local(14), note: 'Nghỉ lễ' }, { day: local(15), note: 'Nghỉ lễ' },
+    ]);
+    // Trễ 5 ngày lịch, trong đó 2 ngày thư viện nghỉ: phạt 3 ngày.
+    await lend(manager, third, c3!);
+    await backdate(c3!, 5);
+    expect((await close(-2, -1)).status).toBe(200);
+    expect((await giveBack(manager, c3!)).body).toMatchObject({ daysLate: 3, fine: 6000 });
+    expect((await call(manager, 'POST', 'circulation/calendar/remove', { libraryId: closed, from: local(-2), to: local(15) })).body).toEqual({ days: 4 });
+    expect(dayOf((await patronOf(late)).loans[0].dueAt)).toBe(local(16)); // đã lùi thì giữ nguyên
+  });
+
+  it('Nghỉ theo thứ trong tuần ở mọi cơ sở; ngày sai thì báo đúng ô', async () => {
+    const reply = await call(manager, 'POST', 'circulation/calendar', { libraryId: null, from: '2090-01-01', to: '2090-01-14', weekdays: [0] });
+    const { rows: libraries } = await admin.query('SELECT 1 FROM iam.library WHERE tenant_id = $1', [a.id]);
+    expect(reply.body).toEqual({ days: 2 * libraries.length, movedLoans: 0 });
+    const bad = await call(manager, 'POST', 'circulation/calendar', { libraryId: null, from: '2090-02-30', weekdays: [7] });
+    expect(Object.keys(bad.body.fields)).toEqual(['from', 'weekdays']);
+    await call(manager, 'POST', 'circulation/calendar/remove', { libraryId: null, from: '2090-01-01', to: '2090-01-14' });
+  });
+});
+
+describe('Lịch sử mượn', () => {
+  it('Chọn giữ thì không bị ẩn danh và chỉ mình xem được; bỏ chọn thì lại ẩn danh', async () => {
+    const [me, other] = await Promise.all([reader(), reader()]);
+    const { barcodes: [code] } = await book(a, [{ library: main }]);
+    expect((await call(me, 'GET', 'me/circulation')).body).toMatchObject({ keepHistory: false, history: [] });
+    expect((await call(me, 'POST', 'me/circulation/history', { keep: 'có' })).status).toBe(400);
+    expect((await call(me, 'POST', 'me/circulation/history', { keep: true })).body).toEqual({ keepHistory: true });
+    await lend(desk, me, code!);
+    await giveBack(desk, code!);
+    await admin.query(`UPDATE circulation.loan SET checked_out_at = now() - interval '120 days', returned_at = now() - interval '100 days' WHERE person_id = $1`, [me.personId]);
+    const sweep = async () => {
+      const tenants = app.get(TenantContext);
+      while ((await tenants.run({ id: a.id, slug: a.slug }, () => app.get(Desk).anonymize())) > 0);
+    };
+    await sweep();
+    expect((await call(me, 'GET', 'me/circulation')).body.history).toMatchObject([{ outcome: 'returned', title: expect.any(String) }]);
+    expect((await call(other, 'GET', 'me/circulation')).body.history).toEqual([]);
+    expect((await patronOf(me)).history).toBeUndefined(); // thủ thư không thấy lịch sử
+    await call(me, 'POST', 'me/circulation/history', { keep: false });
+    await sweep();
+    const { rows } = await admin.query('SELECT 1 FROM circulation.loan WHERE person_id = $1', [me.personId]);
+    expect(rows).toEqual([]);
+  });
+});
+
+describe('Ghi đè chặn tại quầy', () => {
+  const ask = (patron: User, barcode: string, user = desk, reason = 'Cần gấp cho khoá luận') =>
+    call(user, 'POST', 'circulation/overrides', { personId: patron.personId, barcode, reason });
+  const approve = (id: string, user = manager) => call(user, 'POST', `circulation/overrides/${id}/approve`);
+
+  it('Người khác duyệt thì mượn được đúng một lượt, đúng cuốn, đúng người', async () => {
+    const [patron, other] = await Promise.all([reader(), reader()]);
+    const { barcodes: [c1, c2] } = await book(a, [{ library: main }, { library: main }]);
+    await debt(a, patron, 5000);
+    await debt(a, other, 5000);
+    expect((await lend(desk, patron, c1!)).body.code).toBe('has_debt');
+    const asked = await ask(patron, c1!);
+    expect(asked.body.blocks).toEqual(['Bạn đọc còn nợ phí, cần nộp trước khi mượn']);
+    expect((await approve(asked.body.id, desk)).status).toBe(403);
+    expect((await approve(asked.body.id)).body).toEqual({ state: 'approved' });
+    expect((await approve(asked.body.id)).body.code).toBe('not_open');
+    expect((await lend(desk, patron, c2!)).body.code).toBe('has_debt');
+    expect((await lend(desk, other, c1!)).body.code).toBe('has_debt');
+    const done = await lend(desk, patron, c1!);
+    expect(done.status, done.text).toBe(201);
+    await giveBack(desk, c1!);
+    expect((await lend(desk, patron, c1!)).body.code).toBe('has_debt'); // đã dùng rồi
+    const { rows } = await admin.query('SELECT state, loan_id FROM circulation.override WHERE id = $1', [asked.body.id]);
+    expect(rows).toEqual([{ state: 'used', loan_id: done.body.loan.id }]);
+    const events = await admin.query('SELECT data FROM platform.outbox WHERE subject = $1', [`overrides/${asked.body.id}`]);
+    expect(events.rows).toEqual([{ data: { personId: patron.personId, personCode: patron.code, overrideId: asked.body.id } }]);
+  });
+
+  it('Không tự duyệt; duyệt quá 2 giờ thì hết dùng; chặn mới phát sinh thì phải xin lại', async () => {
+    const patron = await reader();
+    const { barcodes: [code, another] } = await book(a, [{ library: main }, { library: main }]);
+    await debt(a, patron, 5000);
+    const own = (await ask(patron, code!, manager)).body.id;
+    expect((await approve(own)).body.code).toBe('self_approval');
+    const id = (await ask(patron, code!)).body.id; // yêu cầu mới thay yêu cầu cũ
+    expect((await approve(own)).body.code).toBe('not_open');
+    await approve(id);
+    await admin.query(`UPDATE circulation.override SET decided_at = now() - interval '3 hours' WHERE id = $1`, [id]);
+    expect((await lend(desk, patron, code!)).body.code).toBe('has_debt');
+    await approve((await ask(patron, code!)).body.id);
+    // Sau khi duyệt, bạn đọc thêm một cuốn quá hạn: giấy phép cũ chỉ bỏ qua nợ.
+    await admin.query(
+      `INSERT INTO circulation.loan (tenant_id, item_id, person_id, library_id, checked_out_at, due_at, rule_snapshot)
+       SELECT tenant_id, id, $2, library_id, now() - interval '20 days', now() - interval '6 days', '{}' FROM catalog.item WHERE barcode = $1`,
+      [another, patron.personId],
+    );
+    expect((await lend(desk, patron, code!)).body.code).toBe('has_overdue');
+  });
+
+  it('Chặn không ghi đè được, không bị chặn, thiếu lý do, sai cơ sở đều bị từ chối; thủ thư chỉ thấy yêu cầu của mình', async () => {
+    const [clean, locked, owing] = await Promise.all([reader(), reader(a, { status: 'suspended' }), reader()]);
+    const { barcodes: [code, ref] } = await book(a, [{ library: main }, { library: main, loanType: 'reference' }]);
+    await debt(a, owing, 1000);
+    expect((await ask(clean, code!)).body.code).toBe('not_blocked');
+    expect((await ask(locked, code!)).body.code).toBe('patron_inactive');
+    expect((await ask(owing, ref!)).body.code).toBe('not_loanable');
+    expect((await ask(owing, code!, branchDesk)).body.code).toBe('wrong_library');
+    expect((await ask(owing, code!, desk, ' ')).body.fields).toHaveProperty('reason');
+    const id = (await ask(owing, code!)).body.id;
+    const seen = async (user: User) => (await call(user, 'GET', 'circulation/overrides')).body.map((row: { id: string }) => row.id);
+    expect(await seen(manager)).toContain(id);
+    expect(await seen(desk)).toContain(id);
+    expect(await seen(branchDesk)).toEqual([]);
+    expect(await seen(otherDesk)).toEqual([]);
+    expect((await approve(id, otherDesk)).status).toBe(404);
+  });
+});
+
+describe('Đặt trước hộ', () => {
+  it('Tìm tài liệu theo nhan đề không dấu hoặc mã vạch, thấy còn bao nhiêu bản ở từng cơ sở', async () => {
+    const [borrower, waiting] = await Promise.all([reader(), reader()]);
+    const { instanceId, barcodes: [code] } = await book(a, [{ library: main }]);
+    await admin.query(`UPDATE catalog.instance SET title = 'Đại cương Xác suất 100%' WHERE id = $1`, [instanceId]);
+    await lend(desk, borrower, code!);
+    const find = async (q: string) => (await call(desk, 'GET', `circulation/instances?q=${encodeURIComponent(q)}`)).body;
+    expect(await find('dai cuong xac suat')).toMatchObject([{ id: instanceId, libraries: [{ id: main, copies: 1, available: 0 }] }]);
+    expect(await find(code!)).toMatchObject([{ id: instanceId }]);
+    expect(await find('100%')).toHaveLength(1);
+    expect(await find('%%')).toEqual([]);
+    const placed = await call(desk, 'POST', 'circulation/holds', { personId: waiting.personId, instanceId, libraryId: main });
+    expect(placed.body).toMatchObject({ state: 'waiting', position: 1 });
   });
 });
 

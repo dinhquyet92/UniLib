@@ -11,7 +11,10 @@ export interface MyLoan {
 export interface MyHold {
   id: string; title: string; instanceId: string; state: 'waiting' | 'ready'; pickupUntil: string | null; library: Record<string, string>; position: number | null;
 }
+export interface PastLoan { id: string; title: string; instanceId: string; checkedOutAt: string; returnedAt: string; outcome: 'returned' | 'lost' }
 export interface MyCirculation {
+  keepHistory: boolean;
+  history: PastLoan[];
   loans: MyLoan[];
   holds: MyHold[];
   balance: number;
@@ -98,6 +101,8 @@ export const OUTCOMES: Record<string, string> = {
   no_affiliation: 'Thẻ của bạn đã hết hạn. Hãy liên hệ quầy thư viện.',
   no_rule: 'Thư viện chưa mở mượn cho trường hợp này. Hãy hỏi quầy thư viện.',
   not_open: 'Đặt trước này đã đóng.',
+  history_on: 'Từ nay thư viện giữ lịch sử mượn của bạn. Chỉ bạn xem được.',
+  history_off: 'Đã ngừng giữ lịch sử. Lượt đã trả quá 90 ngày sẽ không còn gắn với bạn.',
   not_found: 'Không còn tìm thấy mục này.',
   login: 'Hãy đăng nhập lại rồi thử lần nữa.',
   error: 'Chưa làm được, hãy thử lại sau ít phút.',

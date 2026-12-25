@@ -139,3 +139,48 @@ BEGIN
 END $$;
 CREATE TRIGGER loan_not_held_for_other BEFORE INSERT OR UPDATE OF item_id ON circulation.loan
   FOR EACH ROW WHEN (NEW.returned_at IS NULL) EXECUTE FUNCTION circulation.loan_not_held_for_other();
+
+-- Nhắc hạn (docs/dac-ta/circulation-nang-cao.md). remind_days: nhắc trước hạn mấy ngày, 0 là không nhắc.
+ALTER TABLE circulation.rule ADD COLUMN remind_days integer NOT NULL DEFAULT 2 CHECK (remind_days BETWEEN 0 AND 30);
+-- Hạn trả đã phát sự kiện nhắc. Gia hạn đổi due_at nên được nhắc lại.
+ALTER TABLE circulation.loan
+  ADD COLUMN due_soon_for timestamptz,
+  ADD COLUMN overdue_for  timestamptz;
+
+-- Ngày cơ sở đóng cửa: hạn trả, hạn lấy sách lùi qua các ngày này, và không tính tiền phạt (docs/dac-ta/circulation-nang-cao.md).
+CREATE TABLE circulation.calendar (
+  tenant_id  uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  library_id uuid NOT NULL,
+  day        date NOT NULL,
+  note       text CHECK (length(note) <= 200),
+  PRIMARY KEY (tenant_id, library_id, day),
+  FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library
+);
+
+-- Ghi đè chặn tại quầy: thủ thư xin, người khác duyệt, dùng cho đúng một lượt mượn (docs/dac-ta/circulation-nang-cao.md).
+CREATE TABLE circulation.override (
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  person_id    uuid NOT NULL,
+  item_id      uuid NOT NULL,
+  blocks       text[] NOT NULL CHECK (cardinality(blocks) > 0 AND blocks <@ ARRAY['has_debt','has_overdue','limit_reached']),
+  reason       text NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+  requested_by uuid NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','rejected','used')),
+  decided_by   uuid,
+  decided_at   timestamptz,
+  loan_id      uuid,
+  CHECK ((state = 'pending') = (decided_by IS NULL)),
+  CHECK ((decided_by IS NULL) = (decided_at IS NULL)),
+  CHECK (state NOT IN ('approved','used') OR decided_by <> requested_by),   -- không tự duyệt
+  CHECK ((state = 'used') = (loan_id IS NOT NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item,
+  FOREIGN KEY (tenant_id, requested_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, decided_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, loan_id) REFERENCES circulation.loan
+);
+CREATE UNIQUE INDEX one_open_override ON circulation.override (tenant_id, person_id, item_id) WHERE state IN ('pending','approved');
+CREATE INDEX ON circulation.override (tenant_id, requested_at);

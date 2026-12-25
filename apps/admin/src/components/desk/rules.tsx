@@ -7,12 +7,13 @@ import type { Library } from './checkout';
 export interface Rule {
   libraryId: string | null; affiliation: string | null; loanType: string | null; priority: number; maxLoans: number; loanDays: number;
   maxRenewals: number; finePerDay: number; fineCap: number | null; maxHolds: number; holdPickupDays: number; maxDebt: number; lostFee: number;
+  remindDays: number;
 }
 const NUMBERS: [keyof Rule, string][] = [
   ['priority', 'Ưu tiên'], ['maxLoans', 'Số cuốn'], ['loanDays', 'Số ngày'], ['maxRenewals', 'Lần gia hạn'], ['finePerDay', 'Phạt/ngày (đ)'],
-  ['fineCap', 'Trần phạt (đ)'], ['maxHolds', 'Đặt trước'], ['holdPickupDays', 'Ngày giữ sách'], ['maxDebt', 'Nợ tối đa (đ)'], ['lostFee', 'Phí mất gợi ý (đ)'],
+  ['fineCap', 'Trần phạt (đ)'], ['remindDays', 'Nhắc trước (ngày)'], ['maxHolds', 'Đặt trước'], ['holdPickupDays', 'Ngày giữ sách'], ['maxDebt', 'Nợ tối đa (đ)'], ['lostFee', 'Phí mất gợi ý (đ)'],
 ];
-const EMPTY: Rule = { libraryId: null, affiliation: null, loanType: null, priority: 10, maxLoans: 5, loanDays: 14, maxRenewals: 2, finePerDay: 2000, fineCap: 100_000, maxHolds: 5, holdPickupDays: 3, maxDebt: 0, lostFee: 0 };
+const EMPTY: Rule = { libraryId: null, affiliation: null, loanType: null, priority: 10, maxLoans: 5, loanDays: 14, maxRenewals: 2, finePerDay: 2000, fineCap: 100_000, maxHolds: 5, holdPickupDays: 3, maxDebt: 0, lostFee: 0, remindDays: 2 };
 
 export function Rules({ rules: initial, libraries, manager }: { rules: Rule[]; libraries: Library[]; manager: boolean }) {
   const [rules, setRules] = useState(initial.map(({ ...rule }) => { delete (rule as { id?: string }).id; return rule; }));
