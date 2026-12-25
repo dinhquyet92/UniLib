@@ -3,6 +3,8 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { TestIdp } from '@unilib/test-idp';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { Database } from '../src/database/database.js';
+import { readableBy } from '../src/modules/access/public/readable.js';
 import { redact } from '../src/modules/assistant/assistant.js';
 import { chooseProvider } from '../src/modules/assistant/assistant.module.js';
 import { fuse } from '../src/modules/assistant/chunk-index.js';
@@ -208,6 +210,11 @@ describe('Lọc quyền trước truy xuất', () => {
         VALUES ($1, $2, $3, $4, $5, '{}', $6, now(), now())`, [a.id, author.person.id, advisor.person.id, doc.instanceId, collection, state]);
       await world.index(a);
       expect(await world.indexed(a)).not.toContain(doc.fileId);
+      // Người duyệt đọc thử được trong trình đọc cũng không có nghĩa là được đưa vào trợ lý.
+      if (visibility === 'staff') {
+        const usable = await world.in(a, () => app.get(Database).transaction((tx) => readableBy(tx, advisor.person.id, [doc.instanceId])));
+        expect([...usable], state).toEqual([]);
+      }
     }
     expect(provider.embedded.join('\n')).not.toContain('DANGDUYET');
     expect(await find(a, QUESTION, advisor)).toEqual([]);
