@@ -95,6 +95,11 @@ Dưới `/v1/analytics`, vai trò `analyst`. Cờ tắt: `GET` tổng quan và k
 
 ## 8. Trạng thái
 
-**Đã làm:** chưa.
+**Đã làm:** mục 1 đến 7. Bài thử ở `apps/api/test/analytics.test.ts`, `docs/database/verify/80-analytics.sql`, `apps/admin/test/tinh-nang/thong-ke.mjs`.
 
-**Chưa làm:** toàn bộ.
+**Chưa làm:**
+- Đếm lượt tải tệp và lượt xem trang biểu ghi: cần một lời gọi trong module `access` và `catalog` (ngoài vùng của T10).
+- Chia độ phủ theo chương trình đào tạo, diện tích và chỗ ngồi: chưa có dữ liệu.
+- Màn hình học liệu dùng chung ngưỡng đã cấu hình.
+
+**Chưa kiểm tra được:** đối chiếu ngưỡng với văn bản gốc; kiểm tệp COUNTER bằng công cụ của COUNTER; tốc độ với kho lớn (báo cáo đọc thẳng CSDL chính, chưa có bản chỉ đọc).
