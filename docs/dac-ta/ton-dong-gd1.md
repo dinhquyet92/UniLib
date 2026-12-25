@@ -13,6 +13,8 @@ Ghi vào `platform.outbox` cùng giao dịch, chỉ mang mã, không có nhan đ
 | `vn.edu.unilib.instance.updated.v1` | `instanceId` | Sửa siêu dữ liệu biểu ghi đang công khai |
 | `vn.edu.unilib.instance.withdrawn.v1` | `instanceId` | Gỡ biểu ghi |
 
+Kiểu ở `packages/contracts`. Ba sự kiện `instance.*` chọn được cho webhook; `submission.state_changed` chỉ dùng nội bộ.
+
 Đổi bộ sưu tập, khoa hay tệp đọc online chưa phát `instance.updated`.
 
 ## Loại nhận nộp
@@ -56,6 +58,5 @@ Cả sáu mục trên. Kiểm bằng `submission`, `upload`, `fulltext`, `catalo
 
 ## Chưa làm
 
-- Kiểu của các sự kiện trong `packages/contracts` (thêm sau khi gói đó vào `develop`).
 - Logo ở email, phiếu in, biểu tượng ứng dụng trên điện thoại, ảnh xem trước khi chia sẻ.
 - Thử với logo thật của trường.
