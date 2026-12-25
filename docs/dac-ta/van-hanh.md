@@ -60,9 +60,9 @@ Ngày 24/12/2026, chạy trên máy phát triển (4 CPU Intel Xeon 2.10 GHz, 16
 |---|---|---|
 | Đo đạc | `node ops/otel/kiem-trace.mjs`; bài thử của `packages/telemetry` | Một `traceId` từ cổng web qua API tới SQL; dữ liệu xuất ra không có chuỗi tìm kiếm, mã sinh viên, họ tên, token. Tắt bộ lọc thì bài kiểm hỏng |
 | Tải | [`tests/load/`](../../tests/load/README.md) | Xem bảng dưới |
-| Trợ năng | Trong `scripts/thu-chay.sh` | 31 trang, không có lỗi axe mức vi phạm; danh sách nền rỗng |
+| Trợ năng | Trong `scripts/thu-chay.sh` | 42 trang, không có lỗi axe mức vi phạm; danh sách nền rỗng |
 | Gọi chéo trường | `apps/api/test/goi-cheo-moi-endpoint.test.ts` | Không thấy lỗ hổng ([danh sách](../../ops/security/goi-cheo-truong.md)) |
-| Sao lưu | `node ops/backup/dien-tap.mjs`; `node --test ops/backup/lay-lai-truong.test.mjs` | Diễn tập đạt; 10 bài đạt ([số đo RTO](../../ops/backup/README.md)) |
+| Sao lưu | `node ops/backup/dien-tap.mjs`; `node --test ops/backup/lay-lai-truong.test.mjs` | Diễn tập đạt; 11 bài đạt ([số đo RTO](../../ops/backup/README.md)) |
 | Migration | `node --test ops/migrate/migrate.test.mjs` | 15 bài đạt; **chưa đóng băng** |
 | PgBouncer | `node ops/pgbouncer/kiem.mjs` | 31 bài đạt qua PgBouncer ([cấu hình](../../ops/pgbouncer/README.md)) |
 
