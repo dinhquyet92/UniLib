@@ -143,6 +143,18 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
 
+  apps/sip-bridge:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
+
   apps/web:
     dependencies:
       '@fontsource-variable/source-sans-3':
