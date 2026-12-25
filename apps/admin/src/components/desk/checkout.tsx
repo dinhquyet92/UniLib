@@ -19,8 +19,8 @@ interface Patron {
   ledger: { id: string; kind: string; amount: number; note: string | null; receipt: string | null; createdAt: string; title: string | null }[];
   clearance: { clear: boolean; openLoans: number; balance: number };
 }
-/** `override`: bị chặn vì tình trạng bạn đọc nên xin duyệt ghi đè được. */
-interface Scan { key: number; barcode: string; ok: boolean; text: string; override?: boolean }
+/** `override`: mã bạn đọc lúc quét, khi bị chặn vì tình trạng của người đó nên xin duyệt ghi đè được. */
+interface Scan { key: number; barcode: string; ok: boolean; text: string; override?: string }
 const OVERRIDABLE = ['has_debt', 'has_overdue', 'limit_reached'];
 
 const STORE = 'unilib.quay.co-so';
@@ -33,8 +33,11 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
   const [patron, setPatron] = useState<Patron | null>(null);
   const [problem, setProblem] = useState('');
   const [scans, setScans] = useState<Scan[]>([]);
-  const [quick, setQuick] = useState<string | null>(null);
-  const [asking, setAsking] = useState<string | null>(null);
+  /** Mã vạch chưa có trong hệ thống, chờ tạo nhanh lần lượt; nhớ người mượn lúc quét. */
+  const [quick, setQuick] = useState<{ barcode: string; personId: string; borrower: string }[]>([]);
+  /** Bạn đọc đang mở. Hồ sơ tải về muộn của người trước thì bỏ. */
+  const viewing = useRef<string | null>(null);
+  const [asking, setAsking] = useState<{ barcode: string; personId: string } | null>(null);
   const card = useRef<HTMLInputElement>(null);
   const scan = useRef<HTMLInputElement>(null);
 
@@ -43,8 +46,14 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
     if (saved && mine.some(({ id }) => id === saved)) setLibraryId(saved);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const open = (id: string) => {
+    viewing.current = id;
+    return load(id);
+  };
   const load = async (id: string) => {
+    if (viewing.current !== id) return;
     const reply = await deskSend<Patron>('GET', `patrons/${id}`);
+    if (viewing.current !== id) return;
     if (!reply.ok) return setProblem(explain(reply.problem));
     setPatron(reply.data);
     setFound(null);
@@ -60,7 +69,7 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
     const reply = await deskSend<Found[]>('GET', `patrons?q=${encodeURIComponent(q)}`);
     if (!reply.ok) return setProblem(explain(reply.problem));
     const exact = reply.data.filter(({ code }) => code === q);
-    if (exact.length === 1) return load(exact[0]!.id);
+    if (exact.length === 1) return open(exact[0]!.id);
     setFound(reply.data);
     setProblem(reply.data.length ? '' : 'Không tìm thấy bạn đọc nào. Kiểm tra lại mã thẻ hoặc tên.');
   };
@@ -74,13 +83,14 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
       setScans((list) => [{ key, barcode, ok: true, text: `${already ? 'Đã mượn từ trước' : 'Đã cho mượn'}: ${loan.title}, hạn trả ${date(loan.dueAt)}` }, ...list]);
       await reload();
     } else if (reply.problem.code === 'unknown_barcode') {
-      setQuick(barcode);
+      setQuick((list) => (list.some((one) => one.barcode === barcode) ? list : [...list, { barcode, personId: patron.person.id, borrower: patron.person.fullName }]));
     } else {
-      setScans((list) => [{ key, barcode, ok: false, text: explain(reply.problem), override: OVERRIDABLE.includes(reply.problem.code ?? '') }, ...list]);
+      setScans((list) => [{ key, barcode, ok: false, text: explain(reply.problem), override: OVERRIDABLE.includes(reply.problem.code ?? '') ? patron.person.id : undefined }, ...list]);
     }
   };
 
   const clear = () => {
+    viewing.current = null;
     setPatron(null);
     setScans([]);
     setQuery('');
@@ -111,7 +121,7 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
           {found.map((row) => (
             <li key={row.id}>
               <div><strong>{row.fullName}</strong><p>{[row.code, row.email, STATUS[row.status]].filter(Boolean).join(' · ')}</p></div>
-              <button type="button" onClick={() => load(row.id)}>Chọn</button>
+              <button type="button" onClick={() => open(row.id)}>Chọn</button>
             </li>
           ))}
         </ul>
@@ -142,7 +152,7 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
             {scans.map(({ key, barcode, ok, text, override }) => (
               <li key={key} className={ok ? 'ok' : 'no'}>
                 <strong>{barcode}</strong> {text}
-                {override && <button type="button" onClick={() => setAsking(barcode)} aria-label={`Xin duyệt cho mượn ${barcode}`}>Xin duyệt</button>}
+                {override && <button type="button" onClick={() => setAsking({ barcode, personId: override })} aria-label={`Xin duyệt cho mượn ${barcode}`}>Xin duyệt</button>}
               </li>
             ))}
           </ul>
@@ -153,45 +163,43 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
           <Clearance patron={patron} />
         </>
       )}
-      {asking && patron && (
-        <OverrideDialog barcode={asking} personId={patron.person.id}
+      {asking && (
+        <OverrideDialog {...asking}
           onClose={() => { setAsking(null); scan.current?.focus(); }}
-          onDone={(text) => { const barcode = asking; setAsking(null); setScans((list) => [{ key: Date.now(), barcode, ok: true, text }, ...list]); }} />
+          onDone={(text) => { const { barcode } = asking; setAsking(null); setScans((list) => [{ key: Date.now(), barcode, ok: true, text }, ...list]); }} />
       )}
-      {quick && patron && (
-        <QuickRecord barcode={quick} personId={patron.person.id} libraryId={libraryId}
-          onClose={() => { setQuick(null); scan.current?.focus(); }}
-          onDone={async (text) => { setQuick(null); setScans((list) => [{ key: Date.now(), barcode: quick, ok: true, text }, ...list]); await reload(); }} />
+      {quick[0] && (
+        <QuickRecord key={quick[0].barcode} {...quick[0]} libraryId={libraryId}
+          onClose={() => { setQuick((list) => list.slice(1)); scan.current?.focus(); }}
+          onDone={async (text) => { setQuick((list) => list.slice(1)); setScans((list) => [{ key: Date.now(), barcode: quick[0]!.barcode, ok: true, text }, ...list]); await reload(); }} />
       )}
     </>
   );
 }
 
-/** Ô quét: đầu đọc mã vạch gõ rồi nhấn Enter. Sau mỗi lần quét ô được xoá và giữ tiêu điểm. */
+/**
+ * Ô quét: đầu đọc mã vạch gõ rồi nhấn Enter. Sau mỗi lần quét ô được xoá và giữ tiêu điểm.
+ * Quét nhanh hơn máy chủ trả lời thì xếp hàng, xử lý lần lượt, không bỏ sót cuốn nào.
+ */
 export function ScanBox({ id, label, inputRef, onScan }: { id: string; label: string; inputRef?: React.RefObject<HTMLInputElement | null>; onScan: (code: string) => Promise<void> }) {
   const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
   const own = useRef<HTMLInputElement>(null);
   const ref = inputRef ?? own;
-  const submit = async (event: FormEvent) => {
+  const queue = useRef(Promise.resolve());
+  const submit = (event: FormEvent) => {
     event.preventDefault();
     const code = value.trim();
-    if (!code || busy) return;
-    setBusy(true);
+    if (!code) return;
     setValue('');
-    try {
-      await onScan(code);
-    } finally {
-      setBusy(false);
-      ref.current?.focus();
-    }
+    ref.current?.focus();
+    queue.current = queue.current.then(() => onScan(code)).catch(console.error);
   };
   return (
     <form className="scan" onSubmit={submit}>
       <label htmlFor={id}>{label}</label>
       <div className="with-button">
         <input id={id} ref={ref} autoFocus autoComplete="off" maxLength={64} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Mã vạch" />
-        <button type="submit" className="main" disabled={busy}>Ghi nhận</button>
+        <button type="submit" className="main">Ghi nhận</button>
       </div>
     </form>
   );
@@ -391,8 +399,8 @@ function Clearance({ patron }: { patron: Patron }) {
   );
 }
 
-function QuickRecord({ barcode, personId, libraryId, onClose, onDone }: {
-  barcode: string; personId: string; libraryId: string; onClose: () => void; onDone: (text: string) => void;
+function QuickRecord({ barcode, personId, borrower, libraryId, onClose, onDone }: {
+  barcode: string; personId: string; borrower: string; libraryId: string; onClose: () => void; onDone: (text: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [values, setValues] = useState({ title: '', author: '', year: '' });
@@ -407,7 +415,7 @@ function QuickRecord({ barcode, personId, libraryId, onClose, onDone }: {
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="bien-muc-nhanh">
       <h2 id="bien-muc-nhanh">Mã vạch {barcode} chưa có</h2>
-      <p>Nhập vài thông tin để tạo nhanh rồi cho mượn ngay. Biểu ghi ở trạng thái chưa công bố để biên mục viên bổ sung sau.</p>
+      <p>Nhập vài thông tin để tạo nhanh rồi cho {borrower} mượn ngay. Biểu ghi ở trạng thái chưa công bố để biên mục viên bổ sung sau.</p>
       <form onSubmit={submit}>
         <Field id="nhanh-nhan-de" label="Nhan đề" error={problem?.fields?.title}>
           {(aria) => <input {...aria} required maxLength={1000} value={values.title} onChange={(e) => setValues({ ...values, title: e.target.value })} />}
