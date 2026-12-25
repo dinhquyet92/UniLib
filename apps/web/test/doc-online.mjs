@@ -27,11 +27,12 @@ export async function startMedia(slugs, secrets) {
   return { env, media };
 }
 
-export const launch = () =>
+/** `args`: tham số thêm cho Chrome, khi bài thử cần. */
+export const launch = (...args) =>
   chromium.launch({
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }),
     env: { ...process.env, LC_ALL: 'C.UTF-8' }, // thiếu thì Chrome không đặt được tên tệp tiếng Việt
-    args: ['--no-proxy-server', '--host-resolver-rules=MAP *.example 127.0.0.1'],
+    args: ['--no-proxy-server', '--host-resolver-rules=MAP *.example 127.0.0.1', ...args],
   });
 
 export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port, signIn }) {

@@ -193,7 +193,7 @@ describe('Ai được vào', () => {
       ['GET', 'libraries'], ['GET', 'patrons?q=ab'], ['GET', `patrons/${id}`], ['GET', `patrons/${id}/clearance`],
       ['POST', `patrons/${id}/payments`], ['POST', `patrons/${id}/waivers`], ['POST', 'checkouts'], ['POST', 'checkouts/quick'],
       ['POST', 'checkins'], ['POST', `loans/${id}/renew`], ['POST', `loans/${id}/lost`], ['GET', `holds?libraryId=${main}`],
-      ['POST', 'holds'], ['POST', `holds/${id}/cancel`], ['GET', 'rules'], ['PUT', 'rules'], ['GET', 'rules/try'],
+      ['POST', 'holds'], ['POST', `holds/${id}/cancel`], ['GET', 'offline'], ['GET', 'rules'], ['PUT', 'rules'], ['GET', 'rules/try'],
     ];
     for (const [method, path] of routes) {
       for (const user of [plain, cataloger, fromWeb, ...admins]) expect((await call(user, method, `circulation/${path}`)).status, `${method} ${path}`).toBe(403);
@@ -231,6 +231,15 @@ describe('Ai được vào', () => {
     expect((await call(branchDesk, 'GET', 'circulation/libraries')).body.map(({ code, desk: d }: { code: string; desk: boolean }) => [code, d]))
       .toEqual([['CS2', true], ['MAIN', false]]);
     expect((await call(branchDesk, 'GET', `circulation/holds?libraryId=${main}`)).status).toBe(403);
+  });
+});
+
+describe('Mất mạng ở quầy', () => {
+  it('Trình duyệt hỏi được cờ của trường mình và đúng người đang đăng nhập', async () => {
+    expect((await call(desk, 'GET', 'circulation/offline')).body).toEqual({ enabled: false, staffId: desk.personId });
+    await admin.query(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES ($1, 'offline_desk', true)`, [a.id]);
+    expect((await call(branchDesk, 'GET', 'circulation/offline')).body).toEqual({ enabled: true, staffId: branchDesk.personId });
+    expect((await call(otherDesk, 'GET', 'circulation/offline')).body.enabled).toBe(false);
   });
 });
 

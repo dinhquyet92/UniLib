@@ -24,7 +24,17 @@ table.rules input { min-width: 84px; padding: 6px 8px; }
 table.rules select { min-width: 160px; padding: 6px 8px; }
 .verdict-line { margin: 12px 0 0; font-weight: 600; }
 .ready-list .expired { color: #7a1f06; font-weight: 600; }
+/* Mất mạng (docs/dac-ta/offline-desk.md) */
+.queue p { margin: 0; }
+.queue.waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 18px; padding: 14px 22px; background: #fbf3e3; border-left: 6px solid #9a6b1f; }
+.queue.waiting p { flex: 1 1 320px; }
+.queue > .good { margin-bottom: 18px; }
+.attention { margin-bottom: 24px; padding: 18px 22px; border: 2px solid #7a1f06; border-radius: var(--radius); }
+.attention .records { margin-top: 10px; }
+.work { margin-bottom: 18px; }
+.offline { max-width: 900px; margin: 0 auto; padding: 28px 24px 56px; }
 @media print {
+  .queue, .attention { display: none !important; }
   .shell > nav, .desk-bar, .scan, .scans, .panel:not(:has(.clearance)), .patron button, .alert { display: none !important; }
   .clearance button { display: none; }
 }
