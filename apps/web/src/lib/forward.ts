@@ -11,7 +11,7 @@ export interface Reply {
 const base = new URL(process.env.API_URL ?? 'http://127.0.0.1:3001');
 
 /** Chuyển nguyên một yêu cầu tới API, kể cả thân nhị phân và mã trạng thái lỗi. callApi chỉ dành cho JSON đọc được. */
-export function forward(host: string, path: string, options: { method: string; token: string; body?: Buffer; contentType?: string }): Promise<Reply> {
+export function forward(host: string, path: string, options: { method: string; token?: string; body?: Buffer; contentType?: string }): Promise<Reply> {
   const send = base.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     const request = send(
@@ -22,7 +22,7 @@ export function forward(host: string, path: string, options: { method: string; t
         headers: {
           host,
           accept: 'application/json',
-          authorization: `Bearer ${options.token}`,
+          ...(options.token && { authorization: `Bearer ${options.token}` }),
           ...(options.body && { 'content-type': options.contentType ?? 'application/json', 'content-length': options.body.length }),
         },
       },

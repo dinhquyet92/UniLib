@@ -15,7 +15,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const notice = Object.hasOwn(NOTICES, code) ? NOTICES[code] : null;
   return (
     <main>
-      <section className="band home">
+      {/* Ảnh của trường nằm dưới lớp phủ màu chính để chữ trắng vẫn đọc được trên mọi ảnh. */}
+      <section
+        className="band home"
+        style={look.hero ? { backgroundImage: `linear-gradient(color-mix(in srgb, var(--primary) 85%, transparent), color-mix(in srgb, var(--primary) 85%, transparent)), url(/nhan-dien/${look.hero})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+      >
         <div className="wide">
           <h1>Tìm sách, luận văn và học liệu của trường</h1>
           <SearchBox />
