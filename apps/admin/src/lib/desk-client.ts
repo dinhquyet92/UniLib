@@ -1,12 +1,13 @@
 import type { Problem, Sent } from './send';
 
-/** Như send() của biên mục, nhưng tới phần mượn trả của API. Không bao giờ ném. */
-export async function deskSend<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: object): Promise<Sent<T>> {
+/** Như send() của biên mục, nhưng tới phần mượn trả của API. Không bao giờ ném: hết giờ chờ (`signal`) cũng như mất mạng. */
+export async function deskSend<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: object, signal?: AbortSignal): Promise<Sent<T>> {
   try {
     const response = await fetch(`/api/quay/${path}`, {
       method,
       headers: { 'x-unilib': '1', ...(body && { 'content-type': 'application/json' }) },
       ...(body && { body: JSON.stringify(body) }),
+      signal,
     });
     const data = await response.json().catch(() => ({}));
     return response.ok ? { ok: true, data: data as T } : { ok: false, problem: { ...data, status: response.status } as Problem };

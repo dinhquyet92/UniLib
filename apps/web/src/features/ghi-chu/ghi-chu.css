@@ -1,0 +1,17 @@
+/* Ghi chú và tủ sách (docs/dac-ta/phong-ghi-chu.md). */
+.note-form { display: grid; justify-items: start; gap: 10px; width: 100%; }
+.note-form label { display: grid; gap: 6px; width: 100%; max-width: 720px; font-weight: 600; }
+.note-form textarea, .note-form select, .shelf-form input, .shelf-form select { min-height: 46px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: #fff; font: inherit; }
+.shelf-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 12px 0; }
+.shelf-form label { display: grid; gap: 6px; font-weight: 600; }
+.shelf-items { margin: 0 0 12px; padding: 0; list-style: none; }
+.shelf-items li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 8px 0; border-top: 1px solid var(--line); }
+
+/* Khung ghi chú trong trình đọc. */
+.reader-note-form { display: grid; justify-items: start; gap: 10px; padding: 0 8px; }
+.reader-note-form label { display: grid; gap: 6px; width: 100%; font-weight: 600; }
+.reader-note-form textarea, .reader-note-form select { width: 100%; min-height: 46px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: #fff; font: inherit; }
+.reader-note { padding: 6px 0; border-top: 1px solid var(--line); }
+.reader-note > p { margin: 4px 8px; overflow-wrap: anywhere; }
+.reader-note-body { white-space: pre-wrap; }
+.reader-quote { color: var(--muted); overflow-wrap: anywhere; }
