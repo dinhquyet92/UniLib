@@ -92,17 +92,24 @@ export class StaffRoles {
   revoke(id: string, me: string): Promise<void> {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException();
     return this.db.transaction(async (tx) => {
+      // Vai trò của một dòng không đổi, nên đọc trước không khoá để biết phải khoá những gì.
+      const [seen] = await tx.query<{ role: string }>(sql`SELECT role FROM iam.role_grant WHERE id = ${id}`);
+      if (!seen) throw new NotFoundException();
+      // Thu hồi quyền quản trị: khoá mọi dòng quản trị còn hiệu lực cùng dòng đích, trong MỘT câu và theo thứ tự id.
+      // Khoá dòng đích trước rồi mới tới các dòng khác thì hai người thu hồi của nhau cùng lúc sẽ khoá chết.
+      const others =
+        seen.role === ADMIN
+          ? (
+              await tx.query<{ id: string }>(sql`
+                SELECT g.id FROM iam.role_grant g JOIN iam.person p ON p.id = g.person_id
+                 WHERE g.role = ${ADMIN} AND (g.id = ${id} OR ((g.expires_at IS NULL OR g.expires_at > now()) AND p.status = 'active'))
+                 ORDER BY g.id FOR UPDATE OF g`)
+            ).filter((g) => g.id !== id).length
+          : null;
       const [row] = await tx.query<{ personId: string; role: string; libraryId: string | null; expiresAt: string | null }>(sql`
         SELECT person_id AS "personId", role, library_id AS "libraryId", expires_at AS "expiresAt" FROM iam.role_grant WHERE id = ${id} FOR UPDATE`);
-      if (!row) throw new NotFoundException();
-      if (row.role === ADMIN) {
-        // Khoá mọi dòng quản trị trường: hai người cùng thu hồi của nhau thì vẫn còn ít nhất một người.
-        const [left] = await tx.query<{ n: number }>(sql`
-          SELECT count(*)::int AS n FROM (SELECT 1 FROM iam.role_grant g JOIN iam.person p ON p.id = g.person_id
-           WHERE g.role = ${ADMIN} AND g.id <> ${id} AND (g.expires_at IS NULL OR g.expires_at > now()) AND p.status = 'active'
-           FOR UPDATE OF g) x`);
-        if (!left?.n) throw refuse('last_admin', 'Đây là quản trị trường cuối cùng còn hiệu lực. Hãy cấp cho người khác trước rồi mới thu hồi.');
-      }
+      if (!row) throw new NotFoundException(); // người khác vừa thu hồi trong lúc chờ khoá
+      if (others === 0) throw refuse('last_admin', 'Đây là quản trị trường cuối cùng còn hiệu lực. Hãy cấp cho người khác trước rồi mới thu hồi.');
       await tx.query(sql`DELETE FROM iam.role_grant WHERE id = ${id}`);
       await audit(tx, me, 'iam.role.revoked', row.personId, { role: row.role, libraryId: row.libraryId, expiresAt: row.expiresAt });
     });

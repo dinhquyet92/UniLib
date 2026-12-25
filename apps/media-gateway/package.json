@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@unilib/storage": "workspace:*",
+    "@unilib/telemetry": "workspace:*",
     "fastify": "^5.12.10"
   },
   "devDependencies": {
