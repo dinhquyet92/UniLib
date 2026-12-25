@@ -11,6 +11,7 @@ export interface Brand {
   readonly accentColor: string;
   readonly headingFont: string;
   readonly corner: string;
+  readonly favicon: string | null;
 }
 
 export const brand = cache(async (): Promise<Brand> => {

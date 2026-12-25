@@ -4,6 +4,7 @@ import { type CSSProperties, type FormEvent, useState } from 'react';
 import { when } from '../lib/cataloging';
 import { configure, explain, type Problem } from '../lib/send';
 import { type BrandFields, type BrandView, contrast, RADIUS } from '../lib/settings';
+import { BrandImages } from './brand-images';
 import { Field } from './field';
 
 type Draft = {
@@ -150,7 +151,6 @@ export function BrandEditor({ initial }: { initial: BrandView }) {
               {(aria) => <input {...aria} type="url" value={shown.website} maxLength={200} autoComplete="off" onChange={(e) => change({ website: e.target.value })} />}
             </Field>
           </fieldset>
-          <p className="muted">Logo, biểu tượng trình duyệt và ảnh trang chủ chưa tải lên được ở đây; cổng dùng huy hiệu vẽ sẵn tô theo màu của trường.</p>
           <div className="actions">
             {problem && <p className="error" role="alert">{problem.code === 'conflict' ? problem.message : explain(problem)}</p>}
             {message && <p className="good" role="status">{message}</p>}
@@ -200,6 +200,11 @@ export function BrandEditor({ initial }: { initial: BrandView }) {
           <div className="p-foot">{[shown.address, shown.phone, shown.email].filter(Boolean).join(' · ') || 'Liên hệ ở chân trang'}</div>
         </aside>
       </div>
+      <BrandImages
+        images={(view.draft ?? view.published)?.images ?? { logo: null, favicon: null, hero: null }}
+        disabled={busy || dirty}
+        onChange={(kind, imageId) => act(() => configure<BrandView>('PUT', 'brand/draft/images', { kind, imageId }), 'Đã đổi ảnh ở bản nháp. Bạn đọc thấy sau khi công bố.')}
+      />
       <section className="panel" aria-labelledby="lich-su-nhan-dien">
         <h2 id="lich-su-nhan-dien">Các bản đã công bố</h2>
         <ul className="records">

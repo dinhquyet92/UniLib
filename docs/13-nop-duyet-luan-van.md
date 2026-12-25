@@ -165,9 +165,10 @@ Trên mọi màn hình: trạng thái viết bằng lời thường ("Chờ gi�
 
 ## 13.8. Chưa làm
 
-- **Xem trước toàn văn khi duyệt.** GVHD và thủ thư thấy tên tệp, số trang, dung lượng, có lớp chữ hay không, nhưng chưa mở được tệp trong trình đọc, vì trình đọc hiện chỉ phục vụ tài liệu đã công bố. Cách làm dự kiến: phiên đọc loại "duyệt", quyết ở `decide.ts`, kèm watermark tên người duyệt.
+Xem trước toàn văn khi duyệt và màn hình loại nhận nộp đã làm, xem [tồn đọng giai đoạn 1](dac-ta/ton-dong-gd1.md).
+
 - Thông báo email cho GVHD và sinh viên khi đổi trạng thái. Hiện người dùng phải tự vào xem.
-- Duyệt nhiều cấp, cấu hình theo khoa; kiểm tra trùng lặp (Turnitin, DoiT); màn hình cấu hình loại nhận nộp.
+- Duyệt nhiều cấp, cấu hình theo khoa; kiểm tra trùng lặp (Turnitin, DoiT).
 - Xoá hẳn một tệp đã tải (hiện chỉ thay bằng phiên bản mới); sinh viên tự rút bản nộp.
 - Lấy tên GVHD từ Quản lý đào tạo thay vì sinh viên tự nhập email.
 - Phân trang hàng chờ của thư viện (hiện tối đa 200 dòng mỗi trạng thái).
