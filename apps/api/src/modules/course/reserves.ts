@@ -6,6 +6,7 @@ import { today } from '../access/public.js';
 import { actorOf, audit, invalid, normalizeIsbn } from '../catalog/public.js';
 import { csvCell, fold } from './csv.js';
 import type { Citation, Requirement } from './feed.js';
+import { readingListUpdated } from './reading-events.js';
 import { matchCitation } from './matching.js';
 
 /**
@@ -106,6 +107,7 @@ export class CourseReserves {
                  rejected_ids = array_append(rejected_ids, ${body.reject}::uuid)
            WHERE id = ${itemId}`);
         await audit(tx, actor, 'course.reading.reject', itemId, { instanceId: body.reject });
+        if (item.instanceId) await readingListUpdated(tx, [item.courseId]);
       } else {
         if (!uuid(body.instanceId)) throw invalid({ instanceId: 'Hãy chọn một biểu ghi' });
         try {
@@ -120,6 +122,7 @@ export class CourseReserves {
           throw error;
         }
         await audit(tx, actor, 'course.reading.match', itemId, { instanceId: body.instanceId, before: item.instanceId });
+        if (body.instanceId !== item.instanceId) await readingListUpdated(tx, [item.courseId]);
       }
       const day = today();
       const learners = (await learnersFor(tx, [item.courseId], day)).get(item.courseId) ?? 0;
@@ -150,6 +153,7 @@ export class CourseReserves {
           if (next !== row.suggestedId) await tx.query(sql`UPDATE course.reading_item SET suggested_id = ${next}, updated_at = now() WHERE id = ${row.id}`);
         }
       }
+      if (found) await readingListUpdated(tx, [courseId]);
       await audit(tx, actor, 'course.reading.rematch', courseId, { checked: rows.length, found, suggested });
       return { checked: rows.length, found, suggested, missing: rows.length - found - suggested };
     });
