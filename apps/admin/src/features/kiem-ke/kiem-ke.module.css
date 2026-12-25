@@ -1,0 +1,5 @@
+.stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 12px; padding: 0; list-style: none; }
+.stats li { min-width: 120px; }
+.stats strong { display: block; font-size: 26px; font-family: var(--heading); }
+.close { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.video { display: block; width: 100%; max-width: 420px; margin-top: 12px; border-radius: var(--radius); }
