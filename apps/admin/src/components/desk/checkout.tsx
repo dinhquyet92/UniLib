@@ -2,7 +2,14 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AFFILIATIONS, date, deskSend, LEDGER, money, nameOf, STATUS, when } from '../../lib/desk-client';
 import { explain, type Problem } from '../../lib/send';
+import { LendByCard, WAITING } from '../../lib/offline/lend-by-card';
+import { QueuePanel } from '../../lib/offline/queue-panel';
+import { PATIENCE_MS, unreachable } from '../../lib/offline/sync';
+import { type DeskMode, recorder, useDeskMode, useQueue } from '../../lib/offline/use-offline';
 import { Field } from '../field';
+import { ScanBox } from './scan-box';
+
+export { ScanBox };
 
 export interface Library { id: string; code: string; name: Record<string, string>; desk: boolean }
 interface Found { id: string; fullName: string; code: string | null; email: string | null; status: string }
@@ -20,12 +27,12 @@ interface Patron {
   clearance: { clear: boolean; openLoans: number; balance: number };
 }
 /** `override`: mã bạn đọc lúc quét, khi bị chặn vì tình trạng của người đó nên xin duyệt ghi đè được. */
-interface Scan { key: number; barcode: string; ok: boolean; text: string; override?: string }
+interface Scan { key: number; barcode: string; ok: boolean; waiting?: boolean; text: string; override?: string }
 const OVERRIDABLE = ['has_debt', 'has_overdue', 'limit_reached'];
 
 const STORE = 'unilib.quay.co-so';
 
-export function Checkout({ libraries, manager }: { libraries: Library[]; manager: boolean }) {
+export function Checkout({ libraries, manager, mode }: { libraries: Library[]; manager: boolean; mode: DeskMode }) {
   const mine = libraries.filter(({ desk }) => desk);
   const [libraryId, setLibraryId] = useState(mine[0]?.id ?? '');
   const [query, setQuery] = useState('');
@@ -38,6 +45,10 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
   /** Bạn đọc đang mở. Hồ sơ tải về muộn của người trước thì bỏ. */
   const viewing = useRef<string | null>(null);
   const [asking, setAsking] = useState<{ barcode: string; personId: string } | null>(null);
+  const { active, unsupported } = useDeskMode(mode);
+  const queue = useQueue(mode.staff);
+  /** Mất mạng lúc tìm bạn đọc: ghi theo đúng mã vừa quét. */
+  const [offlineCard, setOfflineCard] = useState<string | null>(null);
   const card = useRef<HTMLInputElement>(null);
   const scan = useRef<HTMLInputElement>(null);
 
@@ -62,12 +73,25 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
   };
   const reload = () => patron && load(patron.person.id);
 
+  // Gửi xong hàng đợi thì hồ sơ đang mở đã cũ.
+  useEffect(() => { if (queue.waiting === 0) void reload(); }, [queue.waiting === 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const search = async (event: FormEvent) => {
     event.preventDefault();
     const q = query.trim();
     if (q.length < 2) return setProblem('Hãy quét thẻ hoặc gõ ít nhất 2 ký tự');
-    const reply = await deskSend<Found[]>('GET', `patrons?q=${encodeURIComponent(q)}`);
-    if (!reply.ok) return setProblem(explain(reply.problem));
+    const reply = await deskSend<Found[]>('GET', `patrons?q=${encodeURIComponent(q)}`, undefined, active ? AbortSignal.timeout(PATIENCE_MS) : undefined);
+    if (!reply.ok) {
+      if (!active || !unreachable(reply.problem)) return setProblem(explain(reply.problem));
+      if (/[\s@]/.test(q)) return setProblem('Chưa nối được máy chủ. Lúc này chỉ ghi được theo mã thẻ, hãy quét thẻ bạn đọc.');
+      viewing.current = null;
+      setPatron(null);
+      setFound(null);
+      setScans([]);
+      setProblem('');
+      return setOfflineCard(q);
+    }
+    setOfflineCard(null);
     const exact = reply.data.filter(({ code }) => code === q);
     if (exact.length === 1) return open(exact[0]!.id);
     setFound(reply.data);
@@ -76,9 +100,14 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
 
   const lend = async (barcode: string) => {
     if (!patron) return;
-    const reply = await deskSend<{ already: boolean; loan: Loan }>('POST', 'checkouts', { personId: patron.person.id, barcode });
+    const { id: personId, code, fullName } = patron.person;
+    const reply = active
+      ? await recorder(mode.staff)<{ already: boolean; loan: Loan }>({ kind: 'checkout', barcode, personId, card: code, ...(!code && { name: fullName }) })
+      : await deskSend<{ already: boolean; loan: Loan }>('POST', 'checkouts', { personId, barcode });
     const key = Date.now();
-    if (reply.ok) {
+    if (!reply) {
+      setScans((list) => [{ key, barcode, ok: true, waiting: true, text: WAITING }, ...list]);
+    } else if (reply.ok) {
       const { loan, already } = reply.data;
       setScans((list) => [{ key, barcode, ok: true, text: `${already ? 'Đã mượn từ trước' : 'Đã cho mượn'}: ${loan.title}, hạn trả ${date(loan.dueAt)}` }, ...list]);
       await reload();
@@ -92,6 +121,8 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
   const clear = () => {
     viewing.current = null;
     setPatron(null);
+    setFound(null);
+    setOfflineCard(null);
     setScans([]);
     setQuery('');
     requestAnimationFrame(() => card.current?.focus());
@@ -100,6 +131,8 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
   if (!mine.length) return <p className="alert" role="alert">Bạn chưa được giao quầy ở cơ sở nào.</p>;
   return (
     <>
+      {unsupported && <p className="muted">Trình duyệt này chưa ghi được khi mất mạng. Hãy dùng bản mới của Chrome, Edge hoặc Firefox, qua HTTPS.</p>}
+      <QueuePanel queue={queue} staff={mode.staff} />
       <div className="desk-bar">
         <Field id="co-so" label="Quầy tại">
           {(aria) => (
@@ -126,6 +159,7 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
           ))}
         </ul>
       )}
+      {offlineCard && <LendByCard key={offlineCard} card={offlineCard} record={recorder(mode.staff)} onDone={clear} />}
       {patron && (
         <>
           <section className="patron" aria-labelledby="ban-doc">
@@ -149,8 +183,8 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
           )}
           <ScanBox id="quet-sach" label="Quét sách để cho mượn" inputRef={scan} onScan={lend} />
           <ul className="scans" aria-live="polite" aria-label="Kết quả quét">
-            {scans.map(({ key, barcode, ok, text, override }) => (
-              <li key={key} className={ok ? 'ok' : 'no'}>
+            {scans.map(({ key, barcode, ok, waiting, text, override }) => (
+              <li key={key} className={waiting ? 'late' : ok ? 'ok' : 'no'}>
                 <strong>{barcode}</strong> {text}
                 {override && <button type="button" onClick={() => setAsking({ barcode, personId: override })} aria-label={`Xin duyệt cho mượn ${barcode}`}>Xin duyệt</button>}
               </li>
@@ -174,34 +208,6 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
           onDone={async (text) => { setQuick((list) => list.slice(1)); setScans((list) => [{ key: Date.now(), barcode: quick[0]!.barcode, ok: true, text }, ...list]); await reload(); }} />
       )}
     </>
-  );
-}
-
-/**
- * Ô quét: đầu đọc mã vạch gõ rồi nhấn Enter. Sau mỗi lần quét ô được xoá và giữ tiêu điểm.
- * Quét nhanh hơn máy chủ trả lời thì xếp hàng, xử lý lần lượt, không bỏ sót cuốn nào.
- */
-export function ScanBox({ id, label, inputRef, onScan }: { id: string; label: string; inputRef?: React.RefObject<HTMLInputElement | null>; onScan: (code: string) => Promise<void> }) {
-  const [value, setValue] = useState('');
-  const own = useRef<HTMLInputElement>(null);
-  const ref = inputRef ?? own;
-  const queue = useRef(Promise.resolve());
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const code = value.trim();
-    if (!code) return;
-    setValue('');
-    ref.current?.focus();
-    queue.current = queue.current.then(() => onScan(code)).catch(console.error);
-  };
-  return (
-    <form className="scan" onSubmit={submit}>
-      <label htmlFor={id}>{label}</label>
-      <div className="with-button">
-        <input id={id} ref={ref} autoFocus autoComplete="off" maxLength={64} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Mã vạch" />
-        <button type="submit" className="main">Ghi nhận</button>
-      </div>
-    </form>
   );
 }
 
