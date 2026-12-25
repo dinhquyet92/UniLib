@@ -131,6 +131,39 @@ describe('Phân quyền', () => {
     const self = await call(last, 'POST', `roles/${rows[0].id}/revoke`);
     expect(self.body.code).toBe('last_admin');
   });
+
+  // Bài trên gọi hai yêu cầu cùng lúc nhưng ít khi trúng đúng thời điểm. Ở đây giữ trước một dòng quyền để cả hai dừng giữa chừng.
+  it('Hai quản trị thu hồi quyền của nhau cùng lúc: không khoá chết, một người được, người kia bị báo quản trị cuối cùng', async () => {
+    const school = await createSchool(admin, 'qd');
+    await admin.query(`INSERT INTO tenancy.integration (tenant_id, kind, config) VALUES ($1, 'oidc', $2)`, [school.id, oidc(school)]);
+    const [x, y] = [await staff(school, 'tenant_admin'), await staff(school, 'tenant_admin')];
+    const grantId = async (who: Staff) => (await admin.query('SELECT id FROM iam.role_grant WHERE person_id = $1', [who.id])).rows[0].id as string;
+    const [ofX, ofY] = [await grantId(x), await grantId(y)];
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 200; i++) {
+        const { rows } = await admin.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+        if (rows[0].n >= n) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(`Không thấy ${n} yêu cầu đang chờ khoá`);
+    };
+    const holder = await admin.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM iam.role_grant WHERE id = $1 FOR UPDATE', [ofX]);
+      const first = call(y, 'POST', `roles/${ofX}/revoke`);
+      await waiting(1);
+      const second = call(x, 'POST', `roles/${ofY}/revoke`);
+      await waiting(2);
+      await holder.query('ROLLBACK');
+      expect((await Promise.all([first, second])).map((r) => r.status).sort()).toEqual([200, 409]);
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+    }
+    const { rows } = await admin.query(`SELECT 1 FROM iam.role_grant WHERE tenant_id = $1 AND role = 'tenant_admin'`, [school.id]);
+    expect(rows).toHaveLength(1);
+  });
 });
 
 describe('Cấu hình đăng nhập', () => {
