@@ -28,6 +28,8 @@ interface Tokens {
   readonly admin: string;
   /** Token của cổng bạn đọc. */
   readonly web: string;
+  /** Token máy (client credentials) của một hệ thống đã khai ở trường, đủ mọi scope. */
+  readonly machine: string;
 }
 interface Reply {
   readonly status: number;
@@ -60,7 +62,15 @@ async function setUpSchool(school: School, provider: TestIdp): Promise<Tokens> {
   for (const { role } of app.get(RoleRegistry).list()) {
     await admin.query('INSERT INTO iam.role_grant (tenant_id, person_id, role) VALUES ($1, $2, $3)', [school.id, person, role]);
   }
-  return { admin: await provider.accessToken(SUB, `admin-${school.slug}`), web: await provider.accessToken(SUB, `web-${school.slug}`) };
+  // Scope lấy từ chính luật @Access của các endpoint, nên scope mới tự được cấp.
+  const scopes = [...new Set(routes.flatMap(({ rule }) => (isMachine(rule) ? [rule.machine] : [])))];
+  const client = `may-${school.slug}`;
+  await admin.query('INSERT INTO iam.machine_client (tenant_id, client_id, name, scopes) VALUES ($1, $2, $2, $3)', [school.id, client, scopes]);
+  return {
+    admin: await provider.accessToken(SUB, `admin-${school.slug}`),
+    web: await provider.accessToken(SUB, `web-${school.slug}`),
+    machine: await provider.accessToken(client, client, { aut: 'APPLICATION', scope: scopes.join(' ') }),
+  };
 }
 
 async function send(school: School, method: Method, url: string, token?: string, payload?: object): Promise<Reply> {
@@ -95,6 +105,10 @@ function discover(): Route[] {
 }
 
 const open = (rule: AccessRule) => rule === 'public' || rule === 'anyone';
+const isStaff = (rule: AccessRule): rule is Extract<AccessRule, { roles: unknown }> => typeof rule === 'object' && 'roles' in rule;
+const isMachine = (rule: AccessRule): rule is Extract<AccessRule, { machine: unknown }> => typeof rule === 'object' && 'machine' in rule;
+/** Endpoint mà người đăng nhập (thủ thư hay bạn đọc) có thể được nhận. */
+const forPeople = (rule: AccessRule) => rule !== 'public' && rule !== 'gateway' && !isMachine(rule);
 const label = ({ method, path }: Route) => `${method} ${path}`;
 const fill = (path: string, value: (param: string) => string) => path.replace(/:(\w+)/g, (_, param: string) => value(param));
 /** Mã không có thật, cùng dạng với loại tham số. */
@@ -263,7 +277,7 @@ describe('Token dùng được ở đúng trường của nó (để phần từ
     it(`Trường ${name}: mọi endpoint cần đăng nhập đều nhận token đủ vai trò`, async () => {
       const school = { a, b, twin }[name];
       const { admin: token } = tokens.get(school)!;
-      expect(await offenders((rule) => rule !== 'public' && rule !== 'gateway', (route, url) => send(school, route.method, url, token, bodyFor(route.method, token)), refused)).toEqual([]);
+      expect(await offenders(forPeople, (route, url) => send(school, route.method, url, token, bodyFor(route.method, token)), refused)).toEqual([]);
     }, 60_000);
   }
 
@@ -271,7 +285,16 @@ describe('Token dùng được ở đúng trường của nó (để phần từ
     const { web } = tokens.get(a)!;
     const call = (route: Route, url: string) => send(a, route.method, url, web, bodyFor(route.method, web));
     expect(await offenders((rule) => rule === 'member' || rule === 'signed_in' || rule === 'anyone', call, refused)).toEqual([]);
-    expect(await offenders((rule) => typeof rule === 'object', call, (status) => status !== 403)).toEqual([]);
+    expect(await offenders(isStaff, call, (status) => status !== 403)).toEqual([]);
+  }, 60_000);
+
+  it('Token máy dùng được cho endpoint của máy; người không gọi được endpoint của máy, máy không gọi được phần của người', async () => {
+    const { machine, admin: staff, web } = tokens.get(a)!;
+    const as = (token: string) => (route: Route, url: string) => send(a, route.method, url, token, bodyFor(route.method, token));
+    expect(await offenders(isMachine, as(machine), refused)).toEqual([]);
+    expect(await offenders(isMachine, as(staff), notRefused)).toEqual([]);
+    expect(await offenders(isMachine, as(web), notRefused)).toEqual([]);
+    expect(await offenders((rule) => rule !== 'public' && !isMachine(rule), as(machine), notRefused)).toEqual([]);
   }, 60_000);
 
   it('Endpoint của media-gateway nhận khoá gateway', async () => {
@@ -288,7 +311,7 @@ describe('Từ chối', () => {
 
   // Trường B có máy chủ định danh riêng (chặn ở chữ ký, issuer); trường twin dùng chung với A (chỉ còn client_id chặn).
   for (const name of ['b', 'twin'] as const) {
-    for (const kind of ['admin', 'web'] as const) {
+    for (const kind of ['admin', 'web', 'machine'] as const) {
       it(`Token ${kind} của trường A trên tên miền trường ${name}: 401 hoặc 403, kể cả endpoint 'anyone'`, async () => {
         const school = { b, twin }[name];
         const token = tokens.get(a)![kind];
@@ -310,9 +333,9 @@ describe('Mã thật của trường A đưa vào đường dẫn, gọi trên t
       'repository.digital_object', 'repository.upload', 'repository.submission', 'circulation.loan', 'circulation.hold', 'course.course', 'course.reading_item',
     ]));
     const ids = [...new Set([...found.values()].flat())];
-    const special: Record<string, string[]> = { code: ['KHOA-A'], prefix: ['20.500.11111'], suffix: ['1'], n: ['1'] };
+    const special: Record<string, string[]> = { code: ['KHOA-A', 'BD-A'], prefix: ['20.500.11111'], suffix: ['1'], n: ['1'] };
     const mine = tokens.get(b)!;
-    const actors = [undefined, mine.admin, mine.web];
+    const actors = [undefined, mine.admin, mine.web, mine.machine];
     const stable = (reply: Reply, values: string[]) => ({
       status: reply.status,
       body: values.reduce((text, value) => (value.length > 1 ? text.replaceAll(value, '·') : text), reply.body)
@@ -337,7 +360,7 @@ describe('Mã thật của trường A đưa vào đường dẫn, gọi trên t
           const reply = stable(await request(values), values);
           calls++;
           if (reply.status !== baseline.status || reply.body !== baseline.body) {
-            leaks.push(`${label(route)} [${token === mine.admin ? 'thủ thư B' : token ? 'bạn đọc B' : 'khách'}] ${values.join('/')}: ${reply.status} ${reply.body.slice(0, 160)} ≠ ${baseline.status} ${baseline.body.slice(0, 160)}`);
+            leaks.push(`${label(route)} [${token === mine.admin ? 'thủ thư B' : token === mine.web ? 'bạn đọc B' : token ? 'máy B' : 'khách'}] ${values.join('/')}: ${reply.status} ${reply.body.slice(0, 160)} ≠ ${baseline.status} ${baseline.body.slice(0, 160)}`);
           }
         }
       }
@@ -364,6 +387,8 @@ describe('Ca có thân yêu cầu hợp lệ ở các module chính', () => {
     readonly control?: () => [url: string, body?: object];
     /** Đối chứng bằng bạn đọc của trường A, không phải thủ thư. */
     readonly asReader?: boolean;
+    /** Cả hai phía đều gọi bằng token máy của trường mình. */
+    readonly asMachine?: boolean;
   }
   let ownLibrary: string;
   let ownPerson: string;
@@ -378,6 +403,7 @@ describe('Ca có thân yêu cầu hợp lệ ở các module chính', () => {
 
   const item = (libraryId: string) => ({ libraryId, shelf: 'K1', callNumber: null, loanType: 'standard', condition: 'normal' });
   const cases: Case[] = [
+    { name: 'Hỏi không nợ cho bạn đọc của trường A', method: 'GET', status: 404, asMachine: true, attack: () => ['/v1/patrons/BD-A/clearance'] },
     { name: 'Sửa bản in', method: 'PUT', status: 404,
       attack: () => [`/v1/cataloging/items/${data.item}`, { ...item(ownLibrary), barcode: 'A-MUON', version: 1 }],
       control: () => [`/v1/cataloging/items/${data.item}`, { ...item(data.library), barcode: 'A-MUON', version: 1 }] },
@@ -427,17 +453,17 @@ describe('Ca có thân yêu cầu hợp lệ ở các module chính', () => {
 
   it('Trường B bị từ chối, dữ liệu trường A không đổi; cùng lời gọi ở trường A thì được', async () => {
     const before = await snapshot(a);
-    const own = tokens.get(b)!.admin;
-    for (const { name, method, attack, status, empty } of cases) {
+    const mine = tokens.get(b)!;
+    for (const { name, method, attack, status, empty, asMachine } of cases) {
       const [url, body] = attack();
-      const reply = await send(b, method, url, own, body);
+      const reply = await send(b, method, url, asMachine ? mine.machine : mine.admin, body);
       expect(reply.status, `trường B: ${name} ${reply.body}`).toBe(status);
       if (empty) expect(JSON.parse(reply.body), name).toEqual(empty);
     }
     expect(await snapshot(a)).toEqual(before);
-    for (const { name, method, attack, control, asReader } of cases) {
+    for (const { name, method, attack, control, asReader, asMachine } of cases) {
       const [url, body] = (control ?? attack)();
-      const reply = await send(a, method, url, asReader ? data.readerToken : tokens.get(a)!.admin, body);
+      const reply = await send(a, method, url, asReader ? data.readerToken : tokens.get(a)![asMachine ? 'machine' : 'admin'], body);
       expect(reply.status, `đối chứng ở trường A: ${name} ${reply.body}`).toBeLessThan(300);
     }
   }, 60_000);

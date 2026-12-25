@@ -19,6 +19,7 @@ Bài [`goi-cheo-moi-endpoint.test.ts`](../../apps/api/test/goi-cheo-moi-endpoint
 | Token trường A trên tên miền trường B (máy chủ định danh riêng) | Token admin và web đủ mọi vai trò; mọi endpoint không `public`: 401/403 | Gọi chéo, `auth.test.ts` |
 | Hai trường chung máy chủ định danh, khác `client_id`, cùng một người | Như trên; người đó có đủ vai trò ở cả hai trường | Gọi chéo, `auth.test.ts` |
 | Hai trường bị cấu hình trùng cả `issuer` lẫn `client_id` | Lúc đó chỉ còn tra `sub` theo trường; endpoint `signed_in` sẽ nhận người này như khách | **Chưa.** CSDL không chặn cấu hình trùng; kiểm tay khi thêm trường |
+| Token máy của trường A trên tên miền trường khác; người gọi endpoint của máy và ngược lại | Mọi endpoint không `public`: 401/403 | Gọi chéo, `machine.test.ts` |
 | Cookie phiên chép sang trường khác | Gửi cookie của A tới tên miền B | `packages/auth/test/login.test.ts`, `apps/web/test/thu-cong-web.mjs`, `apps/admin/test/thu-cong-quan-tri.mjs` |
 
 ## Nhận ra trường
@@ -33,7 +34,7 @@ Bài [`goi-cheo-moi-endpoint.test.ts`](../../apps/api/test/goi-cheo-moi-endpoint
 
 | Mối thử | Cách thử | Tự động |
 |---|---|---|
-| Mã thật của A trong đường dẫn, gọi trên B (khách, bạn đọc, thủ thư) | Trả lời phải y hệt mã không tồn tại; dữ liệu A không đổi | Gọi chéo (mọi endpoint có tham số) |
+| Mã thật của A trong đường dẫn, gọi trên B (khách, bạn đọc, thủ thư, máy) | Trả lời phải y hệt mã không tồn tại; dữ liệu A không đổi | Gọi chéo (mọi endpoint có tham số) |
 | Mã của A trong thân yêu cầu | Thân yêu cầu hợp lệ; B bị từ chối, A làm được | Gọi chéo và bài của từng module (`circulation`, `cataloging`, `upload`, `submission`, `course-reserves`, `account-issues`). **Endpoint mới không tự được kiểm**: thêm ca vào bài của module |
 | Mã của A trong chuỗi truy vấn | `circulation/rules/try?personId=` | Gọi chéo. **Chưa:** `circulation/holds?libraryId=`, `course-reserves/missing?course=` |
 | Vé đọc của A dùng ở B | Phát tệp, gia hạn, tìm trong tài liệu | `apps/media-gateway/test/media.test.ts`, `fulltext.test.ts` |
