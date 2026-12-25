@@ -15,6 +15,7 @@
     "@nestjs/platform-fastify": "^12.7.0",
     "@unilib/contracts": "workspace:*",
     "@unilib/storage": "workspace:*",
+    "@unilib/telemetry": "workspace:*",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "nodemailer": "^10.6.7",
