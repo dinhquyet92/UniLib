@@ -59,6 +59,8 @@ export interface CheckinResult {
   readonly fine: number;
   /** Khác null: để riêng cuốn này cho người đặt trước. */
   readonly hold: { readonly libraryId: string; readonly pickupUntil: string } | null;
+  /** Có khi mượn liên cơ sở: để riêng cuốn này và gửi sang cơ sở đó. */
+  readonly transferTo?: string;
 }
 export interface RenewResult {
   readonly loanId: string;

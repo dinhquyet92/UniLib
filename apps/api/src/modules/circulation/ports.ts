@@ -31,6 +31,7 @@ export class DeskLoanPort extends LoanPort {
     return {
       returned: result.returned, barcode, title: result.title, daysLate: result.daysLate ?? 0, fine: result.fine ?? 0,
       hold: result.hold ? { libraryId: result.hold.libraryId, pickupUntil: iso(result.hold.pickupUntil) } : null,
+      ...(result.sendTo && { transferTo: result.sendTo.libraryId }),
     };
   }
 

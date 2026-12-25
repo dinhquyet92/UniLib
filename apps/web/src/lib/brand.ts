@@ -11,6 +11,10 @@ export interface Brand {
   readonly accentColor: string;
   readonly headingFont: string;
   readonly corner: string;
+  /** Mã ảnh, xem ở /nhan-dien/{mã}; null là dùng hình vẽ sẵn. */
+  readonly logo: string | null;
+  readonly favicon: string | null;
+  readonly hero: string | null;
 }
 
 export const brand = cache(async (): Promise<Brand> => {

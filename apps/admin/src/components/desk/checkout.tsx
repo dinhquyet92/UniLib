@@ -15,7 +15,7 @@ interface Patron {
   balance: number;
   blocks: { code: string; message: string }[];
   loans: Loan[];
-  holds: { id: string; title: string; state: string; pickupUntil: string | null; library: Record<string, string>; position: number | null }[];
+  holds: { id: string; title: string; state: string; pickupUntil: string | null; library: Record<string, string>; position: number | null; inTransit: boolean }[];
   ledger: { id: string; kind: string; amount: number; note: string | null; receipt: string | null; createdAt: string; title: string | null }[];
   clearance: { clear: boolean; openLoans: number; balance: number };
 }
@@ -288,7 +288,7 @@ function Holds({ patron, onChange }: { patron: Patron; onChange: () => void }) {
           <li key={hold.id}>
             <div>
               <strong>{hold.title}</strong>
-              <p>{hold.state === 'ready' ? `Sách đã về, giữ tại ${nameOf(hold.library)} đến hết ${date(hold.pickupUntil)}` : `Đang chờ, thứ ${hold.position} trong hàng, nhận tại ${nameOf(hold.library)}`}</p>
+              <p>{hold.state === 'ready' ? `Sách đã về, giữ tại ${nameOf(hold.library)} đến hết ${date(hold.pickupUntil)}` : hold.inTransit ? `Đang chuyển từ cơ sở khác tới ${nameOf(hold.library)}` : `Đang chờ, thứ ${hold.position} trong hàng, nhận tại ${nameOf(hold.library)}`}</p>
             </div>
             <button type="button" onClick={() => cancel(hold.id)} aria-label={`Huỷ đặt trước ${hold.title}`}>Huỷ</button>
           </li>

@@ -111,6 +111,12 @@ export class LibrarySubmissionsController {
     return this.submissions.decide(id, body ?? {}, user);
   }
 
+  @Post(':id/preview')
+  @HttpCode(200)
+  preview(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
+    return this.submissions.preview(id, user);
+  }
+
   @Post(':id/publish')
   @HttpCode(200)
   publish(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {

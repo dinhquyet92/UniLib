@@ -26,7 +26,7 @@ export interface Item {
   readonly loanType: string;
   readonly condition: string;
   readonly version: number;
-  readonly away: 'on_loan' | 'reserved' | null;
+  readonly away: 'on_loan' | 'reserved' | 'in_transit' | null;
   readonly editable: boolean;
 }
 export interface CatalogRecord {
@@ -76,7 +76,7 @@ export const LANGUAGES: Record<string, string> = {
 export const VISIBILITY: Record<Visibility, string> = { staff: 'Bản nháp', public: 'Đang công bố', withdrawn: 'Đã gỡ' };
 export const LOAN_TYPES: Record<string, string> = { standard: 'Mượn về', short: 'Mượn ngắn hạn', reference: 'Đọc tại chỗ' };
 export const CONDITIONS: Record<string, string> = { normal: 'Bình thường', repair: 'Đang sửa', lost: 'Mất', withdrawn: 'Đã thanh lý' };
-export const AWAY: Record<string, string> = { on_loan: 'Đang có người mượn', reserved: 'Đang giữ cho người đặt' };
+export const AWAY: Record<string, string> = { on_loan: 'Đang có người mượn', reserved: 'Đang giữ cho người đặt', in_transit: 'Đang chuyển giữa các cơ sở' };
 
 export const FIELDS: Record<string, string> = {
   kind: 'Loại tài liệu', title: 'Nhan đề', subtitle: 'Phụ đề', language: 'Ngôn ngữ', publisher: 'Nhà xuất bản',
