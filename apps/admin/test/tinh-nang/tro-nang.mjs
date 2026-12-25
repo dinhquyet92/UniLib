@@ -147,6 +147,7 @@ export default async function troNang({ open, shot, web, webPort, admin, adminPo
   await xem(member, 'cổng/trình đọc', `${portal}/vi/doc/${object}`, (page) => page.locator('.page .textLayer span').first().waitFor());
   await xem(member, 'cổng/tài khoản', `${portal}/tai-khoan`);
   await xem(member, 'cổng/học liệu', `${portal}/hoc-lieu`);
+  await xem(member, 'cổng/trợ lý AI', `${portal}/tro-ly`);
   await xem(member, 'cổng/luận văn', `${portal}/tai-khoan/luan-van`);
   await xem(member, 'cổng/soạn luận văn', `${portal}/tai-khoan/luan-van/${draft}`);
 
