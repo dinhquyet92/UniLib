@@ -77,6 +77,9 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       page.errors = [];
       page.on('request', (request) => page.seen.push(request.url()));
       page.on('pageerror', (error) => page.errors.push(error.message));
+      page.ranges = new Set(); // các dải tệp đang tải dở
+      page.on('request', (request) => request.url().endsWith('/v1/content') && page.ranges.add(request));
+      for (const over of ['requestfinished', 'requestfailed']) page.on(over, (request) => page.ranges.delete(request));
       if (code) {
         idp.user = signIn(code);
         await page.goto(url(host, '/api/auth/login?ve=/tai-khoan'));
@@ -86,6 +89,13 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     };
     const ready = (page) => page.locator('.page[data-page-number] .textLayer span').first().waitFor({ timeout: 20_000 });
     const onPage = (page, n) => page.waitForFunction((n) => document.querySelector('.reader-page input')?.value === String(n), n);
+    /** Chờ tới khi trình đọc thôi xin dải: liền một giây không còn dải nào đang tải. */
+    const idle = async (page) => {
+      for (let quiet = 0, i = 0; quiet < 10; quiet = page.ranges.size ? 0 : quiet + 1, i++) {
+        assert.ok(i < 300, 'trình đọc xin dải mãi không dừng');
+        await page.waitForTimeout(100);
+      }
+    };
     const press = async (page, key) => {
       await page.locator('.reader-pages').focus();
       await page.keyboard.press(key);
@@ -198,6 +208,9 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     await desk.getByRole('link', { name: /^Đọc online/ }).click();
     await onPage(desk, 9);
     await ready(desk);
+    // Trang 9 hiện rồi trình đọc vẫn còn tải tiếp các trang kề. Dải nào tới sau lúc gỡ thì bị từ chối và trình đọc dừng
+    // ngay (đúng), nhưng khi đó không còn vùng đọc để bấm Home. Nên chờ tải xong cả hai máy rồi mới gỡ.
+    await Promise.all([idle(desk), idle(phone)]);
     sql(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = '${read.instanceId}'`);
     await press(desk, 'Home');
     const gone = { name: 'Bản đọc online này đã được gỡ' };
