@@ -15,7 +15,6 @@ import { quet, soSanh } from '../../../../tests/a11y/kiem-tra.mjs';
 import danhSachNen from '../../../../tests/a11y/nen.mjs';
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
-const ROLES = ['cataloger', 'circulation_desk', 'circulation_manager', 'course_reserves', 'repository_manager', 'tenant_admin', 'patron_records'];
 
 const dangNghe = (port) => new Promise((resolve) => {
   const socket = connect(Number(port), '127.0.0.1', () => { socket.end(); resolve(true); });
@@ -47,7 +46,10 @@ export default async function troNang({ open, shot, web, webPort, admin, adminPo
   // Dữ liệu: một thủ thư đủ mọi vai trò, một bạn đọc đang mượn và đang đặt trước, một cuốn có bản đọc, một học phần, một bài nộp.
   const person = (code, name, email = 'NULL') => insert(`INSERT INTO iam.person (tenant_id, external_id, full_name, email) VALUES (${tenant}, '${code}', '${name}', ${email})`);
   const staff = person('TT-A11Y', 'Thủ Thư Trợ Năng');
-  for (const role of ROLES) sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) VALUES (${tenant}, '${staff}', '${role}')`);
+  // Vai trò lấy từ manifest của các module API, nên module mới khai vai trò thì màn hình của nó cũng được quét.
+  const { MANIFESTS } = await import(at('../../../api/dist/modules.generated.js'));
+  const roles = Object.values(MANIFESTS).flatMap((manifest) => Object.keys(manifest.roles ?? {}));
+  for (const role of roles) sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) VALUES (${tenant}, '${staff}', '${role}')`);
   const reader = person('SV-A11Y', 'Bạn Đọc Trợ Năng');
   const advisor = person('GV-A11Y', 'Giảng Viên Trợ Năng', `'gv-a11y@${slug}.example'`);
   sql(`INSERT INTO iam.affiliation (tenant_id, person_id, kind, valid) VALUES (${tenant}, '${reader}', 'undergraduate', '[2020-01-01,2100-01-01)')`);
