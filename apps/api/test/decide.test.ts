@@ -14,7 +14,7 @@ const guest: Subject = { signedIn: true, personId: null, affiliations: [], cours
 const nobody: Subject = { ...guest, signedIn: false };
 const base: Resource = {
   published: true, level: 'read_online', hasFile: true, licenceFrom: '2027-01-01', licenceUntil: '2028-01-01', embargoUntil: null,
-  affiliations: null, courseIds: null, onsiteOnly: false, allowDownload: false, copies: { limit: null, inUse: 0, mine: false },
+  affiliations: null, courseIds: null, onsiteOnly: false, reviewing: false, allowDownload: false, copies: { limit: null, inUse: 0, mine: false },
 };
 const reason = (change: Partial<Resource>, subject = member, extra: Partial<Context> = {}, action: 'read' | 'download' = 'read') =>
   decide(subject, action, { ...base, ...change }, { ...context, ...extra }).reason;

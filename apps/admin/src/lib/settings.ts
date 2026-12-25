@@ -9,9 +9,14 @@ export interface BrandFields {
   readonly corner: 'square' | 'soft' | 'round';
   readonly contact: { address?: string; phone?: string; email?: string; website?: string };
 }
+export interface BrandImageKeys {
+  readonly logo: string | null;
+  readonly favicon: string | null;
+  readonly hero: string | null;
+}
 export interface BrandView {
-  readonly published: (BrandFields & { version: number }) | null;
-  readonly draft: (BrandFields & { version: number; token: string; problems: Record<string, string> }) | null;
+  readonly published: (BrandFields & { version: number; images: BrandImageKeys }) | null;
+  readonly draft: (BrandFields & { version: number; token: string; images: BrandImageKeys; problems: Record<string, string> }) | null;
   readonly history: { version: number; status: string; publishedAt: string | null; createdBy: string | null; primaryColor: string; accentColor: string; schoolName: string }[];
   readonly rules: { onPrimary: string; onAccent: string; minContrast: number };
 }

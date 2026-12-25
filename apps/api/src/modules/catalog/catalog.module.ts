@@ -17,6 +17,7 @@ import { PublicRecords } from './public-records.js';
 import { SheetImportController } from './sheet-import.controller.js';
 import { SheetImporter } from './sheet-importer.js';
 import { SruClient } from './sru-client.js';
+import { declareWebhookEvent } from '../events/public/webhooks.js';
 
 @Controller('v1/instances')
 class InstanceController {
@@ -95,6 +96,9 @@ class HandleController {
     CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient,
     { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
     { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
+    declareWebhookEvent('vn.edu.unilib.instance.published.v1', 'Công bố biểu ghi'),
+    declareWebhookEvent('vn.edu.unilib.instance.updated.v1', 'Sửa biểu ghi đang công khai'),
+    declareWebhookEvent('vn.edu.unilib.instance.withdrawn.v1', 'Gỡ biểu ghi'),
   ],
   exports: [CatalogReader, Handles, PublicRecords],
 })

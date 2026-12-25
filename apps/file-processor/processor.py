@@ -194,6 +194,44 @@ def clean(source, target):
 
 # ------------------------------------------------------------------ chữ từng trang
 
+# ------------------------------------------------------------------ ảnh nhận diện
+
+# Cỡ lớn nhất (rộng, cao) và định dạng ra của từng loại.
+PICTURES = {'logo': (600, 200, 'PNG'), 'favicon': (180, 180, 'PNG'), 'hero': (1920, 800, 'WEBP')}
+MAX_PIXELS = 40_000_000
+
+
+def picture(source, target, kind):
+    """Vẽ lại thành ảnh điểm mới: mã trong SVG, siêu dữ liệu và phần thừa trong tệp đều không còn."""
+    from PIL import Image
+    width, height, fmt = PICTURES[kind]
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    with open(source, 'rb') as file:
+        data = file.read()
+    if data.startswith((b'\x89PNG', b'\xff\xd8\xff', b'RIFF')):
+        drawn = source
+    else:
+        drawn = os.path.join(WORK, 've.png')
+        # Đọc từ stdin nên SVG không có địa chỉ gốc để nạp tệp hay liên kết ngoài.
+        result = subprocess.run(['rsvg-convert', '--width', str(width), '--height', str(height), '--keep-aspect-ratio',
+                                 '--format', 'png', '--output', drawn], input=data, capture_output=True)
+        if result.returncode != 0:
+            log(result.stderr[-2000:])
+            raise FileProblem('broken')
+    try:
+        with Image.open(drawn, formats=['PNG', 'JPEG', 'WEBP']) as image:
+            if image.width * image.height > MAX_PIXELS:
+                raise FileProblem('too_large')
+            clean_copy = image.convert('RGBA')
+    except Image.DecompressionBombError:
+        raise FileProblem('too_large')
+    except (OSError, SyntaxError, ValueError):
+        raise FileProblem('broken')
+    clean_copy.thumbnail((width, height))
+    clean_copy.save(target, fmt)
+    return clean_copy.size, f'image/{fmt.lower()}'
+
+
 def tidy(text):
     text = unicodedata.normalize('NFC', text)
     text = re.sub(r'(\w)-\r?\n(\w)', r'\1\2', text)          # từ bị ngắt dòng bằng gạch nối
@@ -262,7 +300,8 @@ def ocr(source, target, wanted, args):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=['clean', 'ocr'])
+    parser.add_argument('mode', choices=['clean', 'ocr', 'image'])
+    parser.add_argument('--kind', choices=list(PICTURES), default='logo')
     parser.add_argument('--max-bytes', type=int, default=400 * 1024 * 1024)
     parser.add_argument('--max-pages', type=int, default=2000, help='nhận dạng tối đa chừng này trang')
     parser.add_argument('--jobs', type=int, default=1)
@@ -272,7 +311,10 @@ def main():
     try:
         source = receive(args.max_bytes)
         target = os.path.join(WORK, 'ra.pdf')
-        if args.mode == 'clean':
+        if args.mode == 'image':
+            (width, height), media_type = picture(source, target, args.kind)
+            answer({'ok': True, 'pages': 0, 'text': [], 'width': width, 'height': height, 'mediaType': media_type}, target)
+        elif args.mode == 'clean':
             removed = clean(source, target)
             text, missing = read_text(target)
             answer({'ok': True, 'pages': len(text), 'removed': removed, 'text': text, 'needOcr': missing}, target)
