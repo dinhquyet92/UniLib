@@ -10,6 +10,7 @@ export interface MyLoan {
 }
 export interface MyHold {
   id: string; title: string; instanceId: string; state: 'waiting' | 'ready'; pickupUntil: string | null; library: Record<string, string>; position: number | null;
+  inTransit: boolean;
 }
 export interface PastLoan { id: string; title: string; instanceId: string; checkedOutAt: string; returnedAt: string; outcome: 'returned' | 'lost' }
 export interface MyCirculation {
@@ -20,7 +21,7 @@ export interface MyCirculation {
   balance: number;
   ledger: { id: string; kind: string; amount: number; createdAt: string; title: string | null; receipt: string | null; note: string | null }[];
 }
-export interface HoldOption { id: string; name: Record<string, string>; copies: number; available: number; canHold: boolean }
+export interface HoldOption { id: string; name: Record<string, string>; copies: number; available: number; canHold: boolean; transfer?: boolean }
 
 /** Sách đang mượn, đặt trước và phí của người đang đăng nhập. null: chưa đăng nhập hoặc không phải bạn đọc của trường. */
 export async function myCirculation(): Promise<MyCirculation | null> {

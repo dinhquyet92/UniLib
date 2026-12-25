@@ -54,7 +54,9 @@ export default async function MyCirculation({ query }: AccountSectionProps) {
                       <span className={hold.state === 'ready' ? 'good' : 'muted'}>
                         {hold.state === 'ready'
                           ? `Sách đã về. Mời bạn đến lấy tại ${nameOf(hold.library)} trước hết ngày ${day(hold.pickupUntil)}.`
-                          : `Đang chờ, bạn đứng thứ ${hold.position} trong hàng. Nhận tại ${nameOf(hold.library)}.`}
+                          : hold.inTransit
+                            ? `Đã dành sách cho bạn, đang chuyển từ cơ sở khác tới ${nameOf(hold.library)}. Chờ thư viện báo rồi hãy đến lấy.`
+                            : `Đang chờ, bạn đứng thứ ${hold.position} trong hàng. Nhận tại ${nameOf(hold.library)}.`}
                       </span>
                     </div>
                     <form action="/api/muon/huy" method="post">
