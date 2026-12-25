@@ -8,6 +8,7 @@ import type { SearchExtensions, TextMatches } from './extensions.js';
 import { aliasOf } from './instance-index.js';
 import { type OpenSearch, OpenSearchError } from './opensearch.js';
 import { buildQuery, KINDS, PAGE_SIZE, periods, type SearchRequest } from './query.js';
+import type { SearchLog } from './search-log.js';
 import { buildSuggestQuery, SUGGEST_SIZE, type Suggestion, suggestable } from './suggest.js';
 import { accentedForm, highlight, identifierForms, snippet, words } from './text.js';
 
@@ -55,6 +56,7 @@ export class SearchService {
     private readonly items: ItemStates,
     private readonly search: OpenSearch | null,
     private readonly extensions: SearchExtensions | null = null,
+    private readonly log: SearchLog | null = null,
   ) {}
 
   /**
@@ -104,6 +106,7 @@ export class SearchService {
   async run(request: SearchRequest, viewer: Principal | null = null) {
     const query = words(request.q);
     const found = await this.find(request, viewer);
+    await this.log?.record(request, found.mode === 'loose' ? 0 : found.total, viewer);
 
     // Chỉ mục chỉ cho biết mã. Mọi thứ hiển thị đọc lại từ PostgreSQL qua RLS, nên tài liệu
     // vừa gỡ, hay một chỉ mục sai, không làm lộ được nội dung.

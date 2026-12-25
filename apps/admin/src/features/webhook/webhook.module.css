@@ -1,0 +1,10 @@
+.types { margin: 0 0 18px; padding: 0; border: 0; }
+.types legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.types div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 24px; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--primary); }
+.secret { margin: 0 0 24px; padding: 18px 22px; background: #dcebe4; color: #1f5140; }
+.secret h2 { font-size: 20px; }
+.secret code { display: block; margin: 12px 0; padding: 12px 14px; background: #fff; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.where { overflow-wrap: anywhere; }
+.endpoint .buttons { margin: 14px 0; }

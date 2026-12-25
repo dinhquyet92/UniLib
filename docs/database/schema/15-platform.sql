@@ -1,4 +1,4 @@
--- Hạ tầng dùng chung: nhận diện trường, outbox, nhật ký kiểm toán. Đứng trước các module nghiệp vụ vì sổ chỉ thêm của
+-- Hạ tầng dùng chung: nhận diện trường, sự kiện, cờ tính năng, nhật ký kiểm toán. Đứng trước các module nghiệp vụ vì sổ chỉ thêm của
 -- module nào cũng dùng platform.reject_change().
 
 CREATE SCHEMA platform;
@@ -62,25 +62,80 @@ END $$;
 CREATE TRIGGER brand_freeze BEFORE UPDATE OR DELETE ON platform.brand FOR EACH ROW
   WHEN (OLD.status <> 'draft') EXECUTE FUNCTION platform.freeze_brand();
 
-CREATE TABLE platform.outbox (               -- ghi cùng giao dịch nghiệp vụ
-  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
-  id            uuid NOT NULL DEFAULT uuidv7(),
-  type          text NOT NULL,               -- 'vn.edu.unilib.loan.created.v1'
-  subject       text NOT NULL,
-  data          jsonb NOT NULL,
-  occurred_at   timestamptz NOT NULL DEFAULT now(),
-  published_at  timestamptz,
-  PRIMARY KEY (tenant_id, id)
+-- Sự kiện nghiệp vụ, ghi cùng giao dịch với thay đổi. Worker đọc ra rồi giao cho các consumer (docs/dac-ta/events.md).
+CREATE TABLE platform.outbox (
+  tenant_id       uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id              uuid NOT NULL DEFAULT uuidv7(),
+  type            text NOT NULL               -- 'vn.edu.unilib.loan.created.v1'; sai dạng thì không consumer nào khớp
+                  CHECK (type ~ '^vn\.edu\.unilib\.[a-z_]+\.[a-z_]+\.v[1-9][0-9]*$'),
+  subject         text NOT NULL,
+  data            jsonb NOT NULL,
+  occurred_at     timestamptz NOT NULL DEFAULT now(),
+  attempts        integer NOT NULL DEFAULT 0, -- số lần worker đã nhận sự kiện này để giao
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  last_error      text,
+  published_at    timestamptz,                -- mọi consumer đã xử lý xong
+  failed_at       timestamptz,                -- thử đủ số lần vẫn lỗi, chờ người xem
+  PRIMARY KEY (tenant_id, id),
+  CHECK (published_at IS NULL OR failed_at IS NULL)
 );
-CREATE INDEX outbox_pending ON platform.outbox (tenant_id, id) WHERE published_at IS NULL;
+CREATE INDEX outbox_pending ON platform.outbox (tenant_id, next_attempt_at, id)
+  WHERE published_at IS NULL AND failed_at IS NULL;
 
-CREATE TABLE platform.inbox (                -- bên nhận khử trùng lặp
+-- Consumer nào đã xử lý sự kiện nào, ghi cùng giao dịch xử lý để giao lại không làm hai lần.
+CREATE TABLE platform.inbox (
   tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
-  consumer     text NOT NULL,
   event_id     uuid NOT NULL,
+  consumer     text NOT NULL,
   processed_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (tenant_id, consumer, event_id)
+  PRIMARY KEY (tenant_id, event_id, consumer)
 );
+
+-- Cờ tính năng theo trường. Không có dòng là tắt.
+CREATE TABLE platform.feature (
+  tenant_id  uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  key        text NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{1,40}$'),
+  enabled    boolean NOT NULL,
+  updated_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, key),
+  FOREIGN KEY (tenant_id, updated_by) REFERENCES iam.person
+);
+
+-- Hệ thống ngoài nhận sự kiện (docs/dac-ta/events.md, mục 4). Không có khoá ký ở đây: khoá suy ra từ khoá gốc trong kho bí mật.
+CREATE TABLE platform.webhook_endpoint (
+  tenant_id       uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id              uuid NOT NULL DEFAULT uuidv7(),
+  name            text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+  url             text NOT NULL CHECK (url ~ '^https?://' AND length(url) <= 500),
+  types           text[] NOT NULL CHECK (cardinality(types) > 0 AND array_position(types, NULL) IS NULL),
+  enabled         boolean NOT NULL DEFAULT true,
+  key_version     integer NOT NULL DEFAULT 1 CHECK (key_version > 0),
+  old_key_until   timestamptz,                -- tới lúc này vẫn ký thêm bằng khoá trước đó
+  created_by      uuid,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
+);
+
+-- Một sự kiện gửi cho một nơi nhận. Nội dung đọc từ outbox lúc gửi, nên xoá sự kiện là xoá luôn, không còn bản chép nào.
+CREATE TABLE platform.webhook_delivery (
+  tenant_id       uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  event_id        uuid NOT NULL,
+  endpoint_id     uuid NOT NULL,
+  status          text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','sent','failed')),
+  attempts        integer NOT NULL DEFAULT 0,
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  expires_at      timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  last_error      text,
+  finished_at     timestamptz,
+  PRIMARY KEY (tenant_id, event_id, endpoint_id),
+  FOREIGN KEY (tenant_id, event_id) REFERENCES platform.outbox ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, endpoint_id) REFERENCES platform.webhook_endpoint ON DELETE CASCADE,
+  CHECK ((status = 'queued') = (finished_at IS NULL))
+);
+CREATE INDEX webhook_pending ON platform.webhook_delivery (tenant_id, next_attempt_at) WHERE status = 'queued';
+CREATE INDEX ON platform.webhook_delivery (tenant_id, endpoint_id, status);
 
 CREATE TABLE platform.idempotency_key (      -- API ghi an toàn khi gọi lại
   tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,

@@ -1,0 +1,8 @@
+.week { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 24px; margin: 0; }
+.week dt { color: var(--muted); font-size: 15px; }
+.week dd { margin: 0; font-size: 26px; font-weight: 600; }
+.vars { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 12px 0 0; padding: 0; list-style: none; }
+.vars code { font-weight: 600; }
+.preview { max-width: 640px; padding: 16px 20px; background: var(--paper); overflow-wrap: anywhere; }
+.preview p { margin: 0; white-space: pre-wrap; }
+.preview strong { display: block; margin-bottom: 10px; }
