@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
-export default async function phong({ open, shot, admin, adminPort, web, webPort, slug, sql, idp }) {
+export default async function phong({ open, shot, admin, adminPort, web, webPort, slug, sql, idp, staff, recordWithCopies }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
   sql(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES
          (${tenant}, 'PH-QL', 'Võ Giữ Phòng'), (${tenant}, 'PH-1', 'Mai Đặt Phòng')`);
@@ -86,6 +86,32 @@ export default async function phong({ open, shot, admin, adminPort, web, webPort
   await reader.getByRole('region', { name: 'Tủ sách' }).getByText('Tủ sách của tôi (0)').waitFor();
   await notes.getByRole('button', { name: /^Xoá ghi chú/ }).click();
   await reader.getByText('Bạn chưa có ghi chú nào.').waitFor();
+  // Ghi chú ngay trong trình đọc: mở lại biểu ghi có PDF của trọn luồng, xong thì gỡ như cũ.
+  await staff.goto(`${office}/bien-muc/${recordWithCopies}`);
+  await staff.getByRole('button', { name: /công bố/i }).click();
+  await staff.getByRole('button', { name: 'Gỡ khỏi cổng' }).waitFor();
+  const pdf = sql(`SELECT id FROM repository.digital_object WHERE instance_id = '${recordWithCopies}' ORDER BY id LIMIT 1`).trim();
+  await reader.goto(`${portal}/vi/doc/${pdf}`);
+  await reader.locator('.page .textLayer span').first().waitFor();
+  await reader.getByRole('button', { name: 'Ghi chú' }).click();
+  const panel = reader.getByRole('navigation', { name: 'Ghi chú' });
+  await panel.getByText('Tài liệu này chưa có ghi chú.').waitFor();
+  const quoted = await reader.locator('.page .textLayer span').first().evaluate((span) => {
+    window.getSelection().selectAllChildren(span);
+    return span.textContent.replace(/\s+/g, ' ').trim();
+  });
+  await panel.getByText(`“${quoted}”`).waitFor();
+  await panel.getByLabel(/Ghi chú cho trang/).fill('ghi ngay khi đọc');
+  await panel.getByRole('button', { name: 'Lưu ghi chú' }).click();
+  await panel.getByText('Đã lưu ghi chú.').waitFor();
+  await panel.getByText('ghi ngay khi đọc').waitFor();
+  await shot(reader, 'ghi-chu-trinh-doc');
+  await fits(reader, 'ghi-chu-trinh-doc-dien-thoai');
+  await panel.getByRole('button', { name: /^Xoá ghi chú trang/ }).click();
+  await panel.getByText('Tài liệu này chưa có ghi chú.').waitFor();
+  staff.once('dialog', (dialog) => dialog.accept());
+  await staff.getByRole('button', { name: 'Gỡ khỏi cổng' }).click();
+  await staff.getByRole('button', { name: /công bố/i }).waitFor();
   for (const page of [manager, reader]) await page.context().close();
-  console.log('Phòng, ghi chú, tủ sách: khai phòng, đặt, thủ thư huỷ, lưu tài liệu vào tủ, sửa và xoá ghi chú');
+  console.log('Phòng, ghi chú, tủ sách: khai phòng, đặt, thủ thư huỷ, lưu tài liệu vào tủ, sửa và xoá ghi chú, ghi chú trong trình đọc');
 }

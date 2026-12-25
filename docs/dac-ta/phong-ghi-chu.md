@@ -60,13 +60,14 @@ Danh sách tài liệu đã lưu, chỉ chủ nhân thấy (RLS), không chia s�
 
 ## 4. Màn hình
 
+- Trình đọc: nút "Ghi chú" mở khung ghi cho trang đang đọc (kèm đoạn đang bôi đen), xem ghi chú của mình và của lớp. Không có khi đọc thử lúc duyệt luận văn.
 - Bạn đọc: trang `/phong` để đặt; trang tài khoản có "Phòng đã đặt", "Ghi chú của bạn", "Tủ sách".
 - Thủ thư: `/phong` (lượt đặt trong ngày) và `/phong/danh-sach` (khai phòng).
 
 ## 5. Trạng thái
 
-**Đã làm:** đặt phòng đủ cả API và màn hình; ghi chú (API; xem, sửa, chia sẻ, xoá ở trang tài khoản); tủ sách (API; trang tài khoản và nút "Lưu vào tủ sách" ở trang tài liệu). Bài thử ở `apps/api/test/space.test.ts`, `engagement.test.ts`, `apps/admin/test/tinh-nang/phong.mjs`.
+**Đã làm:** đặt phòng đủ cả API và màn hình; ghi chú (API; tạo và xem trong trình đọc; xem, sửa, chia sẻ, xoá ở trang tài khoản); tủ sách (API; trang tài khoản và nút "Lưu vào tủ sách" ở trang tài liệu). Bài thử ở `apps/api/test/space.test.ts`, `engagement.test.ts`, `apps/admin/test/tinh-nang/phong.mjs`.
 
-**Chưa làm:** tạo ghi chú và xem ghi chú ngay ở trang đọc (chờ việc đang làm ở trang đó gộp xong); thư nhắc lịch đặt phòng và báo khi thủ thư huỷ; đóng phòng theo lịch nghỉ của cơ sở; việc nền tự đánh dấu "không đến".
+**Chưa làm:** tô sáng đoạn đã ghi chú ngay trên trang PDF; thư nhắc lịch đặt phòng và báo khi thủ thư huỷ; đóng phòng theo lịch nghỉ của cơ sở; việc nền tự đánh dấu "không đến".
 
 **Chờ xác nhận:** giờ mở mặc định 7 giờ tới 21 giờ, tối đa 120 phút mỗi lượt, đặt trước 14 ngày, 3 lượt mỗi người, nhận phòng sớm 15 phút.
