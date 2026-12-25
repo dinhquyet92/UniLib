@@ -28,6 +28,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/smtp-server": "^3.5.13",
+    "@unilib/ai-eval": "workspace:*",
     "@unilib/test-idp": "workspace:*",
     "smtp-server": "^3.22.0",
     "typescript": "^7.0.2",
