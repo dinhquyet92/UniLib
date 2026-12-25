@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { launch, startMedia } from '../../web/test/doc-online.mjs';
 
@@ -50,6 +51,8 @@ export async function muonTra({ web, admin, adminPort, slug, secrets, sql, idp, 
     await desk.getByRole('heading', { name: 'Bạn đọc trường 1' }).waitFor();
     const scan = desk.getByLabel('Quét sách để cho mượn');
     assert.equal(await scan.evaluate((input) => input === document.activeElement), true, 'ô quét sách phải được chọn sẵn');
+    // Đầu đọc quét cuốn sau khi màn hình còn đang tải lại hồ sơ: không cuốn nào được bỏ sót.
+    await desk.route('**/api/quay/patrons/*', async (route) => { await sleep(1500); await route.continue(); });
     await scan.fill('KT-001');
     await scan.press('Enter');
     await desk.getByText('Đã cho mượn: Kinh tế vĩ mô căn bản').waitFor();
@@ -57,6 +60,7 @@ export async function muonTra({ web, admin, adminPort, slug, secrets, sql, idp, 
     await scan.press('Enter');
     const quick = desk.getByRole('dialog', { name: 'Mã vạch KHONG-CO-1 chưa có' });
     await quick.getByLabel('Nhan đề').fill('Tập bài giảng nội bộ');
+    await desk.unroute('**/api/quay/patrons/*');
     await quick.getByRole('button', { name: 'Tạo và cho mượn' }).click();
     await desk.getByText('Đã tạo nhanh và cho mượn: Tập bài giảng nội bộ').waitFor();
     await desk.getByRole('heading', { name: 'Đang mượn (2)' }).waitFor();
