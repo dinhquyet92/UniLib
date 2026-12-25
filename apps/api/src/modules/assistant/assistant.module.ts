@@ -4,12 +4,20 @@ import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
-import { OpenSearch } from '../discovery/public.js';
+import { AnalyticsModule } from '../analytics/public.js';
+import { CatalogModule, CatalogReader } from '../catalog/public.js';
+import { DiscoveryModule, OpenSearch, SearchService } from '../discovery/public.js';
 import { declareFeature, Features } from '../events/public/features.js';
 import { Assistant } from './assistant.js';
 import { Budget } from './budget.js';
 import { ChunkIndexer } from './chunk-indexer.js';
 import { FakeProvider } from './fake-provider.js';
+import { AssistantCatalogingController } from './http/cataloging.controller.js';
+import { AssistantCourses } from './http/courses.js';
+import { Finder } from './http/find.js';
+import { Throttle } from './metered.js';
+import { AssistantReaderController } from './http/reader.controller.js';
+import { CatalogSuggester } from './http/suggest.js';
 import { AssistantProvider } from './public/provider.js';
 import { FEATURE, Readiness } from './readiness.js';
 import { Retriever } from './retriever.js';
@@ -53,9 +61,10 @@ export function chooseProvider(name: string | undefined, development: boolean): 
   return new FakeProvider();
 }
 
-/** Nền của trợ lý AI (docs/dac-ta/assistant.md). Giao diện và endpoint cho bạn đọc làm sau, trên các hàm ở public/. */
+/** Trợ lý AI: nền (docs/dac-ta/assistant.md) và endpoint cho bạn đọc, biên mục (assistant-ung-dung.md, thư mục http/). */
 @Module({
-  controllers: [AssistantSettingsController],
+  imports: [AnalyticsModule, CatalogModule, DiscoveryModule],
+  controllers: [AssistantSettingsController, AssistantReaderController, AssistantCatalogingController],
   providers: [
     declareFeature(FEATURE, 'Trợ lý AI', 'Hỏi đáp trên học liệu của môn, có trích dẫn trang. Chỉ dùng tài liệu có giấy phép cho phép AI. Nội dung được gửi tới nhà cung cấp mô hình mà máy chủ đang cấu hình.'),
     { provide: AssistantProvider, useFactory: () => chooseProvider(process.env.ASSISTANT_PROVIDER, loadConfig().allowHttp) },
@@ -78,6 +87,16 @@ export function chooseProvider(name: string | undefined, development: boolean): 
     {
       provide: ChunkIndexer, inject: [Database, TenantContext, Readiness, Budget],
       useFactory: (...args: ConstructorParameters<typeof ChunkIndexer>) => new ChunkIndexer(...args),
+    },
+    { provide: AssistantCourses, inject: [Database], useFactory: (db: Database) => new AssistantCourses(db) },
+    { provide: Throttle, useFactory: () => new Throttle() },
+    {
+      provide: Finder, inject: [Readiness, Budget, SearchService, CatalogReader],
+      useFactory: (...args: ConstructorParameters<typeof Finder>) => new Finder(...args),
+    },
+    {
+      provide: CatalogSuggester, inject: [Database, Readiness, Budget],
+      useFactory: (...args: ConstructorParameters<typeof CatalogSuggester>) => new CatalogSuggester(...args),
     },
   ],
   exports: [Assistant, AssistantProvider, Budget, Retriever],

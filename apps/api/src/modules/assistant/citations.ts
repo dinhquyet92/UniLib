@@ -14,7 +14,7 @@ export interface Checked {
  * Giữ lại những trích dẫn máy kiểm được: mã đoạn có trong ngữ cảnh đã gửi, và câu chép nguyên văn có thật trong đúng đoạn đó. Ý
  * không còn trích dẫn nào thì bỏ, vì không chứng minh được là lấy từ tài liệu.
  */
-export function verify(claims: readonly Claim[], sources: readonly Source[]): Checked {
+export function verify(claims: readonly Claim[], sources: readonly Pick<Source, 'ref' | 'text'>[]): Checked {
   const texts = new Map(sources.map(({ ref, text }) => [ref, plain(text)]));
   const kept = claims.flatMap((claim) => {
     const seen = new Set<string>();
