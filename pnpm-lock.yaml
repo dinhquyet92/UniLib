@@ -99,6 +99,9 @@ importers:
       '@types/smtp-server':
         specifier: ^3.5.13
         version: 3.5.13
+      '@unilib/ai-eval':
+        specifier: workspace:*
+        version: link:../../packages/ai-eval
       '@unilib/test-idp':
         specifier: workspace:*
         version: link:../../packages/test-idp
@@ -188,6 +191,15 @@ importers:
       playwright-core:
         specifier: ~1.63.0
         version: 1.63.0
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+
+  packages/ai-eval:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
