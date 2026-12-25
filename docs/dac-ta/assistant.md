@@ -1,6 +1,6 @@
 # Trợ lý AI: nền
 
-Phần T11 của [kế hoạch chia thread](../ke-hoach/chia-thread.md#t11-trợ-lý-ai-nền). Nguyên tắc gốc ở [mục 2.6](../02-chuc-nang.md#26-trợ-lý-ai). Giao diện hỏi đáp và endpoint cho bạn đọc là việc của T12.
+Phần T11 của [kế hoạch chia thread](../ke-hoach/chia-thread.md#t11-trợ-lý-ai-nền). Nguyên tắc gốc ở [mục 2.6](../02-chuc-nang.md#26-trợ-lý-ai). Giao diện và endpoint cho bạn đọc, biên mục ở [trợ lý AI: ứng dụng](assistant-ung-dung.md).
 
 **Giả định.** Trường chưa chọn nhà cung cấp mô hình, chưa có ngân sách và quy định dữ liệu. Vì vậy **chưa có nhà cung cấp thật nào trong mã, không nội dung nào ra khỏi máy chủ**. Hạn mức và ngưỡng đánh giá dưới đây là đề xuất, sửa được.
 
@@ -21,7 +21,7 @@ Mô hình chỉ nhận câu hỏi và các đoạn đã lọc. Nó không có c�
 
 ## 2. Tài liệu nào được dùng
 
-View `assistant.eligible_object` là chỗ duy nhất định nghĩa. Phải đủ **mọi** điều kiện:
+View `assistant.eligible_object` (dựng trên `assistant.licensed_object`, phần điều kiện giấy phép và quyền) là chỗ duy nhất định nghĩa. Phải đủ **mọi** điều kiện:
 
 | Điều kiện | Vì sao |
 |---|---|
@@ -31,7 +31,7 @@ View `assistant.eligible_object` là chỗ duy nhất định nghĩa. Phải đ�
 | Không phải "chỉ đọc tại chỗ" | Câu trả lời mang nội dung ra ngoài thư viện |
 | Nằm trong học liệu của một học phần có lớp đang mở | Giữ chỉ mục nhỏ ([mục 1.7](../01-kien-truc.md#17-tìm-kiếm)) |
 
-Khi hỏi, còn lọc theo người: chỉ học liệu của **lớp người đó đang học hoặc dạy**, và `decide()` phải cho đọc. Khách không hỏi được.
+Khi hỏi, còn lọc theo người: chỉ học liệu của **lớp người đó đang học hoặc dạy**, học phần giảng viên chưa tắt trợ lý, và `decide()` phải cho đọc. Khách không hỏi được.
 
 Quyền được hỏi lại ở mỗi câu, nên gỡ tài liệu, tắt `allow_ai` hay đổi quyền có hiệu lực **ngay**, không chờ chỉ mục.
 
@@ -126,8 +126,6 @@ Kiểm bằng PostgreSQL và OpenSearch thật, mô hình giả. Đã thử cố
 ## 12. Chưa làm
 
 - **Nhà cung cấp thật**, và mọi thứ chỉ đo được với nó: chất lượng tiếng Việt, tìm tài liệu tiếng Anh bằng câu hỏi tiếng Việt, chi phí thật, độ trễ.
-- **Màn hình đặt `allow_ai`** trên giấy phép. Cột đã có, chưa có chỗ nào trên giao diện sửa được, nên hiện chưa tài liệu nào vào được chỉ mục. Thuộc màn hình quyền đọc của biên mục.
-- Endpoint và giao diện hỏi đáp, giới hạn nhịp hỏi, giảng viên tắt theo học phần, nhãn nội dung do AI tạo, gợi ý cho biên mục viên (T12).
 - Vector cho nhan đề và tóm tắt của toàn bộ biểu ghi ([mục 1.7](../01-kien-truc.md#17-tìm-kiếm)), cần cho tìm bằng câu hỏi tự nhiên ngoài học liệu của lớp.
 - Bộ đánh giá do thủ thư gán nhãn. Đo tốc độ với số đoạn thật của một trường.
 - Kiểm quyền hỏi CSDL một lần cho mỗi biểu ghi trong học liệu của người hỏi. Đủ nhanh với vài chục đầu tài liệu; người dạy hàng trăm học phần thì cần gộp lại trong `access-facts.ts`.

@@ -34,6 +34,7 @@ export default async function Edit({ params }: { params: Promise<{ id: string }>
   return (
     <Shell user={user} at="">
       <p className="back"><a href="/bien-muc">Tất cả biểu ghi</a></p>
+      <p className="links"><a href={`/tro-ly-bien-muc/${id}`}>Gợi ý bằng AI</a></p>
       <RecordEditor record={record} />
       <PlacementFields recordId={id} initial={placement} units={units} collections={collections} editable={wholeSchool(user)} />
       <ItemList recordId={id} items={record.items} libraries={libraries} />
