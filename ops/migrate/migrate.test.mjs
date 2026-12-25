@@ -167,7 +167,8 @@ describe('Đóng băng, chạy, kiểm', () => {
     migration('0003-bo-ghi-chu-cu.sql', '-- phase: contract\nALTER TABLE iam.person DROP COLUMN old_note;\n');
     // Cột đặt giữa bảng ở lược đồ, cuối bảng khi ALTER: check phải coi là giống.
     edit('schema/10-iam.sql', 'CREATE TABLE iam.person (\n', 'CREATE TABLE iam.person (\n  internal_note text,\n');
-    writeFileSync(join(work, 'schema/80-thongbao.sql'), NEW_MODULE);
+    // Số 98 để tệp giả không trùng số của module thật (trùng số là migrate.mjs từ chối).
+    writeFileSync(join(work, 'schema/98-thongbao.sql'), NEW_MODULE);
 
     assert.deepEqual(run(db, { dir }), ['0001-them-ghi-chu.sql', '0002-module-thong-bao.sql']);
     assert.deepEqual(run(db, { dir }), []);
@@ -183,7 +184,7 @@ describe('Đóng băng, chạy, kiểm', () => {
 
   it('check: khớp khi lược đồ và migration cùng đổi, báo đúng đối tượng khi lệch', () => {
     assert.match(check({ dir, schema: work }), /Khớp/);
-    appendFileSync(join(work, 'schema/80-thongbao.sql'), 'CREATE INDEX tin_person ON thongbao.tin (tenant_id, person_id);\n');
+    appendFileSync(join(work, 'schema/98-thongbao.sql'), 'CREATE INDEX tin_person ON thongbao.tin (tenant_id, person_id);\n');
     assert.throws(() => check({ dir, schema: work }), /INDEX thongbao\.tin_person[\s\S]*chỉ ở lược đồ/);
     migration('0004-chi-muc-tin.sql', 'CREATE INDEX tin_person ON thongbao.tin (tenant_id, person_id);\n');
     assert.match(check({ dir, schema: work }), /Khớp/);
