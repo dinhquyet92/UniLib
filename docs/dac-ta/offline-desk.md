@@ -114,3 +114,19 @@ Bài thử trình duyệt `apps/admin/test/tinh-nang/quay-mat-mang.mjs`:
 2. Máy chủ đã ghi nhưng câu trả lời bị mất: gửi lại không nhân đôi.
 3. Cuốn đã được người khác mượn trên mạng hiện ở "Cần xử lý", lượt của người kia không đổi.
 4. Hết phiên, đổi thủ thư, trang đăng nhập Wi-Fi trả 200: không mất, không gửi nhầm tên.
+5. Máy chủ lỗi 500 mãi ở một lượt: các lượt sau vẫn được gửi.
+
+## Đã làm
+
+Mục 1 đến 6, 8, 9. Mã ở `apps/admin/src/lib/offline/`, `apps/admin/public/sw.js`, `apps/api/src/modules/circulation/offline.ts`.
+
+## Chưa làm
+
+- `occurredAt` cho nhận trả (mục 7), chờ người dùng quyết.
+- Gia hạn, thu phí khi mất mạng.
+- Nhật ký phía máy chủ chưa phân biệt lượt ghi lúc mất mạng với lượt thường. Bấm "Đã xử lý" chỉ xoá ở máy quầy, máy chủ không biết.
+
+## Chưa kiểm tra được
+
+- Mạng thật của trường: Wi-Fi chập chờn, proxy, tường lửa. Bài thử cắt mạng bằng công cụ của Chrome.
+- Firefox, Safari, và chạy qua HTTPS thật.
