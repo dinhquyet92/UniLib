@@ -15,6 +15,8 @@ const { values: { nhanh, dich } } = parseArgs({ options: { nhanh: { type: 'boole
 const env = { PGHOST: '127.0.0.1', PGPORT: '5432', PGUSER: 'postgres', PGPASSWORD: 'postgres', ...process.env };
 env.TEST_ADMIN_URL ??= `postgres://${encodeURIComponent(env.PGUSER)}:${encodeURIComponent(env.PGPASSWORD)}@${env.PGHOST}:${env.PGPORT}/postgres`;
 const IMAGE = env.FILE_PROCESSOR_IMAGE ?? 'unilib/file-processor:dev';
+// `migrate.mjs check` cần pg_dump cùng bản chính với máy chủ trở lên: với PostgreSQL của compose thì dùng luôn bản trong đó.
+if (!env.PG_DUMP && ['127.0.0.1', 'localhost'].includes(env.PGHOST) && env.PGPORT === '5432') env.PG_DUMP = `docker compose exec -T postgres pg_dump -U ${env.PGUSER}`;
 
 const done = [];
 function step(name, command, ...args) {
@@ -60,6 +62,9 @@ clean(); // tệp sinh còn sót từ lần trước che mất lỗi mà máy kh
 step('Thư viện', 'pnpm', 'install', '--frozen-lockfile');
 step('Kiểu', 'pnpm', 'typecheck');
 step('Lược đồ', 'pnpm', 'db:verify');
+// Lược đồ đã đóng băng: baseline.sql không sửa, mọi thay đổi ở schema/ phải có migration đưa tới đúng như vậy.
+step('Bản gốc lược đồ không bị sửa', 'git', 'diff', '--exit-code', '--stat', '--diff-filter=MDR', dich, '--', 'docs/database/migrations/baseline.sql');
+step('Migration khớp lược đồ', 'node', 'ops/migrate/migrate.mjs', 'check');
 if (nhanh) {
   const { base, paths } = changedSince(dich);
   // vitest lần theo import, không thấy tệp SQL và gói đã build, nên đổi các phần đó thì chạy hết.

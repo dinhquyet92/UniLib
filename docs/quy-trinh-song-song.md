@@ -28,6 +28,7 @@ Các tệp `*.generated.ts` do `scripts/gen-registry.mjs` sinh ra mỗi lần de
 
 ## 3. Bảng CSDL
 
+- Lược đồ đã đóng băng: mỗi thay đổi ở `schema/` phải kèm một tệp [migration](database/migrations/README.md), viết theo kiểu mở rộng rồi thu gọn. `pnpm kiem-tra` báo nếu thiếu hoặc lệch.
 - `NN` là **tầng**, không phải thứ tự thêm: chỉ được trỏ khoá ngoại tới bảng ở số nhỏ hơn. Số đã giữ cho từng thread ở [chia thread, mục 3](ke-hoach/chia-thread.md#3-giữ-chỗ-tên-để-không-trùng); hai tệp trùng số là lỗi ngay.
 - Không viết `BEGIN`, `COMMIT`, không tự gọi `tenancy.protect` hay `GRANT` theo từng bảng: `99-bao-ve.sql` bật RLS và cấp quyền cho mọi bảng của mọi module. Bảng cần quyền hẹp hơn (chỉ thêm, dữ liệu riêng tư) thì xem cách làm ở `15-platform.sql` và `65-engagement.sql`.
 - Tệp `verify` chỉ dựa vào dữ liệu của `00-nen.sql` và dữ liệu nó tự tạo, mã UUID bắt đầu bằng số của tệp, và chỉ đếm hay sửa dòng của mình. Có dữ liệu ở cả hai trường thì `99-ranh-gioi.sql` tự kiểm luôn ranh giới cho bảng mới.

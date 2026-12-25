@@ -45,7 +45,7 @@ jobs:
           echo "$files"
           # mã: mọi thứ ngoài tài liệu Markdown (docs/database là lược đồ và bài kiểm tra: tính là mã)
           if echo "$files" | grep -vE '^(docs/.*\.md|[^/]*\.md)$' | grep -q .; then code=true; else code=false; fi
-          if echo "$files" | grep -qE '^docs/database/'; then schema=true; else schema=false; fi
+          if echo "$files" | grep -qE '^(docs/database|ops/migrate)/'; then schema=true; else schema=false; fi
           if echo "$files" | grep -qE '\.md$'; then docs=true; else docs=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"; echo "schema=$schema" >> "$GITHUB_OUTPUT"; echo "docs=$docs" >> "$GITHUB_OUTPUT"
 
@@ -128,6 +128,10 @@ jobs:
           persist-credentials: false
       - name: Nạp lược đồ rồi chạy kiểm tra trên CSDL tạm
         run: node scripts/db.mjs verify
+      - name: Bản gốc cộng mọi migration phải ra đúng lược đồ
+        env:
+          PG_DUMP: docker exec ${{ job.services.postgres.id }} pg_dump -U postgres
+        run: node ops/migrate/migrate.mjs check
 
   links:
     name: Liên kết trong tài liệu
