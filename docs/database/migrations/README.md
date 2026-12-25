@@ -4,13 +4,7 @@ Công cụ: [`ops/migrate/migrate.mjs`](../../../ops/migrate/migrate.mjs). Cần
 
 ## Đóng băng
 
-Cho tới lần cài đầu, chỉ sửa [`../schema/`](../schema), thư mục này chưa có tệp SQL nào. Ngay trước lần cài đầu, khi các nhánh đã gộp, người điều phối quyết thời điểm và chạy:
-
-```bash
-node ops/migrate/migrate.mjs freeze
-```
-
-Lệnh ghi `baseline.sql` (bản chụp `../schema/`, từ đó không sửa). Cài một CSDL mới, luôn từ `baseline.sql` rồi chạy migration:
+Lược đồ **đã đóng băng ngày 2026-12-25**: [`baseline.sql`](baseline.sql) là bản chụp [`../schema/`](../schema) lúc đó, từ nay không sửa (`pnpm kiem-tra` chặn). Cài một CSDL mới, luôn từ `baseline.sql` rồi chạy migration:
 
 ```bash
 psql -X -v ON_ERROR_STOP=1 -d <CSDL> -f docs/database/migrations/baseline.sql
@@ -19,11 +13,11 @@ node ops/migrate/migrate.mjs run --db <CSDL>
 node ops/migrate/migrate.mjs run --db <CSDL> --phase contract
 ```
 
-## Sau đóng băng: mỗi thay đổi có hai phần
+## Mỗi thay đổi lược đồ có hai phần
 
 1. Sửa `../schema/` (và `../verify/`) như cũ: đây là lược đồ **muốn có**.
 2. Thêm tệp `NNNN-<tên>.sql` ở đây: đây là **đường đi** từ CSDL đang chạy tới đó.
-3. Chạy `node ops/migrate/migrate.mjs check`: `baseline.sql` cộng mọi migration phải ra đúng `../schema/`. Thứ tự cột được bỏ qua; tên ràng buộc, chỉ mục, quyền thì không.
+3. Chạy `node ops/migrate/migrate.mjs check` (nằm sẵn trong `pnpm kiem-tra`): `baseline.sql` cộng mọi migration phải ra đúng `../schema/`. Thứ tự cột được bỏ qua; tên ràng buộc, chỉ mục, quyền thì không.
 
 Tệp đã chạy thì không sửa (công cụ so checksum): muốn đổi, thêm tệp mới. Hai nhánh cùng lấy một số thì công cụ báo trùng; nhánh gộp sau đổi sang số lớn nhất.
 

@@ -24,7 +24,7 @@ UniLib là hệ thống thư viện số cho nhiều trường đại học, xâ
 - API dùng tài khoản thuộc `unilib_app`; worker và lệnh vận hành dùng `unilib_worker`. Đừng cấp quyền đi qua mọi trường cho API.
 - Chỉ mục OpenSearch chỉ trả về mã; dữ liệu và quyền luôn đọc lại từ PostgreSQL.
 - Quyền đọc tài liệu số chỉ quyết ở `apps/api/src/modules/access/decide.ts`. Trình duyệt không bao giờ nhận địa chỉ hay khoá SeaweedFS.
-- Lược đồ ở `docs/database/schema/`, mỗi module một tệp, số đầu tên là tầng: chỉ tham chiếu bảng ở số nhỏ hơn. Đây là bản cài mới, chưa có migration vì chưa cài thật ở đâu.
+- Lược đồ ở `docs/database/schema/`, mỗi module một tệp, số đầu tên là tầng: chỉ tham chiếu bảng ở số nhỏ hơn. Lược đồ đã đóng băng (2026-12-25): đổi `schema/` phải kèm tệp migration ở `docs/database/migrations/` ([cách làm](docs/database/migrations/README.md)); không sửa `baseline.sql`.
 - Sửa `packages/` hay mã giao diện thì phải build lại trước khi chạy thử.
 
 ## Kiểm tra trước khi đẩy

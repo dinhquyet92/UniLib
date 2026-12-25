@@ -43,7 +43,7 @@ Tên dịch vụ tự đặt là `unilib-api`, `unilib-worker`, `unilib-web`, `u
 
 ## 6. Migration (`ops/migrate/`, `docs/database/migrations/`)
 
-- Cho tới lần cài đầu, lược đồ vẫn là `docs/database/schema/`. **Đóng băng** là một lệnh chạy ngay trước lần cài đầu, sau khi các thread khác đã gộp; người điều phối quyết thời điểm.
+- **Đóng băng** (2026-12-25, sau khi mọi phần đã gộp) chụp `docs/database/schema/` thành `docs/database/migrations/baseline.sql`. `schema/` vẫn là lược đồ muốn có và phải luôn khớp `baseline.sql` cộng các migration.
 - Sau đóng băng: mỗi thay đổi là một tệp `NNNN-<tên>.sql`, chạy một lần, theo kiểu mở rộng rồi thu gọn. Tệp mở rộng không được xoá hay đổi tên gì; tệp thu gọn chạy riêng sau khi mọi máy đã lên bản mới.
 - Mỗi tệp chạy trong một giao dịch có `lock_timeout`, sau đó tự gọi `tenancy.protect_all()` và từ chối nếu còn bảng chưa bảo vệ.
 
@@ -63,7 +63,7 @@ Ngày 24/12/2026, chạy trên máy phát triển (4 CPU Intel Xeon 2.10 GHz, 16
 | Trợ năng | Trong `scripts/thu-chay.sh` | 48 trang, không có lỗi axe mức vi phạm; danh sách nền rỗng |
 | Gọi chéo trường | `apps/api/test/goi-cheo-moi-endpoint.test.ts` | Không thấy lỗ hổng ([danh sách](../../ops/security/goi-cheo-truong.md)) |
 | Sao lưu | `node ops/backup/dien-tap.mjs`; `node --test ops/backup/lay-lai-truong.test.mjs` | Diễn tập đạt; 11 bài đạt ([số đo RTO](../../ops/backup/README.md)) |
-| Migration | `node --test ops/migrate/migrate.test.mjs` | 15 bài đạt; **chưa đóng băng** |
+| Migration | `node --test ops/migrate/migrate.test.mjs` | 15 bài đạt; **đã đóng băng 2026-12-25**, `check` nằm trong `pnpm kiem-tra` |
 | PgBouncer | `node ops/pgbouncer/kiem.mjs` | 31 bài đạt qua PgBouncer ([cấu hình](../../ops/pgbouncer/README.md)) |
 
 ### Số đo tải (chỉ để tham khảo)
@@ -90,7 +90,6 @@ Các bài của `ops/` chạy riêng bằng lệnh ở bảng, chưa nằm trong
 - Trace bắt đầu từ trình duyệt; xuất log qua OpenTelemetry; bộ thu, bảng điều khiển và cảnh báo.
 - Kiểm trợ năng bằng người dùng trình đọc màn hình thật, màn hình điện thoại, chế độ tối, hộp thoại.
 - pgBackRest, khôi phục SeaweedFS, OpenSearch, Vault.
-- Đóng băng lược đồ (người điều phối quyết thời điểm).
 - Kiểm thử xâm nhập do đơn vị ngoài.
 
 Việc thấy được khi làm, thuộc phần khác:
