@@ -59,7 +59,7 @@ it('Vai trò nào dùng ở @Access cũng có module khai, nên quản trị tr�
     const prototype = Object.getPrototypeOf(instance);
     return [metatype!, ...scanner.getAllMethodNames(prototype).map((name) => prototype[name])]
       .map((target) => Reflect.getMetadata(ACCESS_RULE, target))
-      .flatMap((rule) => (typeof rule === 'object' ? rule.roles : []) as string[]);
+      .flatMap((rule) => (typeof rule === 'object' && 'roles' in rule ? rule.roles : []) as string[]);
   });
   expect(used.length).toBeGreaterThan(5);
   expect([...new Set(used)].filter((role) => !registry.get(role))).toEqual([]);

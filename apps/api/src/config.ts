@@ -8,6 +8,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     /** API chỉ ghi vào khu cách ly (khoá s3-upload); worker quét rồi cất vào kho (khoá s3-worker, clamd). */
     s3Endpoint: env.S3_ENDPOINT || 'http://127.0.0.1:8333',
     secretsDir: env.SECRETS_DIR || '/run/secrets/unilib',
+    /** Thư mục nhận tệp CSV của Quản lý đào tạo, mỗi trường một thư mục con (docs/dac-ta/sis.md). Không đặt: chỉ nhập bằng tay. */
+    sisDropDir: env.SIS_DROP_DIR || null,
     clamd: { host: env.CLAMD_HOST || '127.0.0.1', port: positive('CLAMD_PORT', env.CLAMD_PORT, 3310) },
     /** Khoá chung với media-gateway. Không đặt: không ai hỏi được quyền phát tệp. */
     mediaGatewayKey: secret('MEDIA_GATEWAY_KEY', env.MEDIA_GATEWAY_KEY),
