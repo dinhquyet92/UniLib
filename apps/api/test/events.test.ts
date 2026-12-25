@@ -65,7 +65,7 @@ const emit = emitter<CirculationEvents>();
 const as = <T>(school: School, job: () => Promise<T>) => app.get(TenantContext).run(school, job);
 const send = (school: School, code = 'SV1') =>
   as(school, () => app.get(Database).transaction(async (tx) => {
-    await emit(tx, 'vn.edu.unilib.loan.returned.v1', `loans/${randomUUID()}`, { personCode: code });
+    await emit(tx, 'vn.edu.unilib.loan.returned.v1', `loans/${randomUUID()}`, { personId: randomUUID(), personCode: code });
     const [row] = await tx.query<{ id: string }>(sql`SELECT max(id::text) AS id FROM platform.outbox`);
     return row!.id;
   }));
@@ -106,7 +106,7 @@ describe('Giao sự kiện', () => {
     const desk = app.get(Desk, { strict: false });
     const { loan } = await as(a, async () => {
       await desk.replaceRules({ rules: SUGGESTED_RULES.map((rule) => ({ ...rule, libraryId: null })) }, user);
-      return desk.checkout(person.id, 'BC1', user);
+      return desk.checkout(person.id, 'BC1', { kind: 'staff', user });
     });
     expect(await as(b, () => relay.run(never))).toBe(0); // trường khác không thấy
     expect(await as(a, () => relay.run(never))).toBe(1);

@@ -19,7 +19,9 @@ interface Patron {
   ledger: { id: string; kind: string; amount: number; note: string | null; receipt: string | null; createdAt: string; title: string | null }[];
   clearance: { clear: boolean; openLoans: number; balance: number };
 }
-interface Scan { key: number; barcode: string; ok: boolean; text: string }
+/** `override`: mã bạn đọc lúc quét, khi bị chặn vì tình trạng của người đó nên xin duyệt ghi đè được. */
+interface Scan { key: number; barcode: string; ok: boolean; text: string; override?: string }
+const OVERRIDABLE = ['has_debt', 'has_overdue', 'limit_reached'];
 
 const STORE = 'unilib.quay.co-so';
 
@@ -35,6 +37,7 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
   const [quick, setQuick] = useState<{ barcode: string; personId: string; borrower: string }[]>([]);
   /** Bạn đọc đang mở. Hồ sơ tải về muộn của người trước thì bỏ. */
   const viewing = useRef<string | null>(null);
+  const [asking, setAsking] = useState<{ barcode: string; personId: string } | null>(null);
   const card = useRef<HTMLInputElement>(null);
   const scan = useRef<HTMLInputElement>(null);
 
@@ -82,7 +85,7 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
     } else if (reply.problem.code === 'unknown_barcode') {
       setQuick((list) => (list.some((one) => one.barcode === barcode) ? list : [...list, { barcode, personId: patron.person.id, borrower: patron.person.fullName }]));
     } else {
-      setScans((list) => [{ key, barcode, ok: false, text: explain(reply.problem) }, ...list]);
+      setScans((list) => [{ key, barcode, ok: false, text: explain(reply.problem), override: OVERRIDABLE.includes(reply.problem.code ?? '') ? patron.person.id : undefined }, ...list]);
     }
   };
 
@@ -146,13 +149,24 @@ export function Checkout({ libraries, manager }: { libraries: Library[]; manager
           )}
           <ScanBox id="quet-sach" label="Quét sách để cho mượn" inputRef={scan} onScan={lend} />
           <ul className="scans" aria-live="polite" aria-label="Kết quả quét">
-            {scans.map(({ key, barcode, ok, text }) => <li key={key} className={ok ? 'ok' : 'no'}><strong>{barcode}</strong> {text}</li>)}
+            {scans.map(({ key, barcode, ok, text, override }) => (
+              <li key={key} className={ok ? 'ok' : 'no'}>
+                <strong>{barcode}</strong> {text}
+                {override && <button type="button" onClick={() => setAsking({ barcode, personId: override })} aria-label={`Xin duyệt cho mượn ${barcode}`}>Xin duyệt</button>}
+              </li>
+            ))}
           </ul>
           <Loans patron={patron} onChange={reload} />
           <Holds patron={patron} onChange={reload} />
+          <PlaceHold key={patron.person.id} personId={patron.person.id} libraries={mine} onChange={reload} />
           <Fees patron={patron} manager={manager} onChange={reload} />
           <Clearance patron={patron} />
         </>
+      )}
+      {asking && (
+        <OverrideDialog {...asking}
+          onClose={() => { setAsking(null); scan.current?.focus(); }}
+          onDone={(text) => { const { barcode } = asking; setAsking(null); setScans((list) => [{ key: Date.now(), barcode, ok: true, text }, ...list]); }} />
       )}
       {quick[0] && (
         <QuickRecord key={quick[0].barcode} {...quick[0]} libraryId={libraryId}
@@ -416,5 +430,85 @@ function QuickRecord({ barcode, personId, borrower, libraryId, onClose, onDone }
         <div className="row-buttons"><button type="submit" className="main">Tạo và cho mượn</button><button type="button" onClick={() => ref.current?.close()}>Thôi</button></div>
       </form>
     </dialog>
+  );
+}
+
+function OverrideDialog({ barcode, personId, onClose, onDone }: { barcode: string; personId: string; onClose: () => void; onDone: (text: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<Problem | null>(null);
+  useEffect(() => ref.current?.showModal(), []);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const reply = await deskSend('POST', 'overrides', { personId, barcode, reason });
+    if (!reply.ok) return setProblem(reply.problem);
+    onDone('Đã gửi yêu cầu. Khi quản lý duyệt xong, hãy quét lại cuốn này.');
+  };
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="xin-duyet">
+      <h2 id="xin-duyet">Xin duyệt cho mượn {barcode}</h2>
+      <p>Một quản lý mượn trả khác sẽ duyệt ở mục “Duyệt ghi đè”.</p>
+      <form onSubmit={submit}>
+        <Field id="ly-do-ghi-de" label="Lý do" error={problem?.fields?.reason}>
+          {(aria) => <textarea {...aria} required maxLength={500} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />}
+        </Field>
+        {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
+        <div className="row-buttons"><button type="submit" className="main">Gửi yêu cầu</button><button type="button" onClick={() => ref.current?.close()}>Thôi</button></div>
+      </form>
+    </dialog>
+  );
+}
+
+interface Holdable { id: string; title: string; year: number | null; libraries: { id: string; name: Record<string, string>; copies: number; available: number }[] }
+
+/** Đặt trước hộ: tìm tài liệu rồi chọn nơi nhận. Còn bản trên kệ thì không đặt, lấy sách cho bạn đọc luôn. */
+function PlaceHold({ personId, libraries, onChange }: { personId: string; libraries: Library[]; onChange: () => void }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Holdable[] | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const search = async (event: FormEvent) => {
+    event.preventDefault();
+    const reply = await deskSend<Holdable[]>('GET', `instances?q=${encodeURIComponent(query.trim())}`);
+    setFound(reply.ok ? reply.data : null);
+    setMessage(reply.ok ? (reply.data.length ? null : { ok: false, text: 'Không thấy tài liệu nào có bản in cho mượn.' }) : { ok: false, text: explain(reply.problem) });
+  };
+  const place = async (instanceId: string, libraryId: string, title: string) => {
+    const reply = await deskSend('POST', 'holds', { personId, instanceId, libraryId });
+    setMessage(reply.ok ? { ok: true, text: `Đã đặt trước “${title}”` } : { ok: false, text: explain(reply.problem) });
+    if (reply.ok) {
+      setFound(null);
+      setQuery('');
+      onChange();
+    }
+  };
+  return (
+    <section className="panel" aria-labelledby="dat-ho">
+      <h2 id="dat-ho">Đặt trước hộ</h2>
+      <form role="search" className="search" onSubmit={search}>
+        <label htmlFor="tim-dat-truoc" className="visually-hidden">Tìm tài liệu để đặt trước</label>
+        <input id="tim-dat-truoc" autoComplete="off" required minLength={2} maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nhan đề hoặc mã vạch" />
+        <button type="submit">Tìm tài liệu</button>
+      </form>
+      {message && <p role="status" className={message.ok ? 'good' : 'bad'}>{message.text}</p>}
+      {found && found.length > 0 && (
+        <ul className="records" aria-label="Tài liệu tìm thấy">
+          {found.map((row) => (
+            <li key={row.id}>
+              <div>
+                <strong>{row.title}</strong>
+                <p>{[row.year, ...row.libraries.map((l) => `${nameOf(l.name)}: còn ${l.available}/${l.copies}`)].filter(Boolean).join(' · ')}</p>
+              </div>
+              <div className="row-buttons">
+                {row.libraries.filter((l) => l.available === 0 && libraries.some(({ id }) => id === l.id)).map((l) => (
+                  <button key={l.id} type="button" onClick={() => place(row.id, l.id, row.title)} aria-label={`Đặt trước ${row.title}, nhận tại ${nameOf(l.name)}`}>
+                    Đặt, nhận tại {nameOf(l.name)}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

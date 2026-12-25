@@ -11,13 +11,13 @@ export default async function MyCirculation({ query }: AccountSectionProps) {
   const mine = await myCirculation();
   const code = query['ket-qua'];
   const outcome = typeof code === 'string' ? OUTCOMES[code] : undefined;
-  const good = ['renewed', 'held', 'cancelled'].includes(String(code));
+  const good = ['renewed', 'held', 'cancelled', 'history_on', 'history_off'].includes(String(code));
   return (
     <>
       {outcome && <p className={good ? 'notice good-notice' : 'notice'} role="status">{outcome}</p>}
       {mine && (
         <>
-          <section aria-labelledby="muon-tra" id="muon-tra">
+          <section aria-labelledby="dang-muon" id="muon-tra">
             <h2 id="dang-muon">Sách đang mượn{mine.loans.length > 0 && ` (${mine.loans.length})`}</h2>
             {mine.loans.length === 0 ? <p className="muted">Bạn không mượn cuốn nào.</p> : (
               <ul className="my-list">
@@ -62,6 +62,31 @@ export default async function MyCirculation({ query }: AccountSectionProps) {
                       <input type="hidden" name="ve" value="/tai-khoan" />
                       <button type="submit" className="button" aria-label={`Huỷ đặt trước ${hold.title}`}>Huỷ</button>
                     </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section aria-labelledby="lich-su">
+            <h2 id="lich-su">Lịch sử mượn</h2>
+            <p className="muted">
+              {mine.keepHistory
+                ? 'Thư viện đang giữ lịch sử mượn của bạn. Chỉ bạn xem được.'
+                : 'Sau 90 ngày kể từ khi trả (và đã hết nợ), lượt mượn không còn gắn với bạn. Muốn xem lại về sau thì chọn giữ lịch sử.'}
+            </p>
+            <form action="/api/muon/lich-su" method="post">
+              <input type="hidden" name="giu" value={mine.keepHistory ? '0' : '1'} />
+              <input type="hidden" name="ve" value="/tai-khoan" />
+              <button type="submit" className="button">{mine.keepHistory ? 'Ngừng giữ lịch sử' : 'Giữ lịch sử mượn của tôi'}</button>
+            </form>
+            {mine.history.length > 0 && (
+              <ul className="my-list">
+                {mine.history.map((loan) => (
+                  <li key={loan.id}>
+                    <div>
+                      <a href={`/vi/tai-lieu/${loan.instanceId}`}><strong>{loan.title}</strong></a>
+                      <span className="muted">Mượn {day(loan.checkedOutAt)}, {loan.outcome === 'lost' ? 'báo mất' : 'trả'} {day(loan.returnedAt)}</span>
+                    </div>
                   </li>
                 ))}
               </ul>

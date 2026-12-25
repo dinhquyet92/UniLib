@@ -24,6 +24,7 @@ CREATE TABLE iam.person (
                 CHECK (status IN ('active','suspended','departed','erased')),
   source        text NOT NULL DEFAULT 'sis' CHECK (source IN ('sis','hr','local')),
   synced_at     timestamptz,
+  keep_history  boolean NOT NULL DEFAULT false,   -- bạn đọc chọn giữ lịch sử mượn (không ẩn danh sau 90 ngày)
   created_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, external_id),

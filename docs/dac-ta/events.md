@@ -153,6 +153,6 @@ declareWebhookEvent('vn.edu.unilib.loan.overdue.v1', 'Sách quá hạn'),   // m
 
 **Đã làm:** lát cắt 1 (mục 1 và 2), bài thử ở `apps/api/test/events.test.ts` và `docs/database/verify/15-platform.sql`; lát cắt 2 (mục 3), bài thử ở `apps/api/test/search-log.test.ts` và `docs/database/verify/75-discovery.sql`; lát cắt 3 (mục 4), bài thử ở `apps/api/test/webhook.test.ts`, màn hình `/webhook` với bài thử `apps/admin/test/tinh-nang/webhook.mjs`; màn hình bật tắt cờ `/cau-hinh/tinh-nang`.
 
-**Chưa làm:** `circulation` và `repository` vẫn ghi `platform.outbox` bằng câu lệnh riêng, chuyển sang `emitter` khi thread sở hữu sửa tới.
+**Chưa làm:** `repository` vẫn ghi `platform.outbox` bằng câu lệnh riêng, chuyển sang `emitter` khi thread sở hữu sửa tới.
 
 **Chưa kiểm tra được:** gửi webhook qua HTTPS tới một hệ thống thật; bài thử dùng máy chủ HTTP giả.
