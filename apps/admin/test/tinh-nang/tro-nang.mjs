@@ -49,6 +49,15 @@ export default async function troNang({ open, shot, web, webPort, admin, adminPo
   // Vai trò lấy từ manifest của các module API, nên module mới khai vai trò thì màn hình của nó cũng được quét.
   const { MANIFESTS } = await import(at('../../../api/dist/modules.generated.js'));
   const roles = Object.values(MANIFESTS).flatMap((manifest) => Object.keys(manifest.roles ?? {}));
+  // Bật hết cờ tính năng để quét màn hình thật, không phải lời báo "đang tắt". Bài khác dùng chung trường nên xong thì trả lại như cũ.
+  const features = Object.values(MANIFESTS)
+    .flatMap((manifest) => Reflect.getMetadata('providers', manifest.default) ?? [])
+    .flatMap(({ provide }) => (typeof provide === 'symbol' && provide.description.startsWith('feature:') ? [provide.description.slice(8)] : []));
+  assert.ok(features.length > 0, 'Trợ năng: không tìm thấy cờ tính năng nào');
+  const before = sql(`SELECT key || ' ' || enabled::text FROM platform.feature WHERE tenant_id = ${tenant}`).split('\n').filter(Boolean).map((line) => line.trim().split(' '));
+  for (const key of features) {
+    sql(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES (${tenant}, '${key}', true) ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true`);
+  }
   for (const role of roles) sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) VALUES (${tenant}, '${staff}', '${role}')`);
   const reader = person('SV-A11Y', 'Bạn Đọc Trợ Năng');
   const advisor = person('GV-A11Y', 'Giảng Viên Trợ Năng', `'gv-a11y@${slug}.example'`);
@@ -165,6 +174,8 @@ export default async function troNang({ open, shot, web, webPort, admin, adminPo
   });
   for (const page of [guest, member, desk]) await page.context().close();
   tat();
+  sql(`DELETE FROM platform.feature WHERE tenant_id = ${tenant}`);
+  for (const [key, enabled] of before) sql(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES (${tenant}, '${key}', ${enabled})`);
 
   const { moi, het } = soSanh(timThay, danhSachNen);
   const dong = (loi) => `  ${loi.muc} ${loi.rule} @ ${loi.trang}: ${loi.phanTu}\n      ${loi.html}\n      ${loi.goiY}`;

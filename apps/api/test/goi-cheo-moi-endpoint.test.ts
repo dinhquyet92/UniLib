@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { ACCESS_RULE, type AccessRule } from '../src/auth/access.js';
 import { RoleRegistry } from '../src/auth/public.js';
+import { FeatureFlag } from '../src/modules/events/public/features.js';
 import { SUGGESTED_RULES } from '../src/modules/circulation/rules.js';
 import { createSchool, type School } from './schools.js';
 
@@ -59,13 +60,19 @@ async function setUpSchool(school: School, provider: TestIdp): Promise<Tokens> {
     { issuer: provider.issuer, web_client_id: `web-${school.slug}`, admin_client_id: `admin-${school.slug}`, code_claim: 'student_code' },
   ]);
   const person = await one(`INSERT INTO iam.person (tenant_id, external_id, idp_subject, full_name) VALUES ($1, 'CB-MOI-VAI', $2, 'Đủ mọi vai trò') RETURNING id`, [school.id, SUB]);
+  // Bật hết cờ tính năng: endpoint đang tắt trả lời giống nhau cho mọi người, nên phần từ chối bên dưới sẽ đạt rỗng.
+  const features = app.get(DiscoveryService, { strict: false }).getProviders().flatMap(({ instance }) => (instance instanceof FeatureFlag ? [instance.key] : []));
+  expect(features.length).toBeGreaterThan(0);
+  await admin.query('INSERT INTO platform.feature (tenant_id, key, enabled) SELECT $1, key, true FROM unnest($2::text[]) AS key', [school.id, features]);
   for (const { role } of app.get(RoleRegistry).list()) {
     await admin.query('INSERT INTO iam.role_grant (tenant_id, person_id, role) VALUES ($1, $2, $3)', [school.id, person, role]);
   }
   // Scope lấy từ chính luật @Access của các endpoint, nên scope mới tự được cấp.
   const scopes = [...new Set(routes.flatMap(({ rule }) => (isMachine(rule) ? [rule.machine] : [])))];
   const client = `may-${school.slug}`;
-  await admin.query('INSERT INTO iam.machine_client (tenant_id, client_id, name, scopes) VALUES ($1, $2, $2, $3)', [school.id, client, scopes]);
+  // Trạm tự mượn chỉ phục vụ khi đã gắn với một cơ sở.
+  await admin.query(`INSERT INTO iam.machine_client (tenant_id, client_id, name, scopes, library_id)
+                     SELECT $1, $2, $2, $3, id FROM iam.library WHERE tenant_id = $1 ORDER BY code LIMIT 1`, [school.id, client, scopes]);
   return {
     admin: await provider.accessToken(SUB, `admin-${school.slug}`),
     web: await provider.accessToken(SUB, `web-${school.slug}`),
