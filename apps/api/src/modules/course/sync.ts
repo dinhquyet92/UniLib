@@ -10,6 +10,7 @@ import {
   type ReadingFeed, type SectionFeed,
 } from './feed.js';
 import { type Match, matchCitation } from './matching.js';
+import { readingListUpdated } from './reading-events.js';
 
 export type LineStatus = 'new' | 'update' | 'same' | 'skip' | 'error';
 export interface PlanLine {
@@ -42,6 +43,12 @@ export interface Plan {
   /** Cầu dao danh sách lớp: phải xác nhận mới nhập được. */
   readonly needsConfirm: boolean;
 }
+export interface Applied {
+  /** null: cầu dao chặn, chưa ghi gì. */
+  readonly importId: string | null;
+  readonly summary: Readonly<Record<string, number>>;
+  readonly plan: Plan;
+}
 interface Planned extends Plan {
   write(tx: Tx, importId: string): Promise<void>;
 }
@@ -65,7 +72,7 @@ export function citationKey(courseCode: string, citation: Citation): string {
 
 /**
  * Áp dữ liệu học phần vào course.*. Không biết dữ liệu đến từ CSV hay API (docs/15, mục 15.4): nguồn chỉ cần
- * đưa vào Feed đã chuẩn hoá. Mỗi lần nhập là một giao dịch: đứt giữa chừng thì không ghi gì, gửi lại là đủ.
+ * đưa vào Feed đã chuẩn hoá, qua apply(). Mỗi lần nhập là một giao dịch: đứt giữa chừng thì không ghi gì, gửi lại là đủ.
  */
 @Injectable()
 export class CourseSync {
@@ -81,18 +88,29 @@ export class CourseSync {
     if (digestOf(kind, data) !== options.digest) throw invalid({ file: 'Tệp đã thay đổi sau khi xem trước. Hãy xem trước lại.' });
     const actor = actorOf(user);
     const feed = read(kind, data);
+    const { importId, summary } = await this.apply(kind, feed, { fileName: options.fileName, confirm: options.confirm, actor });
+    if (!importId) {
+      throw new ConflictException({ code: 'confirm', message: 'Lần nhập này bỏ nhiều người khỏi lớp. Hãy kiểm tra lại rồi tích ô xác nhận.' });
+    }
+    return { importId, summary };
+  }
+
+  /**
+   * Ghi một Feed đã đọc sẵn. `actor` null: việc nền đồng bộ (module sis). Cầu dao bật mà chưa xác nhận thì không ghi gì và
+   * `importId` là null.
+   */
+  apply(kind: FeedKind, feed: Feed<unknown>, options: { fileName: string; confirm: boolean; actor: string | null }): Promise<Applied> {
+    const { fileName, actor } = options;
     return this.db.transaction(async (tx) => {
       const plan = await this.plan(tx, kind, feed);
-      if (plan.needsConfirm && !options.confirm) {
-        throw new ConflictException({ code: 'confirm', message: 'Lần nhập này bỏ nhiều người khỏi lớp. Hãy kiểm tra lại rồi tích ô xác nhận.' });
-      }
       const summary = { ...plan.summary };
+      if (plan.needsConfirm && !options.confirm) return { importId: null, summary, plan };
       const [batch] = await tx.query<{ id: string }>(sql`
         INSERT INTO course.feed_import (kind, source, file_name, summary, created_by)
-        VALUES (${kind}, 'csv', ${options.fileName}, ${JSON.stringify(summary)}, ${actor}) RETURNING id`);
+        VALUES (${kind}, ${actor === null ? 'api' : 'csv'}, ${fileName}, ${JSON.stringify(summary)}, ${actor}) RETURNING id`);
       await plan.write(tx, batch!.id);
-      await audit(tx, actor, `course.import.${kind}`, batch!.id, { file: options.fileName, summary });
-      return { importId: batch!.id, summary };
+      await audit(tx, actor, `course.import.${kind}`, batch!.id, { file: fileName, summary });
+      return { importId: batch!.id, summary, plan };
     });
   }
 
@@ -283,7 +301,7 @@ export class CourseSync {
     const taken = new Map<string, Set<string>>();
     for (const row of existing) if (row.instanceId) (taken.get(row.course) ?? taken.set(row.course, new Set()).get(row.course)!).add(row.instanceId);
 
-    type Write = { course: string; key: string; record: ReadingFeed; position: number; match: Match | null; old: Existing | null };
+    type Write = { course: string; key: string; record: ReadingFeed; position: number; match: Match | null; old: Existing | null; changed: boolean };
     const writes: Write[] = [];
     const seen = new Map<string, number>();
     const positions = new Map<string, number>();
@@ -326,7 +344,7 @@ export class CourseSync {
         match: { kind: match ? match.kind : 'kept', id: shown, title: null },
       });
       if (shown) titles.set(shown, '');
-      writes.push({ course: r.courseCode, key, record: r, position, match, old });
+      writes.push({ course: r.courseCode, key, record: r, position, match, old, changed });
     }
     const named = await tx.query<{ id: string; title: string }>(sql`SELECT id, title FROM catalog.instance WHERE id = ANY (${[...titles.keys()]}::uuid[])`);
     for (const { id, title } of named) titles.set(id, title);
@@ -360,6 +378,7 @@ export class CourseSync {
                    suggested_id = CASE WHEN coalesce(course.reading_item.instance_id, EXCLUDED.instance_id) IS NULL
                                        THEN EXCLUDED.suggested_id END`);
         }
+        await readingListUpdated(tx, writes.filter(({ changed }) => changed).map(({ course }) => courses.get(course)!));
       },
     };
   }

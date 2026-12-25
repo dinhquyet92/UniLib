@@ -1,0 +1,7 @@
+.transfers { margin: 0; padding: 0; list-style: none; }
+.transfers > li { padding: 16px 0; border-top: 1px solid var(--line); }
+.transfers p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.act { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin-top: 10px; }
+.act label { display: grid; gap: 4px; flex: 1 1 220px; max-width: 360px; font-weight: 600; }
+.scroll { overflow-x: auto; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0 20px; }

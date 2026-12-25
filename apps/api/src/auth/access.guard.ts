@@ -10,6 +10,7 @@ import type { Reflector } from '@nestjs/core';
 import type { TenantContext } from '../tenancy/tenant-context.js';
 import { ACCESS_RULE, type AccessRule } from './access.js';
 import type { Accounts } from './accounts.js';
+import { MACHINE, type MachineClients } from './machine-token.js';
 import type { OidcSettingsReader } from './oidc-settings.js';
 import { PRINCIPAL, type Principal } from './principal.js';
 import type { TokenVerifier } from './token-verifier.js';
@@ -22,6 +23,7 @@ export class AccessGuard implements CanActivate {
     private readonly verifier: TokenVerifier,
     private readonly accounts: Accounts,
     private readonly tenants: TenantContext,
+    private readonly machines: MachineClients,
     private readonly gatewayKey: string | null,
   ) {}
 
@@ -44,6 +46,14 @@ export class AccessGuard implements CanActivate {
     if (!token) throw new UnauthorizedException();
     const settings = await this.settings.current();
     if (!settings) throw new ServiceUnavailableException('Trường chưa cấu hình đăng nhập');
+
+    if (typeof rule === 'object' && 'machine' in rule) {
+      const { clientId, scopes } = await this.verifier.machine(token, settings);
+      const machine = await this.machines.find(clientId);
+      if (!machine?.scopes.includes(rule.machine) || !scopes.includes(rule.machine)) throw new ForbiddenException();
+      request[MACHINE] = machine;
+      return true;
+    }
 
     const { sub, clientId } = await this.verifier.access(token, settings);
     const account = await this.accounts.find(sub);
