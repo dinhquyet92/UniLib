@@ -30,6 +30,11 @@ export interface Resource {
   readonly courseIds: readonly string[] | null;
   readonly onsiteOnly: boolean;
   readonly allowDownload: boolean;
+  /**
+   * Người đang xem là người duyệt bản nộp chứa tài liệu này, và bản nộp còn chờ họ (docs/13). Đọc thử được dù chưa
+   * công bố và chưa có quyền đọc; không tải về được.
+   */
+  readonly reviewing: boolean;
   /** Số người đọc cùng lúc. Chỉ dùng cho controlled_loan. */
   readonly copies: { readonly limit: number | null; readonly inUse: number; readonly mine: boolean };
 }
@@ -75,6 +80,14 @@ export function decide(subject: Subject, action: Action, resource: Resource, con
   const { level, copies } = resource;
   const { today } = context;
 
+  // Chỉ mở đúng một việc: đọc trên trang, có dấu mờ. Mọi trường hợp khác đi tiếp các bước như cũ.
+  if (resource.reviewing && action === 'read' && subject.personId !== null && resource.hasFile) {
+    return {
+      allow: true,
+      reason: 'ok',
+      obligations: [{ kind: 'watermark' }, { kind: 'no_download' }, { kind: 'max_pages_per_hour', value: context.pagesPerHour }],
+    };
+  }
   if (!resource.published) return deny('withdrawn');
   if (level === null || level === 'closed' || !resource.hasFile) return deny('closed');
 

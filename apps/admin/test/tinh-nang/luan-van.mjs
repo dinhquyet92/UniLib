@@ -79,6 +79,12 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await student.getByRole('button', { name: 'Nộp lại' }).click();
   await student.getByText('Đang chờ Nguyễn Giảng Viên duyệt').waitFor();
   await lecturer.reload();
+  // Đọc thử trước khi đồng ý: trình đọc mở được tài liệu chưa công bố, không có nút tải về.
+  await lecturer.getByRole('link', { name: 'Đọc Toàn văn' }).click();
+  await lecturer.locator('.page .textLayer span').first().waitFor();
+  assert.equal(await lecturer.getByRole('button', { name: 'Tải về' }).count(), 0);
+  await shot(lecturer, 'luan-van-gvhd-doc');
+  await lecturer.goBack();
   await lecturer.getByRole('button', { name: 'Đồng ý' }).click();
   await lecturer.getByText('Đã chuyển cho thư viện.').waitFor();
   console.log('Luận văn: giảng viên trả lại có ghi chú, học viên sửa và nộp lại, giảng viên đồng ý');
@@ -95,14 +101,34 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await staff.getByText('Đã lưu thông tin luận văn.').waitFor();
   await staff.getByRole('radio', { name: /Thành viên trường, chỉ đọc trên trang/ }).check();
   await shot(staff, 'luan-van-thu-thu');
+  const review = staff.url();
+  idp.user = { sub: sql(`SELECT idp_subject FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TT-LV'`).trim(), code: 'TT-LV', amr: ['totp'] };
+  await staff.getByRole('button', { name: 'Đọc thử Toàn văn' }).click();
+  await staff.locator('.page .textLayer span').first().waitFor();
+  await staff.goto(review);
+  await staff.getByRole('radio', { name: /Thành viên trường, chỉ đọc trên trang/ }).check();
   await staff.getByRole('button', { name: 'Duyệt', exact: true }).click();
   await staff.getByText('Đã duyệt. Bấm Công bố khi trường cho phép.').waitFor();
-  assert.equal(sql(`SELECT count(*) FROM platform.outbox WHERE subject = 'submissions/${id}'`).trim(), '1');
+  assert.equal(sql(`SELECT count(*) FROM platform.outbox WHERE subject = 'submissions/${id}' AND type = 'vn.edu.unilib.submission.approved.v1'`).trim(), '1');
   await staff.getByRole('button', { name: 'Công bố' }).click();
   await staff.getByText('Đã công bố.').first().waitFor();
   assert.equal(sql(`SELECT visibility FROM catalog.instance WHERE id = '${instance}'`).trim(), 'public');
   await shot(staff, 'luan-van-cong-bo');
   console.log('Luận văn: thủ thư sửa thông tin, duyệt kèm quyền đọc, công bố; sự kiện cho đào tạo nằm trong outbox');
+
+  // Thủ thư kho số tự khai loại nhận nộp
+  await staff.getByRole('link', { name: 'Loại nhận nộp' }).click();
+  await staff.getByRole('button', { name: 'Thêm loại' }).click();
+  await staff.getByText('Hãy chọn bậc').waitFor();
+  await staff.getByLabel('Tên loại').fill('Khoá luận tốt nghiệp');
+  await staff.getByLabel('Bậc').selectOption('bachelor');
+  await staff.getByLabel('Bộ sưu tập khi công bố').selectOption({ label: 'Luận văn thạc sĩ' });
+  await staff.getByRole('button', { name: 'Thêm loại' }).click();
+  await staff.getByText('Đã thêm loại “Khoá luận tốt nghiệp”.').waitFor();
+  await shot(staff, 'luan-van-loai-nop');
+  await staff.getByRole('button', { name: 'Đóng loại Khoá luận tốt nghiệp' }).click();
+  await staff.getByText('Đã đóng loại “Khoá luận tốt nghiệp”.').waitFor();
+  console.log('Luận văn: thủ thư kho số thêm và đóng loại nhận nộp trên màn hình');
 
   // Bạn đọc tìm thấy; học viên thấy đã công bố
   const reader = await open();

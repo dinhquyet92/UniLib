@@ -58,7 +58,7 @@ export interface Instance {
     shelf: string | null;
     callNumber: string | null;
     loanType: string;
-    state: 'on_shelf' | 'on_loan' | 'reserved';
+    state: 'on_shelf' | 'on_loan' | 'reserved' | 'in_transit';
     dueAt: string | null;
   }[];
 }

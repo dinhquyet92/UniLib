@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { DeskCatalogModule } from '../catalog/public.js';
+import { declareFeature } from '../events/public/features.js';
 import { declareWebhookEvent } from '../events/public/webhooks.js';
 import { CalendarController, LibraryCalendar } from './calendar.js';
 import { DeskController, HoldOptionsController, MyCirculationController } from './controllers.js';
-import { Desk } from './desk.js';
+import { Desk, INTERBRANCH } from './desk.js';
 import { OverrideController, Overrides } from './overrides.js';
 import { LoanNotices } from './notices.js';
 import { DeskClearancePort, DeskLedgerPort, DeskLoanPort } from './ports.js';
+import { TransferController, Transfers } from './transfers.js';
 import { ClearancePort } from './public/clearance.js';
 import { LedgerPort } from './public/ledger.js';
 import { LoanPort } from './public/loans.js';
@@ -14,12 +16,14 @@ import { LoanPort } from './public/loans.js';
 /** Quầy mượn trả, trang bạn đọc, việc nền của đặt trước (docs/14-muon-tra.md). */
 @Module({
   imports: [DeskCatalogModule],
-  controllers: [DeskController, CalendarController, OverrideController, MyCirculationController, HoldOptionsController],
+  controllers: [DeskController, CalendarController, OverrideController, TransferController, MyCirculationController, HoldOptionsController],
   providers: [
     Desk,
     LoanNotices,
     LibraryCalendar,
     Overrides,
+    Transfers,
+    declareFeature(INTERBRANCH, 'Mượn liên cơ sở', 'Bạn đọc đặt sách của cơ sở khác và nhận tại cơ sở mình chọn; quầy hai bên ghi đã gửi và đã nhận.'),
     { provide: LoanPort, useClass: DeskLoanPort },
     { provide: ClearancePort, useClass: DeskClearancePort },
     { provide: LedgerPort, useClass: DeskLedgerPort },

@@ -182,7 +182,7 @@ Mọi thao tác dùng được bằng bàn phím; ô quét giữ tiêu điểm s
 
 ## 14.9. Đã làm và chưa làm
 
-Lịch nghỉ, ghi đè chặn có người duyệt, giữ lịch sử mượn, nút đặt trước hộ và các cổng cho module khác đã làm sau đó, xem [mượn trả nâng cao](dac-ta/circulation-nang-cao.md).
+Lịch nghỉ, ghi đè chặn có người duyệt, giữ lịch sử mượn, nút đặt trước hộ, mượn liên cơ sở và các cổng cho module khác đã làm sau đó, xem [mượn trả nâng cao](dac-ta/circulation-nang-cao.md).
 
 Đã làm: mọi mục ở 14.2 tới 14.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 14.8 có ít nhất một bài), 6 kiểm tra trong `docs/database/verify/40-circulation.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
 
@@ -190,6 +190,5 @@ Chưa làm:
 
 - API không nợ cho hệ thống Quản lý đào tạo (`GET /v1/patrons/{code}/clearance`, xác thực máy–máy `clearance:read`). Cần thêm kiểu token máy vào phần đăng nhập dùng chung; đợi biết hệ thống đào tạo gọi bằng gì.
 - Cổng thanh toán, VietQR. Thông báo email, Zalo khi sắp đến hạn, sách đã về (đã ghi sự kiện, chưa gửi).
-- Mượn liên cơ sở (đặt ở cơ sở này, nhận cuốn của cơ sở khác).
 - Chế độ mất mạng; RFID, SIP2; kiểm kê.
 - Chưa đo tốc độ quầy với dữ liệu cỡ thật (mục tiêu API dưới 300 ms mỗi cuốn). Chưa thử với đầu đọc mã vạch thật và máy in phiếu.

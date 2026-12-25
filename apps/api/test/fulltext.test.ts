@@ -18,6 +18,7 @@ import { PageIndexer } from '../src/modules/fulltext/public.js';
 import { pageQuery } from '../src/modules/fulltext/text-search.js';
 import { type FileProcessor, SandboxProcessor } from '../src/modules/repository/file-processor.js';
 import { Ingestion } from '../src/modules/repository/ingestion.js';
+import { Reprocessing } from '../src/modules/repository/reprocess.js';
 import { inspectPdf } from '../src/modules/repository/pdf-inspector.js';
 import { VirusScanner } from '../src/modules/repository/virus-scanner.js';
 import { TenantContext } from '../src/tenancy/tenant-context.js';
@@ -236,7 +237,7 @@ describe('Bộ xử lý cách ly', () => {
 
   it('OCR không xong vì tệp quá nặng: vẫn nhận bản đã làm sạch và ghi rõ lý do', async () => {
     const real = app.get(Ingestion, { strict: false }) as unknown as { processor: FileProcessor };
-    const slow: FileProcessor = { clean: (...args) => real.processor.clean(...args), ocr: async () => ({ ok: false, problem: 'ocr_failed' }), dispose: (o) => real.processor.dispose(o) };
+    const slow: FileProcessor = { clean: (...args) => real.processor.clean(...args), ocr: async () => ({ ok: false, problem: 'ocr_failed' }), dispose: (o) => real.processor.dispose(o), image: (...args) => real.processor.image(...args) };
     const sent = await send(lan, `records/${await record(a, 'Quét quá nặng')}/uploads`, scan);
     await work(a, sent.id, ingestion(slow));
     expect((await upload(sent.id)).state).toBe('done');
@@ -321,5 +322,33 @@ describe('Bộ xử lý cách ly', () => {
       for (let n = 0; n < 25 && last === 200; n++) last = (await find('mạng')).status;
       expect(last).toBe(429);
     });
+  });
+});
+
+describe('Xử lý lại tài liệu vào kho khi chưa có bộ xử lý', () => {
+  it('Thêm một phiên bản đã OCR từ bản gốc, giữ quyền đọc; chạy lại thì không làm gì', async () => {
+    const sent = await send(lan, `records/${await record(a, 'Bản quét nạp từ trước')}/uploads`, scan, { policy: MEMBERS });
+    await work(a, sent.id, ingestion(null));
+    const before = await files(sent.objectId);
+    expect(before.map(({ processing }) => processing)).toEqual([null, null]);
+    const policy = async () => (await admin.query('SELECT * FROM access.policy WHERE digital_object_id = $1', [sent.objectId])).rows;
+    const granted = await policy();
+
+    const reprocessing = app.get(Reprocessing, { strict: false });
+    const mine = async (school: School) => (await inSchool(school, () => reprocessing.pending(1000))).filter(({ objectId }) => objectId === sent.objectId);
+    expect(await mine(b)).toEqual([]); // trường khác không thấy
+    const [item] = await mine(a);
+    expect(item).toMatchObject({ version: 1, size: scan.length, fileName: 'luan-van.pdf' });
+    const queued = await inSchool(a, () => reprocessing.queue(item!));
+    expect(await mine(a)).toEqual([]); // đang chờ thì không xếp hàng lần nữa
+    await work(a, queued);
+    expect((await upload(queued)).state).toBe('done');
+
+    const after = (await files(sent.objectId)).filter(({ version }) => version === 2);
+    expect(after.find(({ role }) => role === 'reading')?.processing?.ocr?.recognised).toBeGreaterThan(0);
+    expect(after.find(({ role }) => role === 'original')?.sha256).toEqual(sha(scan));
+    expect((await pageText(sent.objectId)).length).toBeGreaterThan(0);
+    expect(await policy()).toEqual(granted);
+    expect(await mine(a)).toEqual([]);
   });
 });

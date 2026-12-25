@@ -72,7 +72,33 @@ Bạn đọc bật ở trang tài khoản (`iam.person.keep_history`, mặc đ�
 
 Màn hình quầy có ô tìm theo nhan đề (không dấu cũng được) hoặc mã vạch, hiện số bản còn ở từng cơ sở. Chỉ đặt được khi cơ sở nhận không còn bản trên kệ.
 
-## 8. API thêm
+## 8. Mượn liên cơ sở
+
+Đặt ở cơ sở này, nhận cuốn của cơ sở khác. Bật bằng cờ tính năng `interbranch_loans`, mặc định tắt.
+
+**Đặt.** Bật cờ thì bạn đọc đặt được tại mọi cơ sở, kể cả cơ sở không có bản nào, miễn cơ sở nhận không còn bản trên kệ. Cơ sở khác còn bản thì cuốn đó được dành ngay; không còn thì xếp hàng.
+
+**Điều chuyển** (`circulation.transfer`): `requested` (chờ cơ sở gửi) → `in_transit` (đang đi) → `received` (đã tới). Màn hình "Điều chuyển" ở quầy:
+
+| Bước | Ai bấm | Kết quả |
+|---|---|---|
+| "Đã gửi" | Quầy cơ sở gửi | `in_transit` |
+| "Đã nhận" | Quầy cơ sở nhận | Lượt đặt thành sẵn sàng, hạn lấy tính từ lúc này, phát `hold.ready` |
+| "Không tìm thấy" | Quầy cơ sở gửi khi chưa gửi; quản lý mượn trả khi thất lạc dọc đường | Huỷ điều chuyển, tìm cuốn khác; không có thì lượt đặt quay lại hàng |
+
+- Lượt đặt khi đang điều chuyển vẫn là `waiting`. Cuốn đang điều chuyển không cho ai mượn (CSDL chặn), trừ chính người đặt mượn luôn tại cơ sở gửi khi cuốn chưa đi.
+- **Cho mượn** ở cơ sở nhận: lượt mượn thuộc cơ sở đó (luật, hạn trả, lịch nghỉ, gia hạn theo cơ sở đó).
+- **Trả.** Người đang chờ ở cơ sở mượn được giữ ngay. Không thì người chờ ở cơ sở khác; không có ai thì cuốn được ghi điều chuyển về cơ sở chủ.
+- **Thứ tự hàng chờ:** người nhận tại cơ sở đang có cuốn sách trước, rồi người đặt sớm nhất ở nơi khác (giả định, để đỡ vận chuyển).
+- **Huỷ, hết hạn lấy:** chưa gửi thì huỷ điều chuyển; đã gửi thì vẫn tới nơi, rồi chuyển cho người kế tiếp hoặc gửi trả.
+- **Tắt cờ:** không tạo yêu cầu mới giữa các cơ sở; cuốn đang đi vẫn xử lý được, và sách mượn ở cơ sở khác trả xong vẫn được gửi về. Lượt đang chờ ở cơ sở không có bản nào thì không còn được phục vụ, quầy huỷ giúp.
+- `CheckinResult` của `LoanPort` có thêm `transferTo` (mã cơ sở) khi cuốn vừa trả phải gửi đi.
+
+Giả định chờ quy chế: không thu phí vận chuyển, không giới hạn số lượt liên cơ sở ngoài số đặt trước thông thường.
+
+Trang tài khoản: còn nợ và trường bật `online_payment` thì mục "Phí" dẫn tới mã VietQR của [phần thanh toán](payment.md).
+
+## 9. API thêm
 
 | Gọi | Việc |
 |---|---|
@@ -81,13 +107,15 @@ Màn hình quầy có ô tìm theo nhan đề (không dấu cũng được) ho�
 | `POST circulation/overrides/:id/approve`, `/reject` | Duyệt, từ chối (quản lý) |
 | `GET circulation/instances?q=` | Tìm tài liệu để đặt trước hộ |
 | `POST me/circulation/history` `{ keep }` | Bật, tắt giữ lịch sử |
+| `GET circulation/transfers?libraryId=` | Cuốn cần gửi và cuốn đang tới của một cơ sở |
+| `POST circulation/transfers/:id/ship`, `/receive`, `/cancel` | Đã gửi, đã nhận, không tìm thấy |
 
 ## Đã làm
 
-Mục 1 đến 8. Bài thử: `apps/api/test/circulation-ports.test.ts`, `circulation.test.ts`, luồng trình duyệt `apps/admin/test/muon-tra.mjs`.
+Mục 1 đến 9. Bài thử: `apps/api/test/circulation-ports.test.ts`, `circulation.test.ts`, luồng trình duyệt `apps/admin/test/muon-tra.mjs`.
 
 ## Chưa làm
 
-- **Mượn liên cơ sở** (đặt ở cơ sở này, nhận cuốn của cơ sở khác). Làm ở pull request sau, bật tắt bằng cờ `interbranch_loans`.
+- Liên cơ sở: chưa in phiếu gửi kèm; cuốn thất lạc phải ghi tình trạng ở mục Biên mục.
 - Token máy (thread Không nợ cung cấp); hiện chủ thể `machine` chỉ tạo được trong mã.
 - Chưa thử với thiết bị SIP2 thật. Chưa đo tốc độ tìm nhan đề với dữ liệu cỡ thật.
