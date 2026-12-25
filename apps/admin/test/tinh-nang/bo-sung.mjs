@@ -64,7 +64,8 @@ export default async function boSung({ open, shot, admin, adminPort, slug, sql, 
   await panel.getByRole('cell', { name: '100.000 đ', exact: true }).waitFor();
   await shot(page, 'csdl-mua');
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'tràn ngang trên điện thoại');
+  const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest('.scroll')).slice(0, 8).map((e) => e.outerHTML.slice(0, 120)));
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `tràn ngang trên điện thoại: ${wide.join(' ')}`);
 
   sql(`UPDATE platform.feature SET enabled = false WHERE tenant_id = ${tenant} AND key = 'acquisitions'`);
   await page.context().close();

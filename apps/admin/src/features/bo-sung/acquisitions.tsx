@@ -7,6 +7,9 @@ import { amount, money, type Overview, type Request, STATUS_NAMES } from './type
 
 type Errors = Record<string, string>;
 
+/** Khoá idempotency. getRandomValues chạy cả khi chạy thử qua http, randomUUID thì không. */
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 /** Gọi API rồi tải lại dữ liệu; lỗi theo ô trả về cho biểu mẫu, lỗi khác hiện một câu. */
 function useAction() {
   const router = useRouter();
@@ -130,12 +133,12 @@ function Row({ request, unit }: { request: Request; unit: string }) {
   const { id, status, title, quantity, received, unitPrice } = request;
   const [count, setCount] = useState(String(quantity - received));
   const [price, setPrice] = useState(String(unitPrice));
-  const [key, setKey] = useState(() => crypto.randomUUID()); // gửi lại cùng đợt không nhận hai lần
+  const [key, setKey] = useState(newKey); // gửi lại cùng đợt không nhận hai lần
   const decide = (action: 'approve' | 'reject' | 'cancel', note: string | null, message: string) => run('POST', `requests/${id}/${action}`, { note }, message);
   const receive = async (event: FormEvent) => {
     event.preventDefault();
     if (await run('POST', `requests/${id}/receipts`, { quantity: amount(count), unitPrice: amount(price), requestKey: key }, 'Đã ghi nhận.')) {
-      setKey(crypto.randomUUID());
+      setKey(newKey());
       setCount(String(Math.max(quantity - received - amount(count), 0)));
     }
   };

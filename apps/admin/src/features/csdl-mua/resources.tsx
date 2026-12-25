@@ -71,7 +71,7 @@ function Panel({ resource: { id, name, provider, url, subscriptions, usage }, wa
       {subscriptions.length > 0 && (
         <div className="scroll">
           <table>
-            <thead><tr><th>Hợp đồng</th><th>Thời hạn</th><th>Giá trị</th><th>Lượt dùng</th><th>Chi phí mỗi lượt</th><th><span className="visually-hidden">Việc</span></th></tr></thead>
+            <thead><tr><th>Hợp đồng</th><th>Thời hạn</th><th>Giá trị</th><th>Lượt dùng</th><th>Chi phí mỗi lượt</th><th>Việc</th></tr></thead>
             <tbody>
               {subscriptions.map((s) => (
                 <tr key={s.id}>
