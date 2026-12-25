@@ -1,6 +1,7 @@
 import '../../components/circulation.css';
 import type { AccountSectionProps } from '../../lib/account-section';
 import { day, myCirculation, OUTCOMES, vnd } from '../../lib/circulation';
+import { myPayment } from '../thanh-toan/payment';
 
 export const order = 300;
 const LEDGER: Record<string, string> = { fine: 'Phạt quá hạn', lost_fee: 'Phí mất sách', payment: 'Đã nộp', waiver: 'Miễn giảm' };
@@ -12,6 +13,8 @@ export default async function MyCirculation({ query }: AccountSectionProps) {
   const code = query['ket-qua'];
   const outcome = typeof code === 'string' ? OUTCOMES[code] : undefined;
   const good = ['renewed', 'held', 'cancelled', 'history_on', 'history_off'].includes(String(code));
+  // Trường bật nộp phí bằng chuyển khoản thì mục Phí dẫn tới mã QR (phần thanh toán, ngay bên dưới).
+  const online = !!mine && mine.balance > 0 && !!(await myPayment())?.qr;
   return (
     <>
       {outcome && <p className={good ? 'notice good-notice' : 'notice'} role="status">{outcome}</p>}
@@ -97,7 +100,11 @@ export default async function MyCirculation({ query }: AccountSectionProps) {
           <section aria-labelledby="phi">
             <h2 id="phi">Phí</h2>
             {mine.balance > 0 ? (
-              <p><strong className="bad">Bạn đang nợ {vnd(mine.balance)}.</strong> Hãy nộp tại quầy thư viện và giữ biên lai. Còn nợ thì chưa mượn thêm hay gia hạn được.</p>
+              <p>
+                <strong className="bad">Bạn đang nợ {vnd(mine.balance)}.</strong>{' '}
+                {online ? <><a href="#nop-phi">Nộp bằng chuyển khoản</a>, hoặc nộp tại quầy thư viện và giữ biên lai.</> : 'Hãy nộp tại quầy thư viện và giữ biên lai.'}
+                {' '}Còn nợ thì chưa mượn thêm hay gia hạn được.
+              </p>
             ) : <p className="muted">Bạn không nợ thư viện khoản nào.</p>}
             {mine.ledger.length > 0 && (
               <div className="scroll" tabIndex={0} role="region" aria-label="Các khoản phí">

@@ -96,6 +96,8 @@ Màn hình quầy có ô tìm theo nhan đề (không dấu cũng được) ho�
 
 Giả định chờ quy chế: không thu phí vận chuyển, không giới hạn số lượt liên cơ sở ngoài số đặt trước thông thường.
 
+Trang tài khoản: còn nợ và trường bật `online_payment` thì mục "Phí" dẫn tới mã VietQR của [phần thanh toán](payment.md).
+
 ## 9. API thêm
 
 | Gọi | Việc |

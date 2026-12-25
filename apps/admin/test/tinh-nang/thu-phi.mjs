@@ -45,6 +45,8 @@ export default async function thuPhi({ open, shot, admin, adminPort, web, webPor
   await pay.getByText('30.000 đ').waitFor();
   const code = (await pay.locator('dd').last().textContent()).trim();
   assert.match(code, /^TV[2-9A-Z]{8}$/);
+  // Mục Phí của phần mượn trả dẫn tới mã QR.
+  assert.equal(await reader.getByRole('link', { name: 'Nộp bằng chuyển khoản' }).getAttribute('href'), '#nop-phi');
   await shot(reader, 'thu-phi-ban-doc');
   await fits(reader, 'thu-phi-ban-doc-dien-thoai');
 

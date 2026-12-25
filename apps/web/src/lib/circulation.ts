@@ -97,7 +97,7 @@ export const OUTCOMES: Record<string, string> = {
   no_renewals_left: 'Đã hết số lần gia hạn.',
   overdue: 'Sách đã quá hạn nên không gia hạn được. Hãy trả sách tại quầy.',
   on_hold: 'Có người đang chờ tài liệu này nên không gia hạn được.',
-  has_debt: 'Bạn còn nợ phí, hãy nộp tại quầy thư viện trước.',
+  has_debt: 'Bạn còn nợ phí, hãy nộp trước rồi thử lại. Xem mục Phí ở trang Tài khoản.',
   patron_inactive: 'Hồ sơ của bạn đang bị khoá. Hãy liên hệ quầy thư viện.',
   no_affiliation: 'Thẻ của bạn đã hết hạn. Hãy liên hệ quầy thư viện.',
   no_rule: 'Thư viện chưa mở mượn cho trường hợp này. Hãy hỏi quầy thư viện.',
