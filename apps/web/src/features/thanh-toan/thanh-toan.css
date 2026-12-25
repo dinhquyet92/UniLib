@@ -1,0 +1,5 @@
+.pay { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px 32px; }
+.pay svg { width: 240px; max-width: 100%; height: auto; flex: none; }
+.pay dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; flex: 1 1 260px; margin: 0; }
+.pay dt { color: var(--muted); }
+.pay dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; user-select: all; }

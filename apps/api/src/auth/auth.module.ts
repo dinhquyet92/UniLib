@@ -7,6 +7,7 @@ import { AccessGuard } from './access.guard.js';
 import { ACCESS_RULE } from './access.js';
 import { Accounts } from './accounts.js';
 import { AuthController } from './auth.controller.js';
+import { MachineClients } from './machine-token.js';
 import { OidcSettingsReader } from './oidc-settings.js';
 import { TokenVerifier } from './token-verifier.js';
 
@@ -15,6 +16,7 @@ import { TokenVerifier } from './token-verifier.js';
   controllers: [AuthController],
   providers: [
     { provide: Accounts, inject: [Database], useFactory: (db: Database) => new Accounts(db) },
+    { provide: MachineClients, inject: [Database], useFactory: (db: Database) => new MachineClients(db) },
     { provide: TokenVerifier, useFactory: () => new TokenVerifier(loadConfig().allowHttp) },
     {
       provide: OidcSettingsReader,
@@ -24,8 +26,8 @@ import { TokenVerifier } from './token-verifier.js';
     },
     {
       provide: APP_GUARD,
-      inject: [Reflector, OidcSettingsReader, TokenVerifier, Accounts, TenantContext],
-      useFactory: (...args: [Reflector, OidcSettingsReader, TokenVerifier, Accounts, TenantContext]) =>
+      inject: [Reflector, OidcSettingsReader, TokenVerifier, Accounts, TenantContext, MachineClients],
+      useFactory: (...args: [Reflector, OidcSettingsReader, TokenVerifier, Accounts, TenantContext, MachineClients]) =>
         new AccessGuard(...args, loadConfig().mediaGatewayKey),
     },
   ],

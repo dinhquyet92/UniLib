@@ -11,6 +11,13 @@ export interface VerifiedToken {
   readonly claims: JWTPayload;
 }
 
+/**
+ * Token do chính ứng dụng xin cho mình (client credentials), không gắn người nào. WSO2 ghi rõ ở claim `aut`; máy chủ định
+ * danh không có claim này thì `sub` là client id (RFC 9068, mục 2.2).
+ */
+const issuedToApplication = (claims: JWTPayload, clientId: string) =>
+  claims.aut === undefined ? claims.sub === clientId : claims.aut === 'APPLICATION';
+
 /** Kiểm token theo đúng nhà cung cấp và ứng dụng của trường đang phục vụ. */
 export class TokenVerifier {
   private readonly keys = new Map<string, Promise<JWTVerifyGetKey>>();
@@ -21,8 +28,24 @@ export class TokenVerifier {
   ) {}
 
   /** Token truy cập theo RFC 9068. Kiểu at+jwt là thứ phân biệt nó với ID token. */
-  access(token: string, settings: OidcSettings): Promise<VerifiedToken> {
-    return this.verify(token, settings, 'at+jwt');
+  async access(token: string, settings: OidcSettings): Promise<VerifiedToken> {
+    const verified = await this.verify(token, settings, 'at+jwt');
+    // Token máy không bao giờ dùng được như token người, kể cả khi do chính unilib-web xin.
+    if (issuedToApplication(verified.claims, verified.clientId) || verified.sub === verified.clientId) throw new UnauthorizedException();
+    return verified;
+  }
+
+  /**
+   * Token máy. Không đủ nếu chỉ nhìn `azp`: phần mềm khác cũng dùng máy chủ định danh này để người dùng đăng nhập, và token
+   * của người đó mang cùng `azp`. Máy nào được làm gì là việc của bên gọi hàm này.
+   */
+  async machine(token: string, settings: OidcSettings): Promise<{ clientId: string; scopes: readonly string[] }> {
+    const claims = await this.claims(token, settings, 'at+jwt');
+    const clientId = claims.client_id ?? claims.azp;
+    if (typeof clientId !== 'string' || (claims.azp !== undefined && claims.azp !== clientId)) throw new UnauthorizedException();
+    if (![claims.aud].flat().includes(clientId) || !issuedToApplication(claims, clientId)) throw new UnauthorizedException();
+    if (clientId === settings.webClientId || clientId === settings.adminClientId) throw new UnauthorizedException();
+    return { clientId, scopes: typeof claims.scope === 'string' ? claims.scope.split(' ') : [] };
   }
 
   async id(token: string, settings: OidcSettings): Promise<VerifiedToken> {
@@ -35,17 +58,25 @@ export class TokenVerifier {
 
   private async verify(token: string, settings: OidcSettings, typ: string | null): Promise<VerifiedToken> {
     const audience = [settings.webClientId, settings.adminClientId].filter((id) => id !== null);
+    const claims = await this.claims(token, settings, typ, audience);
+    const clientId = claims.azp ?? claims.client_id ?? claims.aud;
+    if (typeof clientId !== 'string' || !audience.includes(clientId)) throw new UnauthorizedException();
+    return { sub: claims.sub as string, clientId, claims };
+  }
+
+  /** Chữ ký, nhà cung cấp, hạn dùng, kiểu token. Không truyền `audience` thì bên gọi phải tự kiểm `aud`. */
+  private async claims(token: string, settings: OidcSettings, typ: string | null, audience?: string[]): Promise<JWTPayload> {
     const keys = await this.keysOf(settings.issuer);
-    let claims: JWTPayload;
     try {
-      ({ payload: claims } = await jwtVerify(token, keys, {
+      const { payload } = await jwtVerify(token, keys, {
         issuer: settings.issuer,
-        audience,
+        ...(audience && { audience }),
         algorithms: ALGORITHMS,
         requiredClaims: ['sub', 'exp', 'iat'],
         clockTolerance: 5,
         ...(typ && { typ }),
-      }));
+      });
+      return payload;
     } catch (error) {
       const unreachable =
         !(error instanceof errors.JOSEError) || // lỗi mạng
@@ -56,9 +87,6 @@ export class TokenVerifier {
       }
       throw new UnauthorizedException();
     }
-    const clientId = claims.azp ?? claims.client_id ?? claims.aud;
-    if (typeof clientId !== 'string' || !audience.includes(clientId)) throw new UnauthorizedException();
-    return { sub: claims.sub as string, clientId, claims };
   }
 
   private keysOf(issuer: string): Promise<JWTVerifyGetKey> {
