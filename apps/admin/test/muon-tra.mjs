@@ -179,6 +179,40 @@ export async function muonTra({ web, admin, adminPort, slug, secrets, sql, idp, 
     await reader.getByRole('button', { name: 'Ngừng giữ lịch sử' }).waitFor();
     await shot(reader, 'muon-tra-lich-su');
     console.log('Mượn trả: bạn đọc chọn giữ lịch sử mượn');
+
+    // Liên cơ sở: bật cờ, đặt ở cơ sở 2 cuốn của cơ sở chính; gửi, nhận, cho mượn, trả thì gửi về
+    sql(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES (${tenant}, 'interbranch_loans', true)`);
+    const branch = sql(`INSERT INTO iam.library (tenant_id, code, name) VALUES (${tenant}, 'CS2', '{"vi":"Cơ sở 2"}') RETURNING id`).trim().split('\n')[0];
+    const moved = sql(`INSERT INTO catalog.instance (tenant_id, kind, title, visibility, first_public_at)
+                       VALUES (${tenant}, 'book', 'Luật hiến pháp', 'public', now()) RETURNING id`).trim().split('\n')[0];
+    sql(`INSERT INTO catalog.item (tenant_id, instance_id, library_id, barcode)
+         SELECT ${tenant}, '${moved}', id, 'LH-001' FROM iam.library WHERE tenant_id = ${tenant} AND code = 'CS1'`);
+    await second.goto(`http://${web}:${WEB_PORT}/vi/tai-lieu/${moved}`);
+    await second.getByText('Cơ sở khác còn sách').waitFor();
+    await second.getByRole('button', { name: 'Đặt trước, nhận tại Cơ sở 2' }).click();
+    await second.getByText('Đã đặt trước.').waitFor();
+    await second.goto(`http://${web}:${WEB_PORT}/tai-khoan`);
+    await second.getByText(/đang chuyển từ cơ sở khác tới Cơ sở 2/).waitFor();
+    await desk.goto(`http://${admin}:${adminPort}/quay/dieu-chuyen`);
+    await desk.getByRole('button', { name: 'Đã gửi Luật hiến pháp' }).click();
+    await desk.getByText(/Đã ghi gửi đi: Luật hiến pháp/).waitFor();
+    await desk.goto(`http://${admin}:${adminPort}/quay/dieu-chuyen?co-so=${branch}`);
+    await shot(desk, 'muon-tra-dieu-chuyen');
+    await desk.getByRole('button', { name: 'Đã nhận Luật hiến pháp' }).click();
+    await desk.getByText(/Đặt riêng ra: giữ cho Bạn đọc thứ hai/).waitFor();
+    await second.reload();
+    await second.getByText(/Mời bạn đến lấy tại Cơ sở 2/).waitFor();
+    await findPatron('SV-2', 'Bạn đọc thứ hai');
+    await scan.fill('LH-001');
+    await scan.press('Enter');
+    await desk.getByText('Đã cho mượn: Luật hiến pháp').waitFor();
+    await desk.goto(`http://${admin}:${adminPort}/quay/tra`);
+    await back.fill('LH-001');
+    await back.press('Enter');
+    await desk.getByText(/gửi sang Cơ sở chính \(trả về cơ sở chủ\)/).waitFor();
+    await shot(desk, 'muon-tra-gui-ve');
+    sql(`UPDATE platform.feature SET enabled = false WHERE tenant_id = ${tenant} AND key = 'interbranch_loans'`);
+    console.log('Mượn trả: liên cơ sở gửi, nhận, cho mượn ở cơ sở khác, trả thì gửi về');
   } finally {
     await browser.close();
     portal.kill();

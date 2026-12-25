@@ -108,6 +108,9 @@ importers:
       '@types/smtp-server':
         specifier: ^3.5.13
         version: 3.5.13
+      '@unilib/ai-eval':
+        specifier: workspace:*
+        version: link:../../packages/ai-eval
       '@unilib/test-idp':
         specifier: workspace:*
         version: link:../../packages/test-idp
@@ -154,6 +157,18 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(yaml@2.9.1))
+
+  apps/sip-bridge:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8))
 
   apps/web:
     dependencies:
@@ -203,6 +218,15 @@ importers:
       playwright-core:
         specifier: ~1.63.0
         version: 1.63.0
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+
+  packages/ai-eval:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
