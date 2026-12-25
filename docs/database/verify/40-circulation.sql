@@ -66,3 +66,21 @@ SELECT pg_temp.must_fail('Ghi đè chặn: người xin không tự duyệt đư
    WHERE id = '40000000-0000-0000-0000-000000000001' $q$, '23514');
 SELECT pg_temp.must_fail('Ghi đè chặn: chỉ cho các lý do ghi đè được', $q$
   UPDATE circulation.override SET blocks = '{patron_inactive}' WHERE id = '40000000-0000-0000-0000-000000000001' $q$, '23514');
+
+INSERT INTO iam.library (id, code, name) VALUES ('00000000-0000-0000-0000-0000000000a9', 'DC', '{"vi":"Cơ sở điều chuyển"}');
+INSERT INTO catalog.item (id, instance_id, library_id, barcode) VALUES
+  ('00000000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-0000000000b1',
+   '00000000-0000-0000-0000-0000000000a9', 'BC0009');
+INSERT INTO circulation.transfer (item_id, from_library, to_library) VALUES
+  ('00000000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a1');
+SELECT pg_temp.must_fail('Điều chuyển: mỗi cuốn chỉ đi một nơi một lúc', $q$
+  INSERT INTO circulation.transfer (item_id, from_library, to_library) VALUES
+  ('00000000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-0000000000a9', '00000000-0000-0000-0000-0000000000a1') $q$, '23505');
+SELECT pg_temp.must_fail('Điều chuyển: cuốn đang đi thì không cho mượn được', $q$
+  INSERT INTO circulation.loan (item_id, person_id, library_id, due_at, rule_snapshot) VALUES
+  ('00000000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-000000000003',
+   '00000000-0000-0000-0000-0000000000a1', now() + interval '14 days', '{}') $q$, 'UL204');
+SELECT pg_temp.must_fail('Điều chuyển: hai cơ sở phải khác nhau', $q$
+  UPDATE circulation.transfer SET to_library = from_library $q$, '23514');
+SELECT pg_temp.must_fail('Điều chuyển: chưa gửi thì chưa nhận', $q$
+  UPDATE circulation.transfer SET state = 'received', received_at = now() $q$, '23514');

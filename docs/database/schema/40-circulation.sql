@@ -110,6 +110,43 @@ CREATE INDEX ON circulation.hold (tenant_id, person_id) WHERE state IN ('waiting
 CREATE INDEX ON circulation.hold (tenant_id, pickup_until) WHERE state = 'ready';
 CREATE INDEX ON circulation.loan (tenant_id, returned_at) WHERE returned_at IS NOT NULL AND person_id IS NOT NULL;
 
+-- Mượn liên cơ sở: một cuốn đi từ cơ sở này sang cơ sở khác, cho một lượt đặt trước hoặc (hold_id NULL) về lại cơ sở chủ.
+CREATE TABLE circulation.transfer (
+  tenant_id    uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id           uuid NOT NULL DEFAULT uuidv7(),
+  item_id      uuid NOT NULL,
+  from_library uuid NOT NULL,
+  to_library   uuid NOT NULL,
+  hold_id      uuid,
+  state        text NOT NULL DEFAULT 'requested' CHECK (state IN ('requested','in_transit','received','cancelled')),
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  shipped_at   timestamptz,
+  received_at  timestamptz,
+  CHECK (from_library <> to_library),
+  CHECK (state NOT IN ('in_transit','received') OR shipped_at IS NOT NULL),
+  CHECK ((state = 'received') = (received_at IS NOT NULL)),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, item_id) REFERENCES catalog.item,
+  FOREIGN KEY (tenant_id, from_library) REFERENCES iam.library,
+  FOREIGN KEY (tenant_id, to_library) REFERENCES iam.library,
+  FOREIGN KEY (tenant_id, hold_id) REFERENCES circulation.hold
+);
+CREATE UNIQUE INDEX one_open_transfer_per_item ON circulation.transfer (tenant_id, item_id) WHERE state IN ('requested','in_transit');
+CREATE UNIQUE INDEX one_open_transfer_per_hold ON circulation.transfer (tenant_id, hold_id) WHERE state IN ('requested','in_transit');
+
+-- Cuốn đang được mượn hay đang giữ cho người đặt trước thì không điều chuyển được.
+CREATE FUNCTION circulation.transfer_item_free() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM FROM catalog.item WHERE tenant_id = NEW.tenant_id AND id = NEW.item_id FOR UPDATE;
+  IF EXISTS (SELECT FROM circulation.loan WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND returned_at IS NULL)
+     OR EXISTS (SELECT FROM circulation.hold WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state = 'ready') THEN
+    RAISE EXCEPTION 'item is not free to move' USING ERRCODE = 'UL205';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER transfer_item_free BEFORE INSERT ON circulation.transfer
+  FOR EACH ROW EXECUTE FUNCTION circulation.transfer_item_free();
+
 -- Cuốn đang giữ cho người đặt trước thì không ai khác mượn được, và cuốn đang được mượn thì không giữ cho ai được.
 -- Cả hai trigger khoá dòng catalog.item trước khi kiểm, nên hai giao dịch đến cùng lúc phải lần lượt.
 CREATE FUNCTION circulation.hold_ready_not_on_loan() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -121,6 +158,10 @@ BEGIN
   IF EXISTS (SELECT FROM circulation.loan
               WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND returned_at IS NULL) THEN
     RAISE EXCEPTION 'item is on loan' USING ERRCODE = 'UL202';
+  END IF;
+  IF EXISTS (SELECT FROM circulation.transfer
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state IN ('requested','in_transit')) THEN
+    RAISE EXCEPTION 'item is in transit' USING ERRCODE = 'UL204';
   END IF;
   RETURN NEW;
 END $$;
@@ -134,6 +175,10 @@ BEGIN
               WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state = 'ready'
                 AND person_id IS DISTINCT FROM NEW.person_id) THEN
     RAISE EXCEPTION 'item is held for another reader' USING ERRCODE = 'UL201';
+  END IF;
+  IF EXISTS (SELECT FROM circulation.transfer
+              WHERE tenant_id = NEW.tenant_id AND item_id = NEW.item_id AND state IN ('requested','in_transit')) THEN
+    RAISE EXCEPTION 'item is in transit' USING ERRCODE = 'UL204';
   END IF;
   RETURN NEW;
 END $$;

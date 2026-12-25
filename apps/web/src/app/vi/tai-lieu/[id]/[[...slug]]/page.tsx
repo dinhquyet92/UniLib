@@ -19,7 +19,7 @@ const SCHEMA_TYPE: Record<string, string> = {
   learning_object: 'LearningResource', learning_resource: 'LearningResource',
 };
 const ROLE: Record<string, string> = { advisor: 'Người hướng dẫn', editor: 'Chủ biên', translator: 'Người dịch', contributor: 'Cộng tác' };
-const STATE = { on_shelf: 'Trên kệ', on_loan: 'Đang mượn', reserved: 'Đang giữ cho người khác' };
+const STATE = { on_shelf: 'Trên kệ', on_loan: 'Đang mượn', reserved: 'Đang giữ cho người khác', in_transit: 'Đang chuyển giữa các cơ sở' };
 const date = new Intl.DateTimeFormat('vi', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 const authors = ({ contributors }: Instance) => contributors.filter(({ role }) => role === 'author').map(({ name }) => name);

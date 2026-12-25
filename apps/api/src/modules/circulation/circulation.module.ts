@@ -4,7 +4,7 @@ import { sql } from '../../database/sql.js';
 
 export interface ItemState {
   readonly itemId: string;
-  readonly state: 'on_loan' | 'reserved';
+  readonly state: 'on_loan' | 'reserved' | 'in_transit';
   readonly dueAt: string | null;
 }
 
@@ -20,7 +20,10 @@ export class ItemStates {
          WHERE item_id = ANY (${itemIds}::uuid[]) AND returned_at IS NULL
         UNION ALL
         SELECT item_id, 'reserved', NULL FROM circulation.hold
-         WHERE item_id = ANY (${itemIds}::uuid[]) AND state = 'ready'`),
+         WHERE item_id = ANY (${itemIds}::uuid[]) AND state = 'ready'
+        UNION ALL
+        SELECT item_id, 'in_transit', NULL FROM circulation.transfer
+         WHERE item_id = ANY (${itemIds}::uuid[]) AND state IN ('requested','in_transit')`),
     );
   }
 }

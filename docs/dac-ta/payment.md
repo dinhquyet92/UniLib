@@ -88,6 +88,5 @@ Mục 1 đến 7. Bài thử: `apps/api/test/payment.test.ts`, `docs/database/ve
 
 - **Chưa thử thật:** chưa quét bằng ứng dụng ngân hàng, chưa có sao kê thật của ngân hàng nào, chưa có cổng thanh toán.
 - Đọc tệp `.xlsx`; tự lấy sao kê qua API ngân hàng.
-- Phần "Phí" ở trang tài khoản (thuộc mượn trả) vẫn chỉ nhắc nộp tại quầy.
 - Thời hạn giữ nội dung chuyển khoản (có thể chứa tên người chuyển): chờ quy định của trường.
 - Thư báo đã ghi nhận tiền.

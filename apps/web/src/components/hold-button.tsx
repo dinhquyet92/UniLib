@@ -33,6 +33,7 @@ export async function HoldButton({ instanceId, back, outcome }: { instanceId: st
               <select name="coSo">{options.map(({ id, name }) => <option key={id} value={id}>{nameOf(name)}</option>)}</select>
             </label>
           )}
+          {options.some(({ transfer }) => transfer) && <p className="muted">Cơ sở khác còn sách, thư viện sẽ chuyển tới nơi bạn chọn nhận.</p>}
           <button type="submit" className="button primary">
             Đặt trước{options.length === 1 && `, nhận tại ${nameOf(options[0]!.name)}`}
           </button>
