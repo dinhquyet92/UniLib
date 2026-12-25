@@ -145,3 +145,28 @@ Mọi thao tác ghi có nhật ký kiểm toán.
 3. Bảo lưu thì khoá tài khoản thư viện như nghỉ học, nhưng giữ tư cách.
 4. Tốt nghiệp là ngừng hoạt động. Trường muốn cựu sinh viên vẫn dùng thư viện thì xuất thêm dòng `cuu_sinh_vien`.
 5. Ngưỡng cầu dao 5%, theo [mục 4.4](../04-tich-hop.md#44-quản-lý-đào-tạo).
+
+## 10. Vận hành
+
+- Worker cần biến `SIS_DROP_DIR` và quyền đọc thư mục đó. Không đặt thì chỉ nhập bằng tay. API không cần biến này.
+- Mỗi trường một thư mục con, chủ sở hữu là tài khoản SFTP của trường đó; tài khoản này không được thấy thư mục trường khác.
+- Tệp là liên kết (symlink) bị từ chối: người đẩy tệp ghi được vào thư mục nên có thể trỏ sang tệp bí mật.
+
+## 11. Đã làm
+
+- Token máy ở `auth/`, API không nợ, màn hình khai hệ thống được hỏi.
+- `clearance.changed`, `readinglist.updated`, khai cho webhook.
+- Cổng `SisFeed`, bản đọc thư mục CSV, đồng bộ người học, lớp, danh sách lớp; cầu dao và duyệt; nhập tay người học.
+- Bộ đọc CSV và `CourseSync` của học liệu dùng lại sau cổng này; bài thử cũ của học liệu giữ nguyên.
+- Bài thử: `apps/api/test/machine.test.ts`, `apps/api/test/sis.test.ts`, `apps/admin/test/tinh-nang/dao-tao.mjs`. Trong bài thử, 60.000 người đọc, đối chiếu và ghi xong trong vài giây.
+
+## 12. Chưa làm
+
+- `ApiFeed`: chờ nhà trường cho tài liệu API của Quản lý đào tạo.
+- Kiểm `requests_per_s` theo máy gọi. Endpoint chưa giới hạn tốc độ.
+- Báo cho người có vai trò `sis_admin` khi một lần đồng bộ bị chặn; hiện phải mở màn hình mới thấy.
+
+## 13. Chưa kiểm tra được
+
+- Tệp xuất thật từ phần mềm Quản lý đào tạo, và phần mềm đó tự xin token `private_key_jwt`.
+- Máy chủ SFTP thật.
