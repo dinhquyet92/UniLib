@@ -89,7 +89,9 @@ Lúc có mạng, lượt bị từ chối hiện ngay ở kết quả quét như
 
 API chưa nhận giờ quét, nên ngày trả là **lúc đồng bộ**. Sách trả lúc mất mạng mà hôm sau mới đồng bộ có thể bị tính trễ và phạt oan. Bản này chỉ chỉ ra các lượt đó cho thủ thư miễn giảm. Hạn trả của lượt mượn cũng tính từ lúc đồng bộ, có lợi cho bạn đọc.
 
-**Đề xuất, chờ duyệt:** `POST checkins` nhận thêm `occurredAt`. Giờ máy quầy có thể sai hoặc bị chỉnh lùi để tránh phạt, nên cần chặn:
+**Người dùng chốt ngày 25/12/2026: giữ theo giờ đồng bộ**, quản lý miễn giảm bằng tay các lượt bị phạt oan. Phương án dưới đây chỉ để dành nếu sau này đổi ý.
+
+`POST checkins` nhận thêm `occurredAt`. Giờ máy quầy có thể sai hoặc bị chỉnh lùi để tránh phạt, nên cần chặn:
 
 1. Máy khách gửi thêm giờ hiện tại của nó. API tính độ lệch với giờ máy chủ và bù vào `occurredAt`. Lệch quá 5 phút thì vẫn nhận trả, nhưng tính theo giờ máy chủ và báo thủ thư.
 2. `occurredAt` không được ở tương lai, không trước lúc mượn, không lùi quá 3 ngày. Ngoài khoảng thì tính theo giờ máy chủ.
@@ -122,7 +124,7 @@ Mục 1 đến 6, 8, 9. Mã ở `apps/admin/src/lib/offline/`, `apps/admin/publi
 
 ## Chưa làm
 
-- `occurredAt` cho nhận trả (mục 7), chờ người dùng quyết.
+- `occurredAt` cho nhận trả (mục 7): đã chốt là không làm.
 - Gia hạn, thu phí khi mất mạng.
 - Nhật ký phía máy chủ chưa phân biệt lượt ghi lúc mất mạng với lượt thường. Bấm "Đã xử lý" chỉ xoá ở máy quầy, máy chủ không biết.
 
