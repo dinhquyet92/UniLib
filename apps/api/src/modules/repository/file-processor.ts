@@ -4,6 +4,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 
 /** Lỗi của chính tệp, do bộ xử lý báo. Mã khớp với apps/file-processor/processor.py. */
 export type ProcessProblem = 'password' | 'broken' | 'too_large' | 'still_active' | 'ocr_failed' | 'too_complex';
@@ -30,10 +31,15 @@ export interface Recognised extends Output {
   readonly skipped: number;
   readonly engine: string;
 }
+export interface Picture extends Output {
+  readonly mediaType: 'image/png' | 'image/webp';
+}
 export type Result<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly problem: ProcessProblem };
 
 export interface FileProcessor {
   clean(content: AsyncIterable<Buffer>, size: number, signal: AbortSignal): Promise<Result<Cleaned>>;
+  /** Vẽ lại ảnh nhận diện thành PNG hoặc WebP, cỡ theo loại. */
+  image(kind: string, content: Buffer, signal: AbortSignal): Promise<Result<Picture>>;
   /** Nhận tệp đã làm sạch. */
   ocr(cleaned: Output, signal: AbortSignal): Promise<Result<Recognised>>;
   dispose(output: Output): Promise<void>;
@@ -52,6 +58,7 @@ export interface SandboxSettings {
 }
 
 const CLEAN_MINUTES = 10;
+const IMAGE_MINUTES = 2;
 const MB = 1024 * 1024;
 /** Báo cáo gồm cả chữ của mọi trang: 2.000 trang × 20.000 ký tự là trần trên. */
 const MAX_REPORT = 160 * MB;
@@ -71,6 +78,12 @@ export class SandboxProcessor implements FileProcessor {
     return { ok: true, ...output, removed: (report.removed ?? {}) as Record<string, number>, needOcr: (report.needOcr ?? []) as number[] };
   }
 
+  async image(kind: string, content: Buffer, signal: AbortSignal): Promise<Result<Picture>> {
+    const result = await this.run('image', ['--kind', kind], Readable.from([content]), content.length, IMAGE_MINUTES, signal);
+    if (!result.ok) return result;
+    return { ok: true, ...result.output, mediaType: result.report.mediaType as Picture['mediaType'] };
+  }
+
   async ocr(cleaned: Output, signal: AbortSignal): Promise<Result<Recognised>> {
     const { cpus, ocrMaxPages, ocrMinutes } = this.settings;
     const args = ['--jobs', String(cpus), '--max-pages', String(ocrMaxPages)];
@@ -88,7 +101,7 @@ export class SandboxProcessor implements FileProcessor {
   }
 
   private async run(
-    mode: 'clean' | 'ocr', extra: string[], content: AsyncIterable<Buffer>, size: number, minutes: number, signal: AbortSignal,
+    mode: 'clean' | 'ocr' | 'image', extra: string[], content: AsyncIterable<Buffer>, size: number, minutes: number, signal: AbortSignal,
   ): Promise<{ ok: true; report: Record<string, unknown>; output: Output } | { ok: false; problem: ProcessProblem }> {
     signal.throwIfAborted();
     const { image, runtime, ociRuntime, cpus } = this.settings;

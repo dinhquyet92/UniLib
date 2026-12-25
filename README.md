@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** đang phát triển, giữa giai đoạn 1; đã chạy được trên máy phát triển, chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Mã hiện có gồm API, cổng web và ứng dụng thủ thư, đã có đăng nhập riêng cho từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, trang tài liệu, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), [trình đọc PDF online](#đọc-online), [biên mục](docs/02-chuc-nang.md#biên-mục-phần-đã-làm) và bài thử ranh giới giữa các trường. Thủ thư tự tải PDF lên và đặt quyền đọc [ngay trong trang sửa biểu ghi](docs/02-chuc-nang.md#bản-đọc-online-phần-đã-làm). Chưa có nộp luận văn và mượn trả bản in, chưa dùng thật được. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** phần mềm của giai đoạn 1 đến 3 đã viết xong, chạy được trên máy phát triển và đã kiểm bằng dữ liệu giả; chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Gồm đăng nhập riêng từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, kho số và [trình đọc PDF online](#đọc-online), OCR toàn văn, biên mục, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), nộp luận văn, học liệu theo học phần, mượn trả bản in (liên cơ sở, trạm tự mượn qua SIP2, kiểm kê, quầy khi mất mạng), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, đặt phòng, mua bổ sung, thống kê kiểm định và trợ lý AI. Lược đồ CSDL đã đóng băng: đổi lược đồ phải kèm migration. Chưa thử với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) nên chưa dùng thật được; liên trường và ứng dụng di động (giai đoạn 4) chưa làm. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -20,7 +20,7 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [8. Tương thích DSpace](docs/08-tuong-thich-dspace.md) | Hợp đồng kết nối với LMS, quyền đọc, kết quả xác nhận | Đội LMS, backend |
 | [9. Nhiều trường](docs/09-nhieu-truong.md) | Tách dữ liệu theo trường, nhận diện thương hiệu, thêm và gỡ một trường | Lãnh đạo, backend, DevOps |
 | [10. Liên thông hệ sinh thái](docs/10-lien-thong-he-sinh-thai.md) | SSO, đồng bộ người dùng, tra cứu chéo, LTI, OAI-PMH, SCORM với LMS | Backend, đội LMS |
-| [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà schema.sql, đề xuất chỉnh | Backend |
+| [11. Rà soát lược đồ](docs/11-ra-soat-schema.md) | Kết quả rà lược đồ CSDL, đề xuất chỉnh | Backend |
 | [12. Tiến độ](docs/12-tien-do.md) | Đã làm, chưa làm, việc tiếp theo, đang chờ ai | Mọi người, và AI làm tiếp ([quy tắc](AGENTS.md)) |
 | [13. Nộp và duyệt luận văn](docs/13-nop-duyet-luan-van.md) | Quy trình, quyền, API, màn hình, tiêu chí nghiệm thu | Thư viện, backend |
 | [14. Mượn trả bản in](docs/14-muon-tra.md) | Luật mượn, mượn, trả, gia hạn, đặt trước, phí, xác nhận không nợ: quy trình, quyền, API, màn hình | Thư viện, backend |
@@ -28,8 +28,12 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [16. OCR và tìm trong toàn văn](docs/16-ocr-toan-van.md) | Bộ xử lý tệp cách ly, OCR tiếng Việt, làm sạch PDF, chỉ mục trang | Backend, DevOps, thư viện |
 | [17. Tìm kiếm và nhập liệu](docs/17-tim-kiem-nhap-lieu.md) | Gợi ý khi gõ, lọc theo khoa, trích dẫn, nhập bảng tính kèm ZIP, nhận diện, bộ sưu tập | Backend, frontend, thủ thư |
 | [18. Các việc nhỏ còn nợ](docs/18-viec-nho-con-no.md) | Gỡ nhật ký cũ, hạn mức dung lượng, tài khoản chưa khớp, phân quyền và đăng nhập cho quản trị trường | Backend, frontend, quản trị trường |
+| [Quy trình làm song song](docs/quy-trinh-song-song.md) | Thêm tính năng ở đâu để không conflict, các bước tới lúc gộp | Mọi người viết mã |
+| [Kế hoạch giai đoạn 2 đến 4](docs/ke-hoach/giai-doan-2-4.md) | Thứ tự việc, chia thread, hợp đồng giữa các phần | Mọi người |
 
-Lược đồ CSDL: [`docs/database/schema.sql`](docs/database/schema.sql), kiểm tra bằng [`verify.sql`](docs/database/verify.sql).
+Tài liệu từng tính năng của giai đoạn 2 đến 4 nằm ở [`docs/dac-ta/`](docs/dac-ta), không đánh số; mỗi tệp có mục "Đã làm" và "Chưa làm". Kế hoạch cũ ở [`docs/ke-hoach/`](docs/ke-hoach).
+
+Lược đồ CSDL: [`docs/database/schema/`](docs/database/schema), mỗi module một tệp (đã đóng băng, đổi thì thêm [migration](docs/database/migrations/README.md)); kiểm tra ở [`docs/database/verify/`](docs/database/verify), chạy bằng `pnpm db:verify`.
 
 ## Chạy thử
 
@@ -47,7 +51,7 @@ docker compose up -d --wait
 pnpm test
 ```
 
-Bài thử tự tạo CSDL riêng từ `docs/database/schema.sql` rồi xoá. Để chạy cả bản build thật của API, cổng web, ứng dụng thủ thư và nơi phát tệp, từ lúc thủ thư nhập sách tới lúc bạn đọc tìm thấy và đọc online bằng trình duyệt thật (cần Chrome, hoặc đặt `CHROMIUM_PATH`):
+Bài thử tự tạo CSDL riêng từ `docs/database/schema/` rồi xoá. Để chạy cả bản build thật của API, cổng web, ứng dụng thủ thư và nơi phát tệp, từ lúc thủ thư nhập sách tới lúc bạn đọc tìm thấy và đọc online bằng trình duyệt thật (cần Chrome, hoặc đặt `CHROMIUM_PATH`):
 
 ```bash
 pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
@@ -89,8 +93,8 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/api/src/database/` | Cửa duy nhất tới CSDL: giao dịch gắn trường, SQL có tham số |
 | `apps/api/src/tenancy/` | Suy ra trường từ tên miền, ngữ cảnh trường, tác vụ nền |
 | `apps/api/src/auth/` | Kiểm token, nối tài khoản với hồ sơ, chặn mặc định mọi endpoint chưa khai báo quyền |
-| `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; mượn trả mới có phần đọc |
-| `apps/api/src/worker.ts` | Việc nền: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn, quét và cất tệp tải lên, tạo trước phân vùng nhật ký. Phải luôn có một worker chạy. Cần `OPENSEARCH_URL` |
+| `apps/api/src/modules/` | Nhận diện, danh mục, tìm kiếm, quyền đọc và phiên đọc, nạp tệp, trang đang đọc; học liệu, mượn trả, sự kiện và thông báo, đào tạo, thanh toán, đặt phòng, mua bổ sung, kiểm kê, tự mượn, thống kê, trợ lý AI. Mỗi module tự đăng ký ở `manifest.ts` |
+| `apps/api/src/worker.ts` | Chạy mọi việc nền mà các module khai bằng `@BackgroundJob`: cập nhật và dựng lại chỉ mục tìm kiếm, đóng lượt mượn số quá hạn, quét và cất tệp tải lên, tạo trước phân vùng nhật ký. Phải luôn có một worker chạy. Cần `OPENSEARCH_URL` |
 | `apps/api/src/ingest.ts` | Lệnh nạp PDF cho kỹ thuật viên, dùng chung đường xử lý với màn hình tải tệp |
 | `apps/api/src/export.ts` | Lệnh xuất sổ phí phạt và nhật ký của một trường đang rời đi ([quy trình](docs/09-nhieu-truong.md#96-thêm-khôi-phục-và-gỡ-một-trường)) |
 | `apps/api/src/modules/repository/` | Nhận tệp từng phần, quét virus, kiểm PDF, băm, cất vào kho; màn hình bản đọc online |
@@ -100,6 +104,8 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `apps/admin/` | Ứng dụng thủ thư (Next.js): biểu ghi, bản in, bản đọc online, nhập và xuất MARC. Tên miền riêng, bắt buộc xác thực hai bước |
 | `apps/web/` | Cổng bạn đọc (Next.js): trang chủ, tìm kiếm, trang tài liệu, trình đọc PDF, tài khoản, đăng nhập |
 | `apps/media-gateway/` | Phát tệp theo dải từ tên miền riêng, hỏi quyền API trước mỗi dải; phát tệp mở ở tên miền kho |
+| `apps/sip-bridge/`, `apps/file-processor/` | Cầu nối SIP2 cho trạm tự mượn; bộ xử lý tệp cách ly (OCR, làm sạch PDF) |
+| `ops/`, `tests/` | Đo đạc, sao lưu, migration, PgBouncer, bài thử tải và trợ năng |
 | `packages/storage/` | Cửa duy nhất tới SeaweedFS, tạo bucket và khoá cho từng trường |
 | `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng thủ thư |
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
@@ -108,4 +114,4 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy mỗi lần đẩy lên và mỗi pull request: bài thử API và cổng web, nạp `schema.sql` rồi chạy `verify.sql` trên PostgreSQL 18, và kiểm tra liên kết tương đối trong tài liệu Markdown. GitHub Actions có thể bị ngưng khi hết hạn mức; khi đó chạy lại các lệnh trong mục "Chạy thử" ở máy trước khi mở PR.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy mỗi lần đẩy lên và mỗi pull request: bài thử API và cổng web, nạp lược đồ rồi chạy `pnpm db:verify` trên PostgreSQL 18, và kiểm tra liên kết tương đối trong tài liệu Markdown. GitHub Actions có thể bị ngưng khi hết hạn mức, nên luôn chạy `pnpm kiem-tra` ở máy trước khi mở PR.

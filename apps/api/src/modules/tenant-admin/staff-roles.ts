@@ -1,8 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { RoleRegistry } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { audit, invalid } from '../catalog/public.js';
-import { ADMIN, isRole, ROLES } from './roles.js';
+
+export const ADMIN = 'tenant_admin';
 
 export interface GrantView {
   readonly id: string;
@@ -24,11 +26,14 @@ const refuse = (code: string, message: string) => new ConflictException({ code, 
  * được dữ liệu nghiệp vụ (docs/09, mục 9.5); mọi thay đổi vào nhật ký.
  */
 export class StaffRoles {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly roles: RoleRegistry,
+  ) {}
 
   view(me: string) {
     return this.db.transaction(async (tx) => ({
-      roles: Object.entries(ROLES).map(([role, info]) => ({ role, ...info })),
+      roles: this.roles.list(),
       libraries: await tx.query<{ id: string; name: Record<string, string> }>(sql`SELECT id, name FROM iam.library ORDER BY code`),
       grants: await this.grants(tx, me, null),
     }));
@@ -49,10 +54,11 @@ export class StaffRoles {
     const errors: Record<string, string> = {};
     const code = cleanCode(input.code);
     if (!code) errors.code = 'Hãy nhập mã cán bộ hoặc sinh viên';
-    if (!isRole(input.role)) errors.role = 'Hãy chọn vai trò';
+    const known = this.roles.get(input.role);
+    if (!known) errors.role = 'Hãy chọn vai trò';
     const libraryId = input.libraryId === null || input.libraryId === undefined || input.libraryId === '' ? null : String(input.libraryId);
     if (libraryId && !/^[0-9a-f-]{36}$/.test(libraryId)) errors.libraryId = 'Cơ sở không đúng';
-    if (libraryId && isRole(input.role) && !ROLES[input.role].perLibrary) errors.libraryId = 'Vai trò này luôn áp dụng cho cả trường';
+    if (libraryId && known && !known.perLibrary) errors.libraryId = 'Vai trò này luôn áp dụng cho cả trường';
     const expiresOn = input.expiresOn === null || input.expiresOn === undefined || input.expiresOn === '' ? null : String(input.expiresOn);
     if (expiresOn && !/^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) errors.expiresOn = 'Ngày hết hạn không đúng';
     if (Object.keys(errors).length) throw invalid(errors);
@@ -86,17 +92,24 @@ export class StaffRoles {
   revoke(id: string, me: string): Promise<void> {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException();
     return this.db.transaction(async (tx) => {
+      // Vai trò của một dòng không đổi, nên đọc trước không khoá để biết phải khoá những gì.
+      const [seen] = await tx.query<{ role: string }>(sql`SELECT role FROM iam.role_grant WHERE id = ${id}`);
+      if (!seen) throw new NotFoundException();
+      // Thu hồi quyền quản trị: khoá mọi dòng quản trị còn hiệu lực cùng dòng đích, trong MỘT câu và theo thứ tự id.
+      // Khoá dòng đích trước rồi mới tới các dòng khác thì hai người thu hồi của nhau cùng lúc sẽ khoá chết.
+      const others =
+        seen.role === ADMIN
+          ? (
+              await tx.query<{ id: string }>(sql`
+                SELECT g.id FROM iam.role_grant g JOIN iam.person p ON p.id = g.person_id
+                 WHERE g.role = ${ADMIN} AND (g.id = ${id} OR ((g.expires_at IS NULL OR g.expires_at > now()) AND p.status = 'active'))
+                 ORDER BY g.id FOR UPDATE OF g`)
+            ).filter((g) => g.id !== id).length
+          : null;
       const [row] = await tx.query<{ personId: string; role: string; libraryId: string | null; expiresAt: string | null }>(sql`
         SELECT person_id AS "personId", role, library_id AS "libraryId", expires_at AS "expiresAt" FROM iam.role_grant WHERE id = ${id} FOR UPDATE`);
-      if (!row) throw new NotFoundException();
-      if (row.role === ADMIN) {
-        // Khoá mọi dòng quản trị trường: hai người cùng thu hồi của nhau thì vẫn còn ít nhất một người.
-        const [left] = await tx.query<{ n: number }>(sql`
-          SELECT count(*)::int AS n FROM (SELECT 1 FROM iam.role_grant g JOIN iam.person p ON p.id = g.person_id
-           WHERE g.role = ${ADMIN} AND g.id <> ${id} AND (g.expires_at IS NULL OR g.expires_at > now()) AND p.status = 'active'
-           FOR UPDATE OF g) x`);
-        if (!left?.n) throw refuse('last_admin', 'Đây là quản trị trường cuối cùng còn hiệu lực. Hãy cấp cho người khác trước rồi mới thu hồi.');
-      }
+      if (!row) throw new NotFoundException(); // người khác vừa thu hồi trong lúc chờ khoá
+      if (others === 0) throw refuse('last_admin', 'Đây là quản trị trường cuối cùng còn hiệu lực. Hãy cấp cho người khác trước rồi mới thu hồi.');
       await tx.query(sql`DELETE FROM iam.role_grant WHERE id = ${id}`);
       await audit(tx, me, 'iam.role.revoked', row.personId, { role: row.role, libraryId: row.libraryId, expiresAt: row.expiresAt });
     });

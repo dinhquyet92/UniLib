@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { Reader, Refused } from '../../../../components/reader';
+import { me } from '../../../../lib/auth';
 import { readingObject, readingPosition } from '../../../../lib/reading-api';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -22,7 +23,9 @@ export default async function ReaderPage({ params, searchParams }: Props) {
   const object = await find(id);
   if (!object) notFound();
   const title = object.title ?? 'Tài liệu đã gỡ';
-  const back = object.title ? `/vi/tai-lieu/${object.instanceId}` : '/vi/tim-kiem';
+  // Đọc thử khi duyệt luận văn: tài liệu chưa công bố nên chưa có trang tài liệu để quay về.
+  const back = object.reviewing ? '/tai-khoan/luan-van' : object.title ? `/vi/tai-lieu/${object.instanceId}` : '/vi/tim-kiem';
   if (!object.allow) return <Refused reading={object} title={title} id={id} back={back} />;
-  return <Reader id={id} title={title} label={object.label} back={back} page={start ?? (await readingPosition(id))} find={lookFor} />;
+  const notes = !object.reviewing && (await me())?.kind === 'member';
+  return <Reader notes={notes} id={id} title={title} label={object.label} back={back} page={start ?? (await readingPosition(id))} find={lookFor} />;
 }

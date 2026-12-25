@@ -200,8 +200,7 @@ Cổng bạn đọc và ứng dụng thủ thư đọc bản đang dùng ở m�
 Kiểm ở API trước khi ghi: tên tiếng Việt bắt buộc, tối đa 200 ký tự; màu đúng `#rrggbb`; email, trang web đúng dạng; không nhận HTML.
 Mọi thao tác ghi nhật ký `platform.brand.*`.
 
-**Chưa làm.** Tải logo, biểu tượng trình duyệt và ảnh trang chủ: cần chuyển SVG sang PNG và WebP sau khi quét
-([mục 5.4](05-bao-mat.md#54-xử-lý-tệp-nộp)) rồi phát từ tên miền kho. Cổng vẫn dùng huy hiệu vẽ sẵn tô theo màu của trường.
+Tải logo, biểu tượng trình duyệt và ảnh trang chủ: xem [tồn đọng giai đoạn 1](dac-ta/ton-dong-gd1.md#logo-biểu-tượng-ảnh-trang-chủ).
 
 **Nghiệm thu.** Quản trị trường lưu nháp, xem thử, công bố, dùng lại bản cũ; cổng đổi màu ở lần mở sau; màu kém tương phản không công bố
 được kể cả khi gọi thẳng API; `cataloger`, `admin`, `support` và người trường khác bị từ chối.

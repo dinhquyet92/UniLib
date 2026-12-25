@@ -14,12 +14,13 @@ it('Mã nghiệp vụ không chạm thẳng vào kết nối CSDL', () => {
   expect(offenders).toEqual([]);
 });
 
+// Phần công khai: public.ts, hoặc public/<chủ đề>.ts cho phần thêm sau, để nhiều nhánh không cùng sửa một tệp.
 it('Module này không import phần bên trong của module khác', () => {
   const offenders = sources.flatMap(({ file, text }) => {
     const own = /^modules\/([^/]+)\//.exec(file)?.[1];
     if (!own) return [];
     return [...text.matchAll(/from ['"]\.\.\/(?:\.\.\/modules\/)?([\w-]+)\/([^'"]+)['"]/g)]
-      .filter(([, other, path]) => other !== own && path !== 'public.js')
+      .filter(([, other, path]) => other !== own && !/^public(\/[\w-]+)?\.js$/.test(path!))
       .map((match) => `${file}: ${match[0]}`);
   });
   expect(offenders).toEqual([]);

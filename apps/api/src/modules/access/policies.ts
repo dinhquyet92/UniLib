@@ -73,7 +73,8 @@ export class Policies {
         await tx.query(sql`
           UPDATE access.licence
              SET name = ${settings.licenceName}, basis = ${settings.basis}, allow_download = ${settings.allowDownload},
-                 concurrent_limit = ${settings.concurrentLimit}, valid = daterange(${settings.validFrom}::date, ${settings.validUntil}::date)
+                 concurrent_limit = ${settings.concurrentLimit}, valid = daterange(${settings.validFrom}::date, ${settings.validUntil}::date),
+                 allow_ai = ${settings.allowAi}
            WHERE id = ${licence}`);
       }
       await tx.query(sql`
@@ -120,7 +121,7 @@ async function load(tx: Tx, by: { instanceId: string } | { objectId: string }, l
     SELECT p.digital_object_id AS "objectId", p.licence_id AS "licenceId", p.version, cardinality(p.course_ids) AS courses,
            p.level, l.name AS "licenceName", l.basis, l.allow_download AS "allowDownload", l.concurrent_limit AS "concurrentLimit",
            lower(l.valid)::text AS "validFrom", upper(l.valid)::text AS "validUntil", p.affiliations,
-           p.onsite_only AS "onsiteOnly", p.embargo_until::text AS "embargoUntil"
+           p.onsite_only AS "onsiteOnly", p.embargo_until::text AS "embargoUntil", l.allow_ai AS "allowAi"
       FROM access.policy p
       JOIN access.licence l ON (l.tenant_id, l.id) = (p.tenant_id, p.licence_id)
       JOIN repository.digital_object o ON (o.tenant_id, o.id) = (p.tenant_id, p.digital_object_id)
@@ -129,13 +130,13 @@ async function load(tx: Tx, by: { instanceId: string } | { objectId: string }, l
 
 const settingsOf = ({ objectId: _o, licenceId: _l, version: _v, courses: _c, ...settings }: Row): PolicySettings => settings;
 
-/** from: chép phần màn hình không sửa (số hợp đồng, quyền in, quyền dùng cho AI) từ giấy phép cũ. */
+/** from: chép phần màn hình không sửa (số hợp đồng, quyền in) từ giấy phép cũ. */
 async function insertLicence(tx: Tx, settings: PolicySettings, from: string | null = null): Promise<string> {
   const [row] = await tx.query<{ id: string }>(sql`
     INSERT INTO access.licence (name, basis, allow_download, concurrent_limit, valid, document_ref, allow_print, allow_ai)
     SELECT ${settings.licenceName}, ${settings.basis}, ${settings.allowDownload}, ${settings.concurrentLimit}::int,
            daterange(${settings.validFrom}::date, ${settings.validUntil}::date),
-           old.document_ref, coalesce(old.allow_print, false), coalesce(old.allow_ai, false)
+           old.document_ref, coalesce(old.allow_print, false), ${settings.allowAi}
       FROM (SELECT 1) one LEFT JOIN access.licence old ON old.id = ${from}::uuid
     RETURNING id`);
   if (!row) throw new Error('Không ghi được giấy phép');

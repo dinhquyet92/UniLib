@@ -1,5 +1,5 @@
 -- Tạo trường đầu tiên cùng nhận diện mặc định: phong cách A "học thuật, trang trọng"
--- mà nhà trường đã chọn. Chạy bằng tài khoản quản trị, sau schema.sql:
+-- mà nhà trường đã chọn. Chạy bằng tài khoản quản trị, sau `pnpm db:apply`:
 --
 --   psql -v ON_ERROR_STOP=1 -v ma=truong1 -v ten='Trường Đại học ...' \
 --        -v ten_mien=lib.truong.edu.vn -f docs/database/seed-truong-dau-tien.sql

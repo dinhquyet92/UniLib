@@ -73,7 +73,7 @@ const REQUIREMENTS: Record<string, Requirement> = {
   '': 'required', giao_trinh: 'textbook', textbook: 'textbook', bat_buoc: 'required', required: 'required',
   tham_khao: 'recommended', recommended: 'recommended',
 };
-const pick = <T>(map: Record<string, T>, raw: string): T | undefined => {
+export const pick = <T>(map: Record<string, T>, raw: string): T | undefined => {
   const key = columnKey(raw);
   return Object.hasOwn(map, key) ? map[key] : undefined;
 };
@@ -81,7 +81,7 @@ const pick = <T>(map: Record<string, T>, raw: string): T | undefined => {
 const CODE = /^[\p{L}\p{N}._\-/]{1,50}$/u;
 
 /** Đọc từng dòng: lỗi của dòng nào gắn với dòng đó, dòng khác vẫn dùng được. */
-function each<T>(rows: readonly CsvRow[], build: (cell: (name: string) => string, problem: Problems) => T | null): FeedLine<T>[] {
+export function each<T>(rows: readonly CsvRow[], build: (cell: (name: string) => string, problem: Problems) => T | null): FeedLine<T>[] {
   return rows.map(({ line, cells }) => {
     const problem = new Problems();
     const record = build((name) => cells[name] ?? '', problem);
@@ -89,7 +89,7 @@ function each<T>(rows: readonly CsvRow[], build: (cell: (name: string) => string
   });
 }
 
-class Problems {
+export class Problems {
   readonly errors: string[] = [];
   readonly warnings: string[] = [];
   need(value: string, label: string): string {

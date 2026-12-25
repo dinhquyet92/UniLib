@@ -14,8 +14,9 @@ import { Database } from '../src/database/database.js';
 import { decide, type Resource } from '../src/modules/access/decide.js';
 import { Policies, statusFor } from '../src/modules/access/policies.js';
 import { parsePolicy } from '../src/modules/access/public.js';
+import { findJobs } from '../src/jobs/background-job.js';
+import { JobRunner } from '../src/jobs/job-runner.js';
 import { Ingestion } from '../src/modules/repository/ingestion.js';
-import { UploadWorker } from '../src/modules/repository/upload-worker.js';
 import { VirusScanner } from '../src/modules/repository/virus-scanner.js';
 import { createPool } from '../src/database/pool.js';
 import { TenantContext } from '../src/tenancy/tenant-context.js';
@@ -421,20 +422,20 @@ describe('Đứt giữa chừng', () => {
     const { server, port } = await silentServer();
     // Worker có tài khoản riêng: API không đi qua mọi trường được.
     const pool = createPool({ url: inject('workerUrl'), max: 1 });
-    const make = (clamdPort: number) => new UploadWorker(new TenantRunner(new TenantDirectory(pool), app.get(TenantContext)),
-      new Ingestion(app.get(Database), app.get(TenantContext), kho, new VirusScanner('127.0.0.1', clamdPort), app.get(Policies, { strict: false })));
+    const make = (clamdPort: number) => new JobRunner(new TenantRunner(new TenantDirectory(pool), app.get(TenantContext)),
+      findJobs([new Ingestion(app.get(Database), app.get(TenantContext), kho, new VirusScanner('127.0.0.1', clamdPort), app.get(Policies, { strict: false }))]));
     const stuck = make(port); // máy quét nhận tệp rồi im lặng
     stuck.start();
     await expect.poll(async () => (await row(sent.id)).state, { timeout: 10_000 }).toBe('scanning');
     const at = performance.now();
-    await stuck.onModuleDestroy();
+    await stuck.stop();
     expect(performance.now() - at).toBeLessThan(3_000);
     expect(await row(sent.id)).toMatchObject({ state: 'queued', attempts: 0, problem: null });
     server.close();
     const next = make(3310);
     next.start();
     await expect.poll(async () => (await row(sent.id)).state, { timeout: 15_000 }).toBe('done');
-    await next.onModuleDestroy();
+    await next.stop();
     await pool.end();
   });
 });
@@ -544,7 +545,7 @@ it('Câu "ai đọc được" trên màn hình thủ thư không bao giờ trái
   const today = '2027-03-10';
   const base: Resource = {
     published: true, level: 'open', hasFile: true, licenceFrom: null, licenceUntil: null, embargoUntil: null, affiliations: null, courseIds: null,
-    onsiteOnly: false, allowDownload: false, copies: { limit: 1, inUse: 1, mine: false },
+    onsiteOnly: false, reviewing: false, allowDownload: false, copies: { limit: 1, inUse: 1, mine: false },
   };
   const pick = <K extends keyof Resource>(key: K, ...values: Resource[K][]) => values.map((value) => ({ [key]: value }));
   let combos: Partial<Resource>[] = [{}];

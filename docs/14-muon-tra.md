@@ -33,7 +33,7 @@ Nhóm bạn đọc lấy từ `iam.affiliation` còn hiệu lực hôm nay. Mộ
 | `max_debt` | Nợ vượt mức này thì không mượn, không gia hạn được | 0 (còn nợ là chặn) |
 | `lost_fee` | Phí mất sách gợi ý; thủ thư sửa được từng lần | 0 (thủ thư nhập theo giá bìa) |
 
-**Hạn trả** là 23:59:59 theo múi giờ của cơ sở (`iam.library.timezone`), sau đúng `loan_days` ngày. Chưa tránh ngày nghỉ lễ (mục 14.9).
+**Hạn trả** là 23:59:59 theo múi giờ của cơ sở (`iam.library.timezone`), sau đúng `loan_days` ngày. Rơi vào ngày nghỉ thì lùi sang ngày mở cửa kế tiếp.
 
 **Luật được chụp lại** vào `loan.rule_snapshot` lúc mượn. Sửa luật không đổi hạn trả, số lần gia hạn hay mức phạt của lượt đang mở.
 
@@ -102,7 +102,7 @@ Bạn đọc **không nợ** khi: không còn lượt mượn mở và số dư 
 
 ## 14.4. Ẩn danh lịch sử
 
-Đúng [mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân): lượt mượn đã trả quá 90 ngày, của người hết nợ, được bỏ liên kết tới người (`person_id = NULL`). Việc nền chạy mỗi 10 phút cùng lượt dọn phiên đọc. Sổ phí vẫn giữ `person_id` vì là chứng từ kế toán. Lựa chọn "giữ lịch sử mượn của tôi" chưa làm.
+Đúng [mục 3.4](03-du-lieu.md#34-vòng-đời-dữ-liệu-cá-nhân): lượt mượn đã trả quá 90 ngày, của người hết nợ, được bỏ liên kết tới người (`person_id = NULL`). Việc nền chạy mỗi 10 phút cùng lượt dọn phiên đọc. Sổ phí vẫn giữ `person_id` vì là chứng từ kế toán. Bạn đọc chọn giữ lịch sử thì không bị ẩn danh.
 
 ## 14.5. API
 
@@ -143,14 +143,14 @@ Sự kiện ghi vào `platform.outbox` cùng giao dịch: `loan.created`, `loan.
 
 ## 14.6. Dữ liệu
 
-Thêm vào cuối `schema.sql`, mục "MƯỢN TRẢ (giai đoạn 2)":
+Nằm ở `docs/database/schema/40-circulation.sql`:
 
 - `circulation.rule`: thêm `max_holds`, `hold_pickup_days`, `max_debt`, `lost_fee`.
 - `circulation.loan`: thêm `outcome` (`returned`, `lost`), bắt buộc có khi đã đóng.
 - `circulation.ledger`: thêm `note` (lý do miễn giảm); chỉ mục `one_fine_per_loan`.
 - Trigger `hold_ready_not_on_loan`: không đặt `ready` cho cuốn đang có lượt mượn mở. Trigger `loan_not_held_for_other`: không mở lượt mượn cho cuốn đang giữ cho người khác. Hai trigger khoá cùng một thứ tự (dòng `catalog.item`) nên không lọt khi hai giao dịch đến cùng lúc.
 
-Mỗi điểm có kiểm tra trong `verify.sql`.
+Mỗi điểm có kiểm tra trong `docs/database/verify/40-circulation.sql`.
 
 ## 14.7. Màn hình
 
@@ -182,15 +182,13 @@ Mọi thao tác dùng được bằng bàn phím; ô quét giữ tiêu điểm s
 
 ## 14.9. Đã làm và chưa làm
 
-Đã làm: mọi mục ở 14.2 tới 14.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 14.8 có ít nhất một bài), 6 kiểm tra trong `verify.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
+Lịch nghỉ, ghi đè chặn có người duyệt, giữ lịch sử mượn, nút đặt trước hộ, mượn liên cơ sở và các cổng cho module khác đã làm sau đó, xem [mượn trả nâng cao](dac-ta/circulation-nang-cao.md).
 
-Thủ thư đặt trước hộ bạn đọc mới có API (`POST circulation/holds`), chưa có nút trên màn hình quầy.
+Đã làm: mọi mục ở 14.2 tới 14.7 trừ những dòng dưới đây. Mã ở `apps/api/src/modules/circulation`, `apps/api/src/modules/catalog/desk-catalog.ts`, `apps/admin/src/app/quay`, `apps/web/src/app/tai-khoan` và `apps/web/src/components/hold-button.tsx`. Bài thử: `apps/api/test/circulation.test.ts` (21 bài, mỗi tiêu chí ở 14.8 có ít nhất một bài), 6 kiểm tra trong `docs/database/verify/40-circulation.sql`, và luồng trình duyệt `apps/admin/test/muon-tra.mjs` trong `scripts/thu-chay.sh`.
 
 Chưa làm:
 
 - API không nợ cho hệ thống Quản lý đào tạo (`GET /v1/patrons/{code}/clearance`, xác thực máy–máy `clearance:read`). Cần thêm kiểu token máy vào phần đăng nhập dùng chung; đợi biết hệ thống đào tạo gọi bằng gì.
 - Cổng thanh toán, VietQR. Thông báo email, Zalo khi sắp đến hạn, sách đã về (đã ghi sự kiện, chưa gửi).
-- Lịch nghỉ lễ khi tính hạn trả; mượn liên cơ sở (đặt ở cơ sở này, nhận cuốn của cơ sở khác).
-- Ghi đè chặn tại quầy (cho mượn dù còn nợ) có người duyệt; chế độ mất mạng; RFID, SIP2; kiểm kê.
-- Lựa chọn "giữ lịch sử mượn của tôi".
+- Chế độ mất mạng; RFID, SIP2; kiểm kê.
 - Chưa đo tốc độ quầy với dữ liệu cỡ thật (mục tiêu API dưới 300 ms mỗi cuốn). Chưa thử với đầu đọc mã vạch thật và máy in phiếu.

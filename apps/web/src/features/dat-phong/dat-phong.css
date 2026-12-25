@@ -1,0 +1,7 @@
+/* Đặt phòng (docs/dac-ta/phong-ghi-chu.md). */
+.rooms { margin: 0; padding: 0; list-style: none; }
+.rooms > li { padding: 20px 0; border-top: 1px solid var(--line); }
+.rooms h3 { margin-bottom: 4px; }
+.slot-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; margin-top: 12px; }
+.slot-form label { display: grid; gap: 6px; font-weight: 600; }
+.slot-form input { min-height: 46px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: #fff; }

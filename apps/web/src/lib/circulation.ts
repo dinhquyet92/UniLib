@@ -10,14 +10,18 @@ export interface MyLoan {
 }
 export interface MyHold {
   id: string; title: string; instanceId: string; state: 'waiting' | 'ready'; pickupUntil: string | null; library: Record<string, string>; position: number | null;
+  inTransit: boolean;
 }
+export interface PastLoan { id: string; title: string; instanceId: string; checkedOutAt: string; returnedAt: string; outcome: 'returned' | 'lost' }
 export interface MyCirculation {
+  keepHistory: boolean;
+  history: PastLoan[];
   loans: MyLoan[];
   holds: MyHold[];
   balance: number;
   ledger: { id: string; kind: string; amount: number; createdAt: string; title: string | null; receipt: string | null; note: string | null }[];
 }
-export interface HoldOption { id: string; name: Record<string, string>; copies: number; available: number; canHold: boolean }
+export interface HoldOption { id: string; name: Record<string, string>; copies: number; available: number; canHold: boolean; transfer?: boolean }
 
 /** Sách đang mượn, đặt trước và phí của người đang đăng nhập. null: chưa đăng nhập hoặc không phải bạn đọc của trường. */
 export async function myCirculation(): Promise<MyCirculation | null> {
@@ -93,11 +97,13 @@ export const OUTCOMES: Record<string, string> = {
   no_renewals_left: 'Đã hết số lần gia hạn.',
   overdue: 'Sách đã quá hạn nên không gia hạn được. Hãy trả sách tại quầy.',
   on_hold: 'Có người đang chờ tài liệu này nên không gia hạn được.',
-  has_debt: 'Bạn còn nợ phí, hãy nộp tại quầy thư viện trước.',
+  has_debt: 'Bạn còn nợ phí, hãy nộp trước rồi thử lại. Xem mục Phí ở trang Tài khoản.',
   patron_inactive: 'Hồ sơ của bạn đang bị khoá. Hãy liên hệ quầy thư viện.',
   no_affiliation: 'Thẻ của bạn đã hết hạn. Hãy liên hệ quầy thư viện.',
   no_rule: 'Thư viện chưa mở mượn cho trường hợp này. Hãy hỏi quầy thư viện.',
   not_open: 'Đặt trước này đã đóng.',
+  history_on: 'Từ nay thư viện giữ lịch sử mượn của bạn. Chỉ bạn xem được.',
+  history_off: 'Đã ngừng giữ lịch sử. Lượt đã trả quá 90 ngày sẽ không còn gắn với bạn.',
   not_found: 'Không còn tìm thấy mục này.',
   login: 'Hãy đăng nhập lại rồi thử lần nữa.',
   error: 'Chưa làm được, hãy thử lại sau ít phút.',

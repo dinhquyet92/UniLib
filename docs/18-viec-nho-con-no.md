@@ -17,7 +17,7 @@ bộ sưu tập (đã làm ở tài liệu 13 về tìm kiếm và nhập liệu
   và thử lại sau 10 phút. Trong 1 giây chờ đó, thao tác ghi nhật ký mới cũng phải chờ theo.
 - Worker gọi ngay sau `ensure_audit_partitions()`, lúc khởi động và mỗi 6 giờ.
 
-**Giả định:** 24 tháng là thời hạn đề xuất, chưa có bộ phận pháp chế duyệt. Thời hạn nằm trong hàm, đổi thì sửa `schema.sql`.
+**Giả định:** 24 tháng là thời hạn đề xuất, chưa có bộ phận pháp chế duyệt. Thời hạn nằm trong hàm, đổi thì sửa `docs/database/schema/15-platform.sql`.
 
 ## 18.2. Hạn mức dung lượng theo trường
 
@@ -83,7 +83,7 @@ với màn hình nhận diện ở tài liệu 13) làm ở ứng dụng thủ t
 **Phân quyền.** Bảng người đang có vai trò (người, vai trò, phạm vi, hạn, người cấp) và biểu mẫu cấp:
 
 - Nhập đúng mã cán bộ hoặc sinh viên, bấm Tra để thấy tên trước khi cấp.
-- Chọn vai trò trong danh sách có sẵn ([`roles.ts`](../apps/api/src/modules/tenant-admin/roles.ts)), kèm một câu nói vai trò làm được gì.
+- Chọn vai trò trong danh sách có sẵn (mỗi module khai vai trò của mình ở `manifest.ts`, [`RoleRegistry`](../apps/api/src/auth/roles.ts) gom lại), kèm một câu nói vai trò làm được gì.
   Biên mục và quầy mượn trả giới hạn được trong một cơ sở; các vai trò khác luôn cho cả trường.
 - Hạn (không bắt buộc): hết ngày đó theo giờ Việt Nam thì mất quyền, trong vòng 10 năm. Dùng cho người hỗ trợ kỹ thuật tạm thời.
 - **Không tự cấp vai trò cho chính mình**, nên quản trị trường không tự mở được dữ liệu nghiệp vụ. Hai quản trị trường cấp cho nhau thì vẫn

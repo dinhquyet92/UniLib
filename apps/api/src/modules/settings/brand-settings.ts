@@ -14,14 +14,21 @@ export interface BrandFields {
   readonly corner: 'square' | 'soft' | 'round';
   readonly contact: { readonly address?: string; readonly phone?: string; readonly email?: string; readonly website?: string };
 }
-type Row = BrandFields & { version: number; status: string; publishedAt: string | null; createdBy: string | null };
+/** Mã ảnh ở platform.brand_image; null là dùng hình mặc định. */
+export interface BrandImageKeys {
+  readonly logo: string | null;
+  readonly favicon: string | null;
+  readonly hero: string | null;
+}
+type Row = BrandFields & BrandImageKeys & { version: number; status: string; publishedAt: string | null; createdBy: string | null };
+const imagesOf = ({ logo, favicon, hero }: Row): BrandImageKeys => ({ logo, favicon, hero });
 
 /** Nền và chữ mà ràng buộc brand_readable của CSDL dùng. Hai nơi phải giống nhau. */
 export const ON_PRIMARY = '#ffffff';
 export const ON_ACCENT = '#23181a';
 export const MIN_CONTRAST = 4.5;
 
-/** Độ tương phản WCAG 2, cùng công thức với platform.contrast() trong schema.sql. */
+/** Độ tương phản WCAG 2, cùng công thức với platform.contrast() trong docs/database/schema/15-platform.sql. */
 export function contrast(a: string, b: string): number {
   const luminance = (hex: string) =>
     [0, 1, 2].reduce((sum, i) => {
@@ -71,8 +78,42 @@ export class BrandSettings {
           INSERT INTO platform.brand (version, school_name, library_name, primary_color, accent_color, heading_font, corner, contact, created_by)
           VALUES (${version}, ${JSON.stringify(fields.schoolName)}, ${JSON.stringify(fields.libraryName)}, ${fields.primaryColor},
                   ${fields.accentColor}, ${fields.headingFont}, ${fields.corner}, ${JSON.stringify(fields.contact)}, ${actor})`);
+        await copyImages(tx);
       }
       await audit(tx, actor, 'platform.brand.save_draft', 'brand', { fields });
+      return this.read(tx);
+    });
+  }
+
+  /** Gắn ảnh đã vẽ lại vào bản nháp (imageId null: về hình mặc định). Chưa có nháp thì chép từ bản đang dùng. */
+  setImage(body: Record<string, unknown>, user: Principal) {
+    const actor = actorOf(user);
+    const { kind, imageId } = body;
+    if (kind !== 'logo' && kind !== 'favicon' && kind !== 'hero') throw invalid({ kind: 'Loại ảnh không đúng' });
+    if (imageId !== null && typeof imageId !== 'string') throw invalid({ imageId: 'Thiếu mã ảnh' });
+    return this.db.transaction(async (tx) => {
+      const rows = await this.lockAll(tx);
+      if (imageId !== null) {
+        const [image] = await tx.query(sql`
+          SELECT 1 FROM platform.brand_image WHERE id::text = ${imageId} AND kind = ${kind} AND state = 'done'`);
+        if (!image) throw invalid({ imageId: 'Ảnh này chưa xử lý xong hoặc không đúng loại' });
+      }
+      if (!rows.some(({ status }) => status === 'draft')) {
+        if (!rows.some(({ status }) => status === 'published')) throw new NotFoundException();
+        const version = Math.max(...rows.map((row) => row.version)) + 1;
+        await tx.query(sql`
+          INSERT INTO platform.brand (version, school_name, library_name, primary_color, accent_color, heading_font, corner, contact, created_by)
+          SELECT ${version}, school_name, library_name, primary_color, accent_color, heading_font, corner, contact, ${actor}
+            FROM platform.brand WHERE status = 'published'`);
+        await copyImages(tx);
+      }
+      await tx.query(sql`
+        UPDATE platform.brand
+           SET logo_key = CASE WHEN ${kind} = 'logo' THEN ${imageId} ELSE logo_key END,
+               favicon_key = CASE WHEN ${kind} = 'favicon' THEN ${imageId} ELSE favicon_key END,
+               hero_key = CASE WHEN ${kind} = 'hero' THEN ${imageId} ELSE hero_key END
+         WHERE status = 'draft'`);
+      await audit(tx, actor, 'platform.brand.set_image', 'brand', { kind, imageId });
       return this.read(tx);
     });
   }
@@ -122,7 +163,7 @@ export class BrandSettings {
   private lockAll(tx: Tx): Promise<Row[]> {
     return tx.query<Row>(sql`
       SELECT version, status, published_at AS "publishedAt", school_name AS "schoolName", library_name AS "libraryName",
-             primary_color AS "primaryColor", accent_color AS "accentColor", heading_font AS "headingFont", corner, contact,
+             primary_color AS "primaryColor", accent_color AS "accentColor", heading_font AS "headingFont", corner, contact, logo_key AS logo, favicon_key AS favicon, hero_key AS hero,
              (SELECT full_name FROM iam.person p WHERE (p.tenant_id, p.id) = (b.tenant_id, b.created_by)) AS "createdBy"
         FROM platform.brand b ORDER BY version FOR UPDATE`);
   }
@@ -130,14 +171,14 @@ export class BrandSettings {
   private async read(tx: Tx) {
     const rows = await tx.query<Row>(sql`
       SELECT version, status, published_at AS "publishedAt", school_name AS "schoolName", library_name AS "libraryName",
-             primary_color AS "primaryColor", accent_color AS "accentColor", heading_font AS "headingFont", corner, contact,
+             primary_color AS "primaryColor", accent_color AS "accentColor", heading_font AS "headingFont", corner, contact, logo_key AS logo, favicon_key AS favicon, hero_key AS hero,
              (SELECT full_name FROM iam.person p WHERE (p.tenant_id, p.id) = (b.tenant_id, b.created_by)) AS "createdBy"
         FROM platform.brand b ORDER BY version DESC LIMIT 50`);
     const published = rows.find(({ status }) => status === 'published');
     const draft = rows.find(({ status }) => status === 'draft');
     return {
-      published: published ? { version: published.version, ...fieldsOf(published) } : null,
-      draft: draft ? { version: draft.version, token: tokenOf(draft), ...fieldsOf(draft), problems: readability(draft) } : null,
+      published: published ? { version: published.version, ...fieldsOf(published), images: imagesOf(published) } : null,
+      draft: draft ? { version: draft.version, token: tokenOf(draft), ...fieldsOf(draft), images: imagesOf(draft), problems: readability(draft) } : null,
       history: rows
         .filter(({ status }) => status !== 'draft')
         .map(({ version, status, publishedAt, createdBy, primaryColor, accentColor, schoolName }) => ({
@@ -146,6 +187,14 @@ export class BrandSettings {
       rules: { onPrimary: ON_PRIMARY, onAccent: ON_ACCENT, minContrast: MIN_CONTRAST },
     };
   }
+}
+
+/** Nháp mới giữ nguyên ảnh của bản đang dùng, nếu không công bố nháp là mất logo. */
+async function copyImages(tx: Tx): Promise<void> {
+  await tx.query(sql`
+    UPDATE platform.brand d SET logo_key = p.logo_key, favicon_key = p.favicon_key, hero_key = p.hero_key
+      FROM platform.brand p
+     WHERE d.status = 'draft' AND p.status = 'published' AND p.tenant_id = d.tenant_id`);
 }
 
 /** Chỗ nào chưa đủ tương phản để công bố. Bản nháp được phép xấu. */

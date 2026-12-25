@@ -4,6 +4,7 @@ import {
 import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { AccessModule } from '../access/public.js';
 import { actorOf, invalid } from '../catalog/public.js';
+import { declareWebhookEvent } from '../events/public/webhooks.js';
 import type { FeedKind } from './feed.js';
 import { MyCourses } from './my-courses.js';
 import { CourseReserves, isStatusFilter } from './reserves.js';
@@ -104,7 +105,11 @@ class MyCoursesController {
 @Module({
   imports: [AccessModule],
   controllers: [CourseReservesController, MyCoursesController],
-  providers: [CourseSync, CourseReserves, MyCourses],
+  providers: [
+    CourseSync, CourseReserves, MyCourses,
+    declareWebhookEvent('vn.edu.unilib.readinglist.updated.v1', 'Học liệu của học phần thay đổi'),
+  ],
+  exports: [CourseSync],
 })
 export class CourseModule {}
 

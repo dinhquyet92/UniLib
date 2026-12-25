@@ -1,0 +1,25 @@
+{
+  "listen": { "host": "192.168.10.5", "port": 6001 },
+  "allow": ["192.168.10.0/24"],
+  "institution": "TRUONG",
+  "api": { "url": "https://lib.truong.example" },
+  "token": { "url": "https://sso.truong.example/oauth2/token" },
+  "allowHttp": false,
+  "encoding": "utf-8",
+  "timeZone": "Asia/Ho_Chi_Minh",
+  "idleMinutes": 30,
+  "stations": [
+    {
+      "login": "tram1",
+      "passwordHash": "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "clientId": "ma-client-cua-tram1",
+      "auth": { "method": "private_key_jwt", "keyFile": "khoa/tram1.pem", "kid": "tram1-2026" }
+    },
+    {
+      "login": "tram2",
+      "passwordHash": "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "clientId": "ma-client-cua-tram2",
+      "auth": { "method": "client_secret_basic", "secretFile": "khoa/tram2.secret" }
+    }
+  ]
+}

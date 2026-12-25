@@ -82,7 +82,7 @@ Quy tắc 3-2-1 với ít nhất một bản không sửa xoá được. **Bản
 | Loại | Trọng tâm |
 |---|---|
 | Đơn vị | Luật mượn, tính hạn, tính phí, quyết định quyền. Đủ trường hợp biên: ngày lễ, múi giờ, nhiều vai trò |
-| Tích hợp | PostgreSQL thật trong container, không giả lập; các bài tranh chấp như `verify.sql` |
+| Tích hợp | PostgreSQL thật trong container, không giả lập; các bài tranh chấp như `docs/database/verify/` |
 | Hợp đồng | Adapter đào tạo, LMS, tài chính; giao diện DSpace kiểm bằng chính bộ đọc của LMS |
 | Phân quyền | Ma trận vai trò × endpoint, sinh tự động |
 | Đầu cuối | Playwright cho khoảng 15 hành trình chính, không hơn |

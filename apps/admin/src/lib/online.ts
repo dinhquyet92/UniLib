@@ -13,6 +13,8 @@ export interface PolicySettings {
   readonly affiliations: readonly string[] | null;
   readonly onsiteOnly: boolean;
   readonly embargoUntil: string | null;
+  /** Giấy phép cho đưa nội dung vào trợ lý AI. */
+  readonly allowAi: boolean;
 }
 export interface OnlineDocument {
   readonly id: string;
@@ -129,13 +131,14 @@ export const ONLINE_FIELDS: Record<string, string> = {
   label: 'Tên hiển thị', level: 'Ai được đọc', licenceName: 'Tên giấy phép', basis: 'Căn cứ bản quyền', allowDownload: 'Cho tải về',
   concurrentLimit: 'Số người đọc cùng lúc', validFrom: 'Có hiệu lực từ ngày', validUntil: 'Đọc được đến hết ngày', affiliations: 'Nhóm được đọc',
   onsiteOnly: 'Chỉ đọc tại thư viện', embargoUntil: 'Chưa cho đọc trước ngày',
+  allowAi: 'Cho trợ lý AI dùng nội dung',
 };
 /** Giá trị trong lịch sử; undefined nếu không phải mục của quyền đọc. */
 export function showOnline(field: string, value: unknown): string | undefined {
   switch (field) {
     case 'level': return LEVEL_NAMES[(value ?? 'closed') as Level] ?? String(value);
     case 'basis': return value ? BASES[value as string] ?? String(value) : undefined;
-    case 'allowDownload': case 'onsiteOnly': return value ? 'Có' : 'Không';
+    case 'allowDownload': case 'onsiteOnly': case 'allowAi': return value ? 'Có' : 'Không';
     case 'concurrentLimit': return value ? String(value) : 'Không giới hạn';
     case 'validFrom': case 'embargoUntil': return value ? dmy(value as string) : 'Không đặt';
     case 'validUntil': return value ? dmy(shiftDay(value as string, -1)) : 'Không thời hạn';

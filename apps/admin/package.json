@@ -3,15 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "gen": "node ../../scripts/gen-registry.mjs admin",
+    "dev": "pnpm gen && next dev",
+    "build": "pnpm gen && next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "pnpm gen && next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/source-sans-3": "^5.3.2",
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "@unilib/auth": "workspace:*",
+    "@unilib/telemetry": "workspace:*",
     "next": "~16.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -22,6 +24,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@unilib/test-idp": "workspace:*",
+    "axe-core": "^4.14.1",
     "typescript": "~7.0.2"
   }
 }

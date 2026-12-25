@@ -4,12 +4,13 @@ import { Field, Options } from './field';
 /** Ô nhập giữ nguyên điều thủ thư chọn; chỉ đổi sang kiểu của API khi gửi. */
 export interface PolicyDraft {
   choice: Choice; basis: string; licenceName: string; limit: string; from: string; lastDay: string; embargo: string;
-  someGroups: boolean; groups: string[]; onsite: boolean;
+  someGroups: boolean; groups: string[]; onsite: boolean; ai: boolean;
 }
 export const draftOf = (settings: PolicySettings | null, today: string): PolicyDraft => ({
   choice: choiceOf(settings), basis: settings?.basis ?? '', licenceName: settings?.licenceName ?? '', limit: settings?.concurrentLimit?.toString() ?? '',
   from: settings?.validFrom ?? today, lastDay: settings?.validUntil ? shiftDay(settings.validUntil, -1) : '', embargo: settings?.embargoUntil ?? '',
   someGroups: Boolean(settings?.affiliations), groups: [...(settings?.affiliations ?? [])], onsite: settings?.onsiteOnly ?? false,
+  ai: settings?.allowAi ?? false,
 });
 /** "Chưa cho ai đọc" không gửi gì thêm: API chỉ ngừng cho đọc và giữ nguyên giấy phép đã khai. */
 export function toPolicy(draft: PolicyDraft, saved: PolicySettings | null): PolicySettings | { level: 'closed' } {
@@ -21,7 +22,7 @@ export function toPolicy(draft: PolicyDraft, saved: PolicySettings | null): Poli
     concurrentLimit: draft.choice !== 'loan' || !draft.limit.trim() ? null : /^\d+$/.test(draft.limit.trim()) ? Number(draft.limit) : 0, // 0: để API báo sai
     licenceName: draft.licenceName, basis: draft.basis, validFrom: draft.from,
     validUntil: draft.lastDay && shiftDay(draft.lastDay, 1), affiliations: draft.someGroups ? draft.groups : null,
-    onsiteOnly: draft.onsite, embargoUntil: draft.embargo || null,
+    onsiteOnly: draft.onsite, embargoUntil: draft.embargo || null, allowAi: draft.ai,
   };
 }
 
@@ -86,6 +87,10 @@ export function PolicyFields({ prefix, draft, saved, errors, section, published,
             )}
             {errors.affiliations && <p className="error" id={`${prefix}-nhom-loi`}>{errors.affiliations}</p>}
             <label><input type="checkbox" checked={draft.onsite} onChange={(e) => onChange({ onsite: e.target.checked })} />Chỉ đọc khi đang dùng mạng của thư viện</label>
+            <label><input type="checkbox" checked={draft.ai} aria-describedby={`${prefix}-ai-y`} onChange={(e) => onChange({ ai: e.target.checked })} />Cho trợ lý AI dùng nội dung (giấy phép cho phép)</label>
+            <p className="hint" id={`${prefix}-ai-y`}>
+              Nội dung được gửi tới nhà cung cấp mô hình. Chỉ có tác dụng khi bạn đọc đọc được trên trang, không giới hạn số người và không bắt đọc tại chỗ.
+            </p>
           </div>
         </div>
       )}

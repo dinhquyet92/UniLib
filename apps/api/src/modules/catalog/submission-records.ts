@@ -2,6 +2,7 @@ import type { Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { audit } from './audit.js';
 import { writeParts } from './cataloging.service.js';
+import { instanceEvent } from './events.js';
 import { assignHandle } from './handles.js';
 import type { RecordForm } from './record-form.js';
 
@@ -64,6 +65,7 @@ export async function publishThesisRecord(
     INSERT INTO catalog.instance_collection (instance_id, collection_id) VALUES (${instanceId}, ${collectionId})
     ON CONFLICT DO NOTHING`);
   await assignHandle(tx, instanceId);
+  await instanceEvent(tx, 'published', instanceId);
   await audit(tx, actorId, 'catalog.instance.publish', instanceId, { from: 'submission' });
   const [handle] = await tx.query<{ value: string }>(sql`
     SELECT value FROM catalog.identifier WHERE instance_id = ${instanceId} AND scheme = 'handle'`);

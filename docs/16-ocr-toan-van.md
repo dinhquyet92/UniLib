@@ -160,7 +160,7 @@ Tìm trên bản mà phiên đó đang mở (`read_session.file_id`), đọc th�
 | Khách không tìm được trong tài liệu chỉ thành viên đọc; thành viên được; tài liệu chỉ đọc tại chỗ không ai tìm được; trường khác không thấy gì; ngừng cho đọc có hiệu lực ngay | như trên |
 | Biểu ghi khớp nhan đề đứng trên tài liệu chỉ khớp nội dung | `fulltext.test.ts` |
 | Trình đọc: đúng bản đang mở, cần vé, 404 với vé lạ hay trường khác, 429 khi quá nhịp; mở từ kết quả tìm đúng trang; gõ không dấu bấm sang trang | `fulltext.test.ts`, `toan-van.mjs` |
-| Ràng buộc và ranh giới trường của bảng mới | `docs/database/verify.sql`, mục Toàn văn |
+| Ràng buộc và ranh giới trường của bảng mới | `docs/database/verify/75-discovery.sql` |
 
 **Cần đo với tài liệu thật trước khi nghiệm thu chính thức:** tỉ lệ chữ đúng của OCR trên 50 trang luận văn quét của trường (mục tiêu ≥ 97% ký tự, đúng cả dấu), thời gian OCR mỗi trang trên máy chủ thật, tỉ lệ tìm thấy trên bộ 200 truy vấn của mục 1.7 khi có toàn văn.
 

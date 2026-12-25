@@ -268,6 +268,7 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
                   {last.hasText === false && '. Bản quét không có lớp chữ: nên xuất lại từ tệp gốc để bạn đọc tìm được trong nội dung'}</p>}
               </div>
               {editable && <button type="button" disabled={!!progress} onClick={() => choose(file.objectId)}>Thay bằng tệp mới</button>}
+              {view.can.advise && <a href={`/vi/doc/${file.objectId}`} aria-label={`Đọc ${file.label}`}>Đọc toàn văn</a>}
             </li>
           );
         })}

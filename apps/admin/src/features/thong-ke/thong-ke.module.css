@@ -1,0 +1,7 @@
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 0 0 24px; }
+.figures div { padding: 14px 16px; background: var(--paper); }
+.figures dt { color: var(--muted); font-size: 15px; }
+.figures dd { margin: 4px 0 0; font-size: 26px; font-weight: 700; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 0 0 20px; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; }
+.links a[aria-current] { font-weight: 700; text-decoration: none; }

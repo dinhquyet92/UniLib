@@ -33,7 +33,19 @@ export async function loadObjects(
            p.embargo_until::text AS "embargoUntil",
            p.affiliations, p.course_ids AS "courseIds",
            coalesce(p.onsite_only, false) AS "onsiteOnly", coalesce(l.allow_download, false) AS "allowDownload",
-           l.concurrent_limit AS "limit", loans."inUse", loans.mine
+           l.concurrent_limit AS "limit", loans."inUse", loans.mine,
+           -- Đọc thử khi duyệt: người hướng dẫn lúc chờ họ; thủ thư kho số lúc chờ thư viện, sau khi bấm "Đọc thử".
+           EXISTS (SELECT FROM repository.submission s
+                    WHERE (s.tenant_id, s.instance_id) = (o.tenant_id, o.instance_id) AND (
+                          (s.state = 'advisor_review' AND s.advisor_id = ${personId}::uuid)
+                       OR (s.state IN ('library_review','approved')
+                           AND EXISTS (SELECT FROM access.review_grant g
+                                        WHERE (g.tenant_id, g.instance_id) = (s.tenant_id, s.instance_id)
+                                          AND g.person_id = ${personId}::uuid AND g.expires_at > now())
+                           AND EXISTS (SELECT FROM iam.role_grant r
+                                        WHERE r.tenant_id = s.tenant_id AND r.person_id = ${personId}::uuid
+                                          AND r.role = 'repository_manager' AND (r.expires_at IS NULL OR r.expires_at > now())))
+                    )) AS reviewing
       FROM repository.digital_object o
       JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
       LEFT JOIN access.policy  p ON (p.tenant_id, p.digital_object_id) = (o.tenant_id, o.id)

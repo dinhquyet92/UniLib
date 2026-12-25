@@ -165,7 +165,7 @@ Cài đủ sáu động từ của chuẩn, vì ngoài LMS còn có các bên kh
 | `resumptionToken` | Chứa vị trí cuối cùng, không lưu trạng thái ở máy chủ, không hết hạn |
 | Tài liệu gỡ | `status="deleted"`, giữ vĩnh viễn; chỉ cho tài liệu **từng công bố** (`first_public_at`), bản nháp không bao giờ xuất hiện |
 | Set | Mỗi bộ sưu tập một set `col_{uuid}`, thêm set `digital` chỉ gồm tài liệu có bản số |
-| Cập nhật | Sửa tác giả, chủ đề, tệp hay quyền đều phải cập nhật `instance.updated_at`, nếu không bên thu thập không thấy thay đổi. CSDL tự làm bằng trigger, `verify.sql` kiểm từng bảng |
+| Cập nhật | Sửa tác giả, chủ đề, tệp hay quyền đều phải cập nhật `instance.updated_at`, nếu không bên thu thập không thấy thay đổi. CSDL tự làm bằng trigger, `docs/database/verify/` kiểm từng bảng |
 
 **LMS đọc được kho lớn.** Bản đầu của LMS chỉ đọc 50 trang mỗi lần rồi bỏ phần còn lại. Theo tài liệu mới của nhóm LMS, LMS đã lưu `resumptionToken` và lần sau đọc tiếp chỗ dở; số trang mỗi lần chỉnh ở `LIBRARY_OAI_MAX_PAGES`, mỗi trang không quá 20 MB.
 Token của UniLib không hết hạn nên cách này chạy được. Cách 1 vẫn là cách chính.

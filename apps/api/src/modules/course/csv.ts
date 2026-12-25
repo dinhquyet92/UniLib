@@ -25,9 +25,11 @@ export const columnKey = (name: string) => fold(name.normalize('NFC')).replace(/
  * Đọc tệp CSV do phòng đào tạo xuất (thường từ Excel). Nhận UTF-8 có hoặc không có BOM, phân cách bằng
  * dấu phẩy, chấm phẩy hoặc tab, ô trong ngoặc kép theo RFC 4180. Bảng mã khác bị từ chối cả tệp.
  */
-export function readCsv(data: Buffer, known: readonly string[], required: readonly string[]): CsvTable {
+export function readCsv(
+  data: Buffer, known: readonly string[], required: readonly string[], { maxBytes = MAX_BYTES, maxRows = MAX_ROWS } = {},
+): CsvTable {
   if (data.length === 0) throw new CsvError('Tệp trống');
-  if (data.length > MAX_BYTES) throw new CsvError('Tệp quá lớn. Mỗi tệp tối đa 5 MB; hãy tách nhỏ rồi nhập từng phần.');
+  if (data.length > maxBytes) throw new CsvError(`Tệp quá lớn. Mỗi tệp tối đa ${maxBytes / 1024 / 1024} MB; hãy tách nhỏ rồi nhập từng phần.`);
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(data);
@@ -55,7 +57,7 @@ export function readCsv(data: Buffer, known: readonly string[], required: readon
   const rows: CsvRow[] = [];
   for (const { line, cells } of records) {
     if (cells.every((cell) => !cell.trim())) continue; // dòng trống ở cuối tệp Excel
-    if (rows.length >= MAX_ROWS) throw new CsvError(`Mỗi tệp tối đa ${MAX_ROWS.toLocaleString('vi')} dòng. Hãy tách nhỏ tệp.`);
+    if (rows.length >= maxRows) throw new CsvError(`Mỗi tệp tối đa ${maxRows.toLocaleString('vi')} dòng. Hãy tách nhỏ tệp.`);
     const row: Record<string, string> = {};
     keys.forEach((key, i) => {
       if (known.includes(key)) row[key] = (cells[i] ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();

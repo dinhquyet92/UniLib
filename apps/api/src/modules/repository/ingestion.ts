@@ -4,6 +4,7 @@ import { ObjectMissingError, type ObjectStorage } from '@unilib/storage';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
+import { BackgroundJob } from '../../jobs/background-job.js';
 import type { Policies, PolicySettings } from '../access/public.js';
 import { audit } from '../catalog/public.js';
 import { createReadStream } from 'node:fs';
@@ -79,6 +80,7 @@ export class Ingestion {
   ) {}
 
   /** Làm một việc đang chờ của trường hiện tại. false: không có việc. signal: worker sắp tắt. */
+  @BackgroundJob({ name: 'Quét và cất tệp tải lên', everyMs: 1_000, scope: 'tenant', drain: true })
   async next(signal: AbortSignal, only: string | null = null): Promise<boolean> {
     const job = await this.claim(only);
     if (!job) return false;
@@ -289,6 +291,7 @@ export class Ingestion {
    * Dọn cho trường hiện tại: lượt tải bỏ dở, tệp tạm của lượt đã xong, và dòng đã cũ. Tệp nhiễm và tệp hỏng
    * do sự cố được giữ 7 ngày ở khu cách ly để xem lại.
    */
+  @BackgroundJob({ name: 'Dọn tệp tải lên', everyMs: 60_000, scope: 'tenant' })
   async cleanUp(): Promise<void> {
     type Old = { id: string; size: number; partSize: number; objectId: string; version: number | null; stale: boolean };
     const rows = await this.db.transaction(async (tx) => {

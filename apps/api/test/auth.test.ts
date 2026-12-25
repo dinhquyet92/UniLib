@@ -295,6 +295,8 @@ describe('Quyền', () => {
   });
 
   it('Ghi chú riêng tư: mỗi người chỉ thấy của mình, qua đúng đường HTTP', async () => {
+    const { rows: [object] } = await admin.query(
+      `INSERT INTO repository.digital_object (tenant_id, instance_id, label) VALUES ($1, $2, 'Toàn văn') RETURNING id`, [a.id, a.instanceId]);
     const people = await Promise.all(
       ['GC-1', 'GC-2'].map(async (code) => {
         const id = await addPerson(a, code);
@@ -302,8 +304,8 @@ describe('Quyền', () => {
         await link(a, idpA, 'a-web', u);
         await admin.query(
           `INSERT INTO engagement.annotation (tenant_id, person_id, digital_object_id, target, body)
-           VALUES ($1, $2, uuidv7(), '{}', $3)`,
-          [a.id, id, code],
+           VALUES ($1, $2, $4, '{}', $3)`,
+          [a.id, id, code, object.id],
         );
         return { code, token: await idpA.accessToken(u.sub, 'a-web') };
       }),
