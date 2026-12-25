@@ -107,12 +107,13 @@ export class ReadSessions {
   object(objectId: string, reader: Reader) {
     return this.db.transaction(async (tx) => {
       const [object] = await loadObjects(tx, { objectId }, person(reader));
-      if (!object || object.visibility === 'staff') return null;
+      if (!object || (object.visibility === 'staff' && !object.reviewing)) return null;
       const option = this.describe(object, await this.subject(tx, reader), await isOnsite(tx, reader.ip));
       // Ai cũng tải được thì cho luôn địa chỉ tệp, để liên kết từ LMS mở thẳng (docs/08 mục 8.5).
       const repo = this.decide(object, ANONYMOUS, 'download', false).allow ? await this.addresses.of('repo') : null;
       return {
-        ...option, instanceId: object.instanceId, title: object.published ? object.title : null,
+        ...option, instanceId: object.instanceId, title: object.published || object.reviewing ? object.title : null,
+        reviewing: object.reviewing,
         openUrl: repo && contentUrl(repo, object.id),
       };
     });
@@ -123,12 +124,12 @@ export class ReadSessions {
     return this.db.transaction(async (tx) => {
       const find = async () => (await loadObjects(tx, { objectId }, person(reader)))[0];
       let object = await find();
-      if (!object || object.visibility === 'staff') return null;
+      if (!object || (object.visibility === 'staff' && !object.reviewing)) return null;
       const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
       const option = this.describe(object, subject, onsite);
       if (!option.allow) return { ...option, allow: false };
 
-      if (object.level === 'controlled_loan') {
+      if (object.level === 'controlled_loan' && !object.reviewing) {
         const got = await this.borrow(tx, objectId, subject.personId as string);
         object = (await find()) as DigitalObject;
         // Người khác vừa lấy chỗ cuối cùng giữa lúc kiểm và lúc mượn.
@@ -177,7 +178,7 @@ export class ReadSessions {
       const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
       const decision = this.decide(object, subject, 'read', onsite);
       if (!decision.allow) return { ...decision, session: null };
-      if (object.level === 'controlled_loan' && !(await this.borrow(tx, session.objectId, subject.personId as string))) {
+      if (object.level === 'controlled_loan' && !object.reviewing && !(await this.borrow(tx, session.objectId, subject.personId as string))) {
         return { allow: false, reason: 'no_copies', obligations: [], session: null };
       }
       const next = newTicket();
@@ -248,7 +249,7 @@ export class ReadSessions {
       const decision = this.decide(object, subject, request.purpose === 'download' ? 'download' : 'read', session.onsite);
       if (!decision.allow) return refuse(403, decision.reason);
       // Lượt mượn đã hết hạn: còn chỗ trống hay không thì cũng phải xin lại.
-      if (object.level === 'controlled_loan' && !object.copies.mine) return refuse(401, 'loan_expired');
+      if (object.level === 'controlled_loan' && !object.reviewing && !object.copies.mine) return refuse(401, 'loan_expired');
 
       const size = Number(session.size);
       const limit = decision.obligations.find((item) => item.kind === 'max_pages_per_hour')?.value;

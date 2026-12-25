@@ -78,12 +78,13 @@ describe('Nhật ký tìm kiếm', () => {
   });
 
   it('Ghi hỏng thì tìm kiếm vẫn trả lời', async () => {
-    await admin.query('ALTER TABLE discovery.search_log RENAME TO tam');
+    // Chỉ chặn trường này: các tệp thử khác chạy cùng lúc trên cùng CSDL vẫn đọc ghi được bảng.
+    await admin.query(`ALTER TABLE discovery.search_log ADD CONSTRAINT loi_thu CHECK (tenant_id <> '${a.id}') NOT VALID`);
     try {
       expect((await search('q=sach')).total).toBe(1);
       expect(errors.mock.calls.flat().join()).toContain('Không ghi được nhật ký tìm kiếm');
     } finally {
-      await admin.query('ALTER TABLE discovery.tam RENAME TO search_log');
+      await admin.query('ALTER TABLE discovery.search_log DROP CONSTRAINT loi_thu');
     }
   });
 

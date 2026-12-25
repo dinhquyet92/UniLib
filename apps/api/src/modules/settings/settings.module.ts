@@ -1,5 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Module, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Module, Param, ParseUUIDPipe, Post, Put, StreamableFile } from '@nestjs/common';
 import { Access, CurrentUser, type Principal } from '../../auth/public.js';
+import { loadConfig } from '../../config.js';
+import { Database } from '../../database/database.js';
+import { SandboxProcessor, VirusScanner } from '../repository/public/scan.js';
+import { BrandImages } from './brand-images.js';
 import { BrandSettings } from './brand-settings.js';
 import { OrgUnits } from './org-units.js';
 
@@ -15,7 +19,30 @@ class SettingsController {
   constructor(
     @Inject(BrandSettings) private readonly brand: BrandSettings,
     @Inject(OrgUnits) private readonly units: OrgUnits,
+    @Inject(BrandImages) private readonly images: BrandImages,
   ) {}
+
+  @Post('brand/images/:kind')
+  @HttpCode(200)
+  uploadImage(@Param('kind') kind: string, @Body() data: unknown, @CurrentUser() user: Principal) {
+    return this.images.upload(kind, data, user);
+  }
+
+  @Get('brand/images/:id')
+  imageStatus(@Param('id', ParseUUIDPipe) id: string) {
+    return this.images.status(id);
+  }
+
+  @Get('brand/images/:id/content')
+  async imageContent(@Param('id', ParseUUIDPipe) id: string) {
+    const { image, mediaType } = await this.images.content(id);
+    return new StreamableFile(image, { type: mediaType });
+  }
+
+  @Put('brand/draft/images')
+  setImage(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.brand.setImage(body ?? {}, user);
+  }
 
   @Get('brand')
   brandView() {
@@ -60,5 +87,19 @@ class SettingsController {
   }
 }
 
-@Module({ controllers: [SettingsController], providers: [BrandSettings, OrgUnits] })
+@Module({
+  controllers: [SettingsController],
+  providers: [
+    BrandSettings,
+    OrgUnits,
+    {
+      provide: BrandImages,
+      inject: [Database],
+      useFactory: (db: Database) => {
+        const { clamd, fileProcessor } = loadConfig();
+        return new BrandImages(db, new VirusScanner(clamd.host, clamd.port), fileProcessor && new SandboxProcessor(fileProcessor));
+      },
+    },
+  ],
+})
 export class SettingsModule {}

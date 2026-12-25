@@ -89,6 +89,10 @@ export default async function tienIch({ browser, open, staff, shot, sql, slug, w
   assert.equal(await staff.locator('.brand-preview .p-top').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(31, 78, 121)');
   await staff.getByRole('button', { name: 'Lưu bản nháp' }).click();
   await staff.getByText('Đã lưu bản nháp.', { exact: false }).waitFor();
+  // Logo SVG: worker quét, vẽ lại thành PNG, gắn vào bản nháp.
+  await staff.getByLabel('Tải logo').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><circle cx="100" cy="100" r="96" fill="#1f4e79"/></svg>') });
+  await staff.getByRole('img', { name: 'Logo đang chọn' }).waitFor({ timeout: 60_000 });
   await shot(staff, 'tien-ich-nhan-dien');
   await staff.getByRole('button', { name: 'Công bố' }).click();
   await staff.getByText('Đã công bố.', { exact: false }).waitFor();
@@ -96,6 +100,7 @@ export default async function tienIch({ browser, open, staff, shot, sql, slug, w
   await reader.goto(`http://${web}:${webPort}/`);
   assert.equal(await reader.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()), '#1f4e79');
   await reader.getByText('Thư viện số Trường thử').first().waitFor();
+  assert.ok(await reader.locator('header img[src^="/nhan-dien/"]').evaluate((img) => img.complete && img.naturalWidth > 0), 'logo không tải được ở cổng');
   staff.once('dialog', (dialog) => dialog.accept());
   await staff.getByRole('button', { name: 'Dùng lại bản 1' }).click();
   await staff.getByText('Đã dùng lại bản 1.').waitFor();

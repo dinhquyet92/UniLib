@@ -146,6 +146,18 @@ CREATE TABLE access.read_usage (
   FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE
 );
 
+-- Thủ thư bấm "Đọc thử" bản nộp đang chờ duyệt ở ứng dụng quản trị (docs/13): được đọc ở cổng bạn đọc trong vài giờ.
+-- Người hướng dẫn không cần dòng này.
+CREATE TABLE access.review_grant (
+  tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  person_id   uuid NOT NULL,
+  instance_id uuid NOT NULL,
+  expires_at  timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, person_id, instance_id),
+  FOREIGN KEY (tenant_id, person_id) REFERENCES iam.person ON DELETE CASCADE,
+  FOREIGN KEY (tenant_id, instance_id) REFERENCES catalog.instance ON DELETE CASCADE
+);
+
 -- Tài liệu số nào đọc online được, trong khoảng ngày nào. security_invoker: view chạy bằng
 -- quyền người gọi nên vẫn qua RLS; thiếu tuỳ chọn này là thấy dữ liệu của mọi trường.
 CREATE VIEW access.online_object WITH (security_invoker = true) AS

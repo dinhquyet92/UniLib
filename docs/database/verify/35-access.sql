@@ -27,3 +27,11 @@ SELECT pg_temp.must_be('Chỉ có bản gốc thì chưa coi là đọc online �
   NOT EXISTS (SELECT FROM access.online_object WHERE digital_object_id = '00000000-0000-0000-0000-0000000000d1'));
 INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at) VALUES
   ('00000000-0000-0000-0000-0000000000d1', uuidv7(), '00000000-0000-0000-0000-000000000001', false, sha256('ve'), now());
+
+-- Đọc thử khi duyệt
+INSERT INTO access.review_grant (person_id, instance_id, expires_at)
+SELECT person_id, o.instance_id, now() + interval '1 hour'
+  FROM (VALUES ('00000000-0000-0000-0000-000000000001'::uuid)) p(person_id)
+ CROSS JOIN (SELECT instance_id FROM repository.digital_object WHERE id = '00000000-0000-0000-0000-0000000000d1') o;
+SELECT pg_temp.must_fail('Mỗi người một giấy phép đọc thử cho một biểu ghi', $q$
+  INSERT INTO access.review_grant SELECT * FROM access.review_grant $q$, '23505');
