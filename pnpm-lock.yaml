@@ -65,6 +65,9 @@ importers:
       '@nestjs/platform-fastify':
         specifier: ^12.7.0
         version: 12.7.0(@nestjs/common@12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.0(@nestjs/common@12.7.0(reflect-metadata@0.2.2)(rxjs@7.8.2))(reflect-metadata@0.2.2)(rxjs@7.8.2))(rxjs@7.8.2)
+      '@unilib/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@unilib/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -77,6 +80,9 @@ importers:
       jose:
         specifier: ^6.3.1
         version: 6.3.1
+      nodemailer:
+        specifier: ^10.6.7
+        version: 10.6.7
       pdfjs-dist:
         specifier: ~6.5.438
         version: 6.5.438
@@ -99,9 +105,15 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      '@types/smtp-server':
+        specifier: ^3.5.13
+        version: 3.5.13
       '@unilib/test-idp':
         specifier: workspace:*
         version: link:../../packages/test-idp
+      smtp-server:
+        specifier: ^3.22.0
+        version: 3.22.0
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -216,6 +228,15 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(yaml@2.9.1))
+
+  packages/contracts:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
 
   packages/storage:
     dependencies:
@@ -1229,6 +1250,9 @@ packages:
   '@types/node@22.20.8':
     resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
+  '@types/nodemailer@8.0.2':
+    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
   '@types/pg-pool@2.0.7':
     resolution: {integrity: sha512-U4CwmGVQcbEuqpyju8/ptOKg6gEC+Tqsvj2xS9o1g71bUh8twxnC6ZL5rZKCsGN0iyH0CwgUyc9VR5owNQF9Ng==}
 
@@ -1245,6 +1269,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@types/smtp-server@3.5.13':
+    resolution: {integrity: sha512-S3rGl2KbViH+98/CgHipPIWgtAFnjxLsppxIRbgJHNuZL7Y+py+7kZjT7xS+wOmCxYTn4O7IqLqkvekg99MDVQ==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -1732,6 +1759,10 @@ packages:
       sass:
         optional: true
 
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
+    engines: {node: '>=20.0.0'}
+
   oauth4webapi@3.8.9:
     resolution: {integrity: sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A==}
 
@@ -1843,6 +1874,10 @@ packages:
     resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
     engines: {node: '>=12.0.0'}
 
+  punycode.js@2.3.1:
+    resolution: {integrity: sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==}
+    engines: {node: '>=6'}
+
   quick-format-unescaped@4.0.4:
     resolution: {integrity: sha512-tYC1Q1hgyRuHgloV/YXs2w15unPVh8qfu/qCTfhTYamaw7fyhumKa2yGpdSo87vY32rIclj+4fWYQXUMs9EHvg==}
 
@@ -1940,6 +1975,10 @@ packages:
     peerDependenciesMeta:
       '@types/node':
         optional: true
+
+  smtp-server@3.22.0:
+    resolution: {integrity: sha512-XqZKjqJKXLngPaf18lU4rfYVo7zMAQWkvkNaTmCMptA22nJP80qKdK4Jicfba/CbBkfU4C14l2qFdHiEKJhUCA==}
+    engines: {node: '>=20.0.0'}
 
   sonic-boom@4.2.1:
     resolution: {integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==}
@@ -3060,6 +3099,10 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
+  '@types/nodemailer@8.0.2':
+    dependencies:
+      '@types/node': 22.20.8
+
   '@types/pg-pool@2.0.7':
     dependencies:
       '@types/pg': 8.23.1
@@ -3083,6 +3126,11 @@ snapshots:
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
+
+  '@types/smtp-server@3.5.13':
+    dependencies:
+      '@types/node': 22.20.8
+      '@types/nodemailer': 8.0.2
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -3480,6 +3528,8 @@ snapshots:
       - '@types/node'
       - babel-plugin-macros
 
+  nodemailer@10.6.7: {}
+
   oauth4webapi@3.8.9: {}
 
   obug@3.0.0: {}
@@ -3598,6 +3648,8 @@ snapshots:
       '@types/node': 22.20.8
       long: 5.3.2
 
+  punycode.js@2.3.1: {}
+
   quick-format-unescaped@4.0.4: {}
 
   react-dom@19.3.1(react@19.3.1):
@@ -3715,6 +3767,11 @@ snapshots:
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 22.20.8
     optional: true
+
+  smtp-server@3.22.0:
+    dependencies:
+      nodemailer: 10.6.7
+      punycode.js: 2.3.1
 
   sonic-boom@4.2.1:
     dependencies:

@@ -13,10 +13,12 @@
     "@nestjs/common": "^12.7.0",
     "@nestjs/core": "^12.7.0",
     "@nestjs/platform-fastify": "^12.7.0",
+    "@unilib/contracts": "workspace:*",
     "@unilib/storage": "workspace:*",
     "@unilib/telemetry": "workspace:*",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
+    "nodemailer": "^10.6.7",
     "pdfjs-dist": "~6.5.438",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
@@ -26,7 +28,9 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "@types/smtp-server": "^3.5.13",
     "@unilib/test-idp": "workspace:*",
+    "smtp-server": "^3.22.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
