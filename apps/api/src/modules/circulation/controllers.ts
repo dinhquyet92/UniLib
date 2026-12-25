@@ -180,7 +180,8 @@ export class HoldOptionsController {
       const [found] = await tx.query(sql`SELECT 1 FROM catalog.instance WHERE id = ${id} AND visibility = 'public'`);
       if (!found) throw new NotFoundException();
       const libraries = await this.desk.holdOptions(id);
-      return libraries.map(({ id: libraryId, name, copies, available }) => ({ id: libraryId, name, copies, available, canHold: available === 0 }));
+      return libraries.map(({ id: libraryId, name, copies, available, transfer }) =>
+        ({ id: libraryId, name, copies, available, canHold: available === 0, ...(transfer && { transfer }) }));
     });
   }
 }
