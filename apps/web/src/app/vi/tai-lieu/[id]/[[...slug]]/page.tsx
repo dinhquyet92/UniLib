@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
 import { HoldButton } from '../../../../../components/hold-button';
+import { SaveToShelf } from '../../../../../features/ghi-chu/save-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
 import { citation, type Instance, instance } from '../../../../../lib/catalog';
@@ -98,6 +99,7 @@ export default async function DocumentPage({ params, searchParams }: Props & { s
                 </p>
               )}
               {item.abstract?.vi && <p className="abstract">{item.abstract.vi}</p>}
+              <SaveToShelf instanceId={item.id} back={path} outcome={typeof query['tu-sach'] === 'string' ? query['tu-sach'] : undefined} />
             </div>
           </div>
         </section>
