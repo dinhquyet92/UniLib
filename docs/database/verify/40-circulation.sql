@@ -50,3 +50,19 @@ SELECT pg_temp.must_fail('Sổ phí phạt không xoá được', 'DELETE FROM c
 SELECT pg_temp.must_fail('Khoản thanh toán không được ghi dương', $q$
   INSERT INTO circulation.ledger (person_id, kind, amount) VALUES
   ('00000000-0000-0000-0000-000000000001', 'payment', 5000) $q$, '23514');
+
+SELECT pg_temp.must_fail('Luật mượn: chỉ nhắc trước hạn tối đa 30 ngày', $q$
+  INSERT INTO circulation.rule (priority, max_loans, loan_days, max_renewals, remind_days)
+  VALUES (1, 5, 14, 2, 31) $q$, '23514');
+INSERT INTO circulation.calendar (library_id, day) VALUES ('00000000-0000-0000-0000-0000000000a1', '2030-01-01');
+SELECT pg_temp.must_fail('Lịch nghỉ: mỗi ngày của cơ sở một dòng', $q$
+  INSERT INTO circulation.calendar (library_id, day) VALUES ('00000000-0000-0000-0000-0000000000a1', '2030-01-01') $q$, '23505');
+
+INSERT INTO circulation.override (id, person_id, item_id, blocks, reason, requested_by) VALUES
+  ('40000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-0000000000c1', '{has_debt}', 'lý do', '00000000-0000-0000-0000-000000000002');
+SELECT pg_temp.must_fail('Ghi đè chặn: người xin không tự duyệt được', $q$
+  UPDATE circulation.override SET state = 'approved', decided_by = requested_by, decided_at = now()
+   WHERE id = '40000000-0000-0000-0000-000000000001' $q$, '23514');
+SELECT pg_temp.must_fail('Ghi đè chặn: chỉ cho các lý do ghi đè được', $q$
+  UPDATE circulation.override SET blocks = '{patron_inactive}' WHERE id = '40000000-0000-0000-0000-000000000001' $q$, '23514');
