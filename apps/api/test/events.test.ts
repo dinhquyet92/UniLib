@@ -110,7 +110,7 @@ describe('Giao sự kiện', () => {
     });
     expect(await as(b, () => relay.run(never))).toBe(0); // trường khác không thấy
     expect(await as(a, () => relay.run(never))).toBe(1);
-    expect(await as(a, () => relay.run(never))).toBe(0);
+    while (await as(a, () => relay.run(never))); // consumer của module khác có thể phát tiếp sự kiện của nó
     const { rows: [event] } = await admin.query('SELECT * FROM platform.outbox WHERE subject = $1', [`loans/${loan.id}`]);
     expect(event).toMatchObject({ type: 'vn.edu.unilib.loan.created.v1', attempts: 1, failed_at: null });
     expect(event.published_at).not.toBeNull();

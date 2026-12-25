@@ -1,0 +1,9 @@
+.stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 12px; padding: 0; list-style: none; }
+.stats li { min-width: 120px; }
+.stats strong { display: block; font-size: 26px; font-family: var(--heading); }
+.columns { margin: 10px 0 16px; }
+.columns td:first-child { font-family: ui-monospace, Consolas, monospace; font-size: 15px; white-space: nowrap; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.check input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--primary); }
+.id { overflow-wrap: anywhere; }
+.client .buttons { margin: 14px 0; }
