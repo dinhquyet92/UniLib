@@ -150,7 +150,12 @@ Bài thử bắt buộc:
 
 ## 7. Đã làm / Chưa làm
 
-**Đã làm:** (cập nhật khi xong.)
+**Đã làm:**
+
+- Chế độ `render` của `apps/file-processor/processor.py` và phương thức `FileProcessor.render` (container cách ly): ảnh WebP rộng 1240 px, mục lục từ pypdfium2, trần 2000 trang, hết giờ theo trang.
+- Việc nền `PageRendering` (`modules/repository/page-render.ts`): dựng, mã hoá từng trang, ghi kho và `file`, `page_image`, `file_key`; bù cho tài liệu đã nạp trước đây; thiếu KEK thì bỏ qua và ghi cảnh báo. Dòng `file` role `page_images` được giữ chỗ bằng `scan_status = 'pending'` trong lúc dựng (chặn hai worker cùng dựng, quá 2 giờ thì coi worker đã chết); **chỉ dòng `clean` là đã dựng xong**, nơi khác đọc `page_images` phải lọc `scan_status = 'clean'`. `sha256` của tệp là SHA-256 của dãy băm từng khối đã mã hoá, nên kiểm toàn vẹn không cần KEK. Tài liệu hỏng thì nghỉ 10 phút, 30 phút, 2 giờ, 6 giờ rồi thử lại (nhớ trong một tiến trình worker).
+- Nạp phiên bản mới thì xoá bản dựng cũ (dòng CSDL trong giao dịch nạp, khối trong kho ngay sau đó).
+- Lệnh vận hành `pnpm --filter @unilib/api render-pages [--object <id>] [--truong <mã>]` và `rewrap-keys [--truong <mã>]`.
 
 **Chưa làm:**
 
