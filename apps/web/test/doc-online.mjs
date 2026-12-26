@@ -58,16 +58,17 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       ], { env: { ...env, DATABASE_URL: process.env.WORKER_DATABASE_URL } });
       return { instanceId, ...JSON.parse(stdout) };
     };
-    const [open, read, loan, embargo, take] = await Promise.all([
+    const [open, read, loan, embargo, take, paged] = await Promise.all([
       ingest(slugs[0], 'Sách mở', '--muc', 'open'),
       ingest(slugs[0], 'Giáo trình đọc online', '--muc', 'read_online'),
       ingest(slugs[0], 'Sách một người đọc', '--muc', 'controlled_loan', '--so-nguoi', '1'),
       ingest(slugs[0], 'Luận văn chưa mở', '--muc', 'open', '--embargo', '2099-09-01'),
       ingest(slugs[0], 'Bài giảng tải được', '--muc', 'authenticated', '--tai-ve'),
+      ingest(slugs[0], 'Giáo trình ảnh trang', '--muc', 'read_online'),
     ]);
     assert.equal(open.soTrang, 12);
     await assert.rejects(ingest(slugs[1], 'Thiếu số người', '--muc', 'controlled_loan'), /--so-nguoi: Hãy nhập số người/);
-    console.log('Nạp tệp bằng lệnh: 5 tài liệu đã quét virus và cất vào kho');
+    console.log('Nạp tệp bằng lệnh: 6 tài liệu đã quét virus và cất vào kho');
 
     /** Một người với trình duyệt riêng. */
     const visitor = async (code, device = {}, host = A) => {
@@ -126,6 +127,9 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     sql(`INSERT INTO catalog.identifier (tenant_id, instance_id, scheme, value)
          SELECT tenant_id, id, 'handle', '20.500.99999/900001' FROM catalog.instance WHERE id = '${open.instanceId}'`);
     await lms({ hosts: [A, B], port, pdf, open, read, embargo, visitor, idp, signIn });
+
+    // Tài liệu được bảo vệ: trình đọc ảnh trang (docs/dac-ta/bao-ve-noi-dung.md, mục 4.5 và 6)
+    await pagesMode({ paged, visitor, shot, sql, url: (path) => url(A, path) });
 
     // Bạn đọc trên máy tính: phím, tìm, mục lục, phóng to
     const desk = await visitor('SV-1');
@@ -277,4 +281,183 @@ export async function makeBook(browser) {
   const pdf = await page.pdf({ format: 'A5', margin: { top: '15mm', bottom: '15mm', left: '15mm', right: '15mm' }, outline: true, tagged: true });
   await page.close();
   return pdf;
+}
+
+/**
+ * Đọc bằng ảnh trang. Tài liệu `read_online` không còn PDF nào trên đường truyền: ghi mọi phản hồi mạng rồi
+ * khẳng định không phản hồi nào bắt đầu bằng `%PDF`, gọi thẳng /v1/content thì bị từ chối, ảnh chỉ nằm
+ * trong cửa sổ ±2 quanh trang đang xem, và đóng trình đọc là nhả hết `blob:`.
+ */
+async function pagesMode({ paged, visitor, shot, sql, url }) {
+  const reader = await visitor('SV-1');
+  await reader.addInitScript(() => {
+    // Đếm blob: URL còn sống để bắt chỗ rò.
+    window.__blobs = new Set();
+    const create = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (object) => {
+      const address = create(object);
+      window.__blobs.add(address);
+      return address;
+    };
+    URL.revokeObjectURL = (address) => {
+      window.__blobs.delete(address);
+      revoke(address);
+    };
+  });
+  const answers = [];
+  let bearer = '';
+  reader.on('request', (request) => {
+    if (/\/v1\/page\/\d+$/.test(request.url())) bearer = request.headers().authorization ?? bearer;
+  });
+  reader.on('response', (response) => {
+    answers.push(
+      response.body().then(
+        (body) => ({ url: response.url(), status: response.status(), type: response.headers()['content-type'] ?? '', head: body.subarray(0, 8).toString('latin1'), size: body.length }),
+        () => null, // đang chuyển trang thì thân bị bỏ: không có gì để khám
+      ),
+    );
+  });
+  const loaded = () => reader.locator('.paged-page img');
+  const inWindow = () => reader.evaluate(() => [...document.querySelectorAll('.paged-page')].filter((cell) => cell.querySelector('img')).map((cell) => Number(cell.dataset.n)));
+  /** Chờ tới khi các trang đang hiện đúng là `want`, rồi chờ thêm để chắc không có trang nào tải lụi vào sau. */
+  const windowIs = async (want) => {
+    await reader.waitForFunction(
+      (want) => JSON.stringify([...document.querySelectorAll('.paged-page')].filter((cell) => cell.querySelector('img')).map((cell) => Number(cell.dataset.n))) === JSON.stringify(want),
+      want, { timeout: 20_000 },
+    );
+    await reader.waitForTimeout(700);
+    assert.deepEqual(await inWindow(), want);
+  };
+  const onPage = (n) => reader.waitForFunction((n) => document.querySelector('.reader-page input')?.value === String(n), n);
+
+  // Bản dựng trang do việc nền làm; chưa xong thì trình đọc báo đang chuẩn bị, có nút Thử lại.
+  await reader.goto(url(`/vi/doc/${paged.taiLieuSo}`));
+  for (let i = 0; !(await loaded().count()); i++) {
+    assert.ok(i < 60, 'bản dựng trang không xong sau 2 phút');
+    if (await reader.getByRole('heading', { name: 'Tài liệu đang được chuẩn bị' }).count()) {
+      await shot(reader, 'dang-chuan-bi');
+      await reader.waitForTimeout(2_000);
+      await reader.getByRole('button', { name: 'Thử lại' }).click();
+    } else await reader.waitForTimeout(2_000);
+  }
+  const pages = await reader.locator('.paged-page').count();
+  assert.equal(pages, 12);
+  assert.equal(await reader.locator('.page, .pdfViewer').count(), 0, 'không dùng PDF.js cho tài liệu được bảo vệ');
+  await windowIs([1, 2, 3]);
+  await shot(reader, 'trang-anh');
+
+  // Bố cục dựng sẵn từ kích thước trang, không đổi khi ảnh tới; ảnh có chữ thay thế đủ.
+  const alts = await reader.locator('.paged-page img').evaluateAll((all) => all.map((image) => image.alt));
+  assert.deepEqual(alts, [1, 2, 3].map((n) => `Trang ${n} trên ${pages}`));
+  assert.ok(await reader.locator('.paged-page img').evaluateAll((all) => all.every((image) => image.draggable === false)));
+  assert.equal(await reader.locator('.reader-pages').getAttribute('role'), 'document');
+  assert.ok(await reader.locator('.reader-pages').getAttribute('aria-label'));
+  assert.equal(await reader.getByRole('button', { name: 'Tải về' }).count(), 0);
+  // Ảnh đã đóng dấu từ cổng: giao diện không phủ dấu mờ bằng CSS.
+  assert.equal(await reader.locator('.paged-page').first().evaluate((cell) => getComputedStyle(cell, '::before').content), 'none');
+  assert.equal(await reader.locator('.reader-pages').evaluate((box) => getComputedStyle(box).userSelect), 'none');
+  const menu = await reader.locator('.paged-page img').first().evaluate((image) => {
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    image.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.ok(menu, 'menu chuột phải trên trang phải bị chặn');
+  const asked = () => [...new Set(reader.seen.map((address) => /\/v1\/page\/(\d+)$/.exec(address)?.[1]).filter(Boolean).map(Number))].sort((a, b) => a - b);
+  assert.deepEqual(asked(), [1, 2, 3], 'không được tải trước quá cửa sổ ±2');
+
+  // Cửa sổ ±2 đi theo trang đang xem; blob: của trang đã ra ngoài được nhả.
+  const press = async (key) => {
+    await reader.locator('.reader-pages').focus();
+    await reader.keyboard.press(key);
+  };
+  await press('End');
+  await onPage(12);
+  await windowIs([10, 11, 12]);
+  assert.equal(await reader.evaluate(() => window.__blobs.size), 3, 'blob: URL còn sống phải bằng số ảnh đang hiện');
+  await press('ArrowLeft');
+  await onPage(11);
+  await windowIs([9, 10, 11, 12]);
+  await press('Home');
+  await onPage(1);
+  await windowIs([1, 2, 3]);
+  assert.equal(await reader.evaluate(() => window.__blobs.size), 3);
+  await press('ArrowRight');
+  await onPage(2);
+  await windowIs([1, 2, 3, 4]);
+
+  // Phóng to bằng CSS, không tải ảnh khác.
+  const before = asked().length;
+  const wide = () => reader.locator('.paged-page').first().evaluate((cell) => cell.clientWidth);
+  const fit = await wide();
+  await press('+');
+  assert.ok((await wide()) > fit);
+  await press('0');
+  assert.equal(await wide(), fit);
+  await onPage(2);
+  assert.equal(asked().length, before, 'đổi cỡ không được xin thêm ảnh');
+
+  // Mục lục và ô tìm: nhảy tới trang, tìm chỉ tới mức trang.
+  await reader.getByRole('button', { name: 'Mục lục' }).click();
+  await reader.getByRole('button', { name: 'Chương 7. Kho tài liệu' }).click();
+  await onPage(7);
+  await reader.keyboard.press('Control+f');
+  await reader.getByRole('searchbox').fill('thu vien so');
+  await reader.keyboard.press('Enter');
+  const hit = reader.locator('.reader-hits li button').first();
+  await hit.waitFor({ timeout: 10_000 });
+  assert.ok(await reader.getByText(/chỉ tới mức trang/).count());
+  const want = Number(/Trang (\d+)/.exec(await hit.innerText())[1]);
+  await hit.click();
+  await onPage(want);
+  await reader.getByRole('button', { name: 'Đóng tìm kiếm' }).click();
+
+  // Chế độ văn bản: chữ của trang đang xem, trong vùng aria-live.
+  await press('End');
+  await onPage(12);
+  const toggle = reader.getByRole('button', { name: 'Chế độ văn bản' });
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await reader.locator('section[aria-live=polite][lang=vi]').count(), 1);
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  const words = reader.locator('section[aria-live=polite][lang=vi] .reader-text-body');
+  await words.waitFor({ timeout: 15_000 });
+  assert.match((await words.innerText()).normalize('NFC'), /Th[ưu] vi[ệe]n s[ốo]/i, 'chế độ văn bản phải đọc ra chữ của trang');
+  assert.match(await reader.locator('section[aria-live=polite] h2').innerText(), /^Trang 12 trên 12$/);
+  await shot(reader, 'trang-anh-van-ban');
+  await toggle.click();
+  assert.equal(await reader.locator('.reader-text').count(), 0);
+
+  // Gọi thẳng /v1/content từ console trang đọc: cổng không phát PDF của tài liệu này.
+  const media = new URL(reader.seen.find((address) => /\/v1\/page\/\d+$/.test(address))).origin;
+  assert.ok(bearer, 'phải bắt được vé đang dùng');
+  const direct = (headers) => reader.evaluate(async ([media, headers]) => {
+    const response = await fetch(`${media}/v1/content`, { credentials: 'include', headers });
+    return { status: response.status, body: await response.text().catch(() => '') };
+  }, [media, headers]);
+  const bare = await direct({});
+  assert.ok([401, 403].includes(bare.status), `/v1/content không kèm vé phải bị từ chối, nhận ${bare.status}`);
+  const withTicket = await direct({ authorization: bearer, range: 'bytes=0-1023' });
+  assert.equal(withTicket.status, 403, '/v1/content kèm vé hợp lệ vẫn phải 403');
+  assert.match(withTicket.body, /protected/);
+  assert.ok(!withTicket.body.startsWith('%PDF'));
+
+  // Mất quyền khi đang đọc: trình đọc dừng và nhả hết blob:.
+  await press('Home');
+  await onPage(1);
+  sql(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = '${paged.instanceId}'`);
+  await press('End'); // cửa sổ đổi thì phải hỏi quyền trang mới
+  await reader.getByRole('heading', { name: 'Bản đọc online này đã được gỡ' }).waitFor({ timeout: 15_000 });
+  assert.equal(await reader.locator('.paged-page').count(), 0);
+  assert.equal(await reader.evaluate(() => window.__blobs.size), 0, 'rò blob: URL sau khi đóng trình đọc');
+
+  // Không phản hồi nào của tài liệu này mang thân PDF; mọi ảnh là WebP.
+  const all = (await Promise.all(answers)).filter(Boolean);
+  const images = all.filter(({ url: address }) => /\/v1\/page\/\d+$/.test(address) && !address.includes('?'));
+  const good = images.filter(({ status }) => status === 200);
+  assert.ok(good.length >= 8, `phải có ảnh trang trong ghi nhận mạng, thấy ${good.length}`);
+  assert.ok(good.every(({ type, head }) => type.includes('image/webp') && head.startsWith('RIFF')));
+  assert.deepEqual(all.filter(({ head }) => head.startsWith('%PDF')).map(({ url: address }) => address), [], 'không được có phản hồi PDF nào');
+  assert.deepEqual(reader.errors, []);
+  console.log('Ảnh trang: cửa sổ ±2, không PDF trên đường truyền, /v1/content bị chặn, blob: được nhả, chế độ văn bản đọc ra chữ');
 }
