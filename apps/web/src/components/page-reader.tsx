@@ -225,13 +225,18 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
 
   const base = Math.max(240, Math.min(width - 24, 960));
   const side = Math.round((base * zoom) / 100);
+  // Đổi cỡ hay đổi bề rộng khung (mở khung chữ, xoay máy) thì giữ trang đang xem ở đầu khung.
+  const lastSide = useRef(side);
+  useEffect(() => {
+    if (lastSide.current === side) return;
+    lastSide.current = side;
+    cells.current[shown.current - 1]?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }, [side]);
   const step = (direction: 1 | -1 | 0) => {
     const at = ZOOMS.indexOf(zoom);
     const next = direction === 0 ? 100 : ZOOMS[Math.min(Math.max(at + direction, 0), ZOOMS.length - 1)] ?? 100;
     setZoom(next);
     setSaid(`Cỡ ${next} phần trăm`);
-    // Đổi cỡ thì giữ trang đang xem ở đầu khung.
-    requestAnimationFrame(() => cells.current[shown.current - 1]?.scrollIntoView({ block: 'start', behavior: 'auto' }));
   };
   const pageKeys = (event: KeyboardEvent) => {
     if (event.altKey || (event.shiftKey && event.key !== '+')) return;
