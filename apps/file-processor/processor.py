@@ -8,14 +8,19 @@ cáo `ok: false` với mã `problem`, thoát 0. Lỗi khác thoát khác 0 để
   clean  gỡ mã JavaScript, tệp đính kèm, hành động tự chạy, biểu mẫu XFA, đa phương tiện; dựng
          lại tệp bằng qpdf; đọc chữ từng trang.
   ocr    nhận dạng chữ tiếng Việt cho các trang chưa có chữ, rồi đọc lại chữ từng trang.
+  render dựng từng trang thành ảnh WebP và đọc mục lục (docs/dac-ta/bao-ve-noi-dung.md, mục 4.3). Báo cáo có
+         `pages` là danh sách {page, width, height, bytes}, `outline`, và `pdfBytes` là tổng byte của các khối ảnh
+         nối nhau theo thứ tự trang sau dòng báo cáo.
 """
 
 import argparse
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import unicodedata
 
 import pikepdf
@@ -298,14 +303,105 @@ def ocr(source, target, wanted, args):
         raise RuntimeError(f'ocrmypdf thoát mã {result.returncode}')
 
 
+# ------------------------------------------------------------------ dựng ảnh trang
+
+RENDER_WIDTH = 1240
+# Trang cao hơn 3 lần rộng (cuộn dài, bản vẽ) thì giới hạn chiều cao, để ảnh không phình.
+RENDER_MAX_HEIGHT = 3 * RENDER_WIDTH
+RENDER_QUALITY = 78
+OUTLINE_MAX_ITEMS = 500
+OUTLINE_MAX_DEPTH = 4
+OUTLINE_TITLE = 200
+
+
+def outline_of(document, pages):
+    """Mục lục dạng cây {title, page, children}. Mục không rõ trang thì bỏ, con của nó nối lên mục cha còn lại."""
+    roots, stack, count = [], [], 0
+    try:
+        for item in document.get_toc(max_depth=OUTLINE_MAX_DEPTH):
+            if count >= OUTLINE_MAX_ITEMS:
+                break
+            while stack and stack[-1][0] >= item.level:
+                stack.pop()
+            dest = item.get_dest()
+            index = dest.get_index() if dest is not None else None
+            title = re.sub(r'\s+', ' ', re.sub(r'[\x00-\x1f\x7f]', ' ', unicodedata.normalize('NFC', item.get_title() or ''))).strip()[:OUTLINE_TITLE]
+            if index is None or not 0 <= index < pages or not title or len(stack) >= OUTLINE_MAX_DEPTH:
+                continue
+            node = {'title': title, 'page': index + 1, 'children': []}
+            (stack[-1][1]['children'] if stack else roots).append(node)
+            stack.append((item.level, node))
+            count += 1
+    except pdfium.PdfiumError as error:
+        log('Không đọc được mục lục:', error)
+    return roots
+
+
+def watchdog(seconds):
+    """Một trang dựng quá lâu thì dừng cả tiến trình: lời gọi pdfium không ngắt được từ Python."""
+    def expire():
+        sys.stdout.buffer.write(json.dumps({'ok': False, 'problem': 'too_complex'}).encode('utf-8') + b'\n')
+        sys.stdout.buffer.flush()
+        os._exit(0)
+    timer = threading.Timer(seconds, expire)
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
+def render(source, target, args):
+    from PIL import Image
+    try:
+        document = pdfium.PdfDocument(source)
+    except pdfium.PdfiumError as error:
+        raise FileProblem('broken') from error
+    pages = []
+    try:
+        count = len(document)
+        if count == 0:
+            raise FileProblem('broken')
+        if count > args.max_pages:
+            raise FileProblem('too_large')
+        with open(target, 'wb') as out:
+            for index in range(count):
+                timer = watchdog(args.render_timeout)
+                try:
+                    page = document[index]
+                    try:
+                        points_w, points_h = page.get_size()
+                        if not (points_w > 0 and points_h > 0):
+                            raise FileProblem('broken')
+                        scale = RENDER_WIDTH / points_w
+                        if points_h * scale > RENDER_MAX_HEIGHT:
+                            scale = RENDER_MAX_HEIGHT / points_h
+                        image = page.render(scale=scale, may_draw_forms=False).to_pil().convert('RGB')
+                    except pdfium.PdfiumError as error:
+                        log('Không dựng được trang', index + 1, error)
+                        raise FileProblem('broken') from error
+                    finally:
+                        page.close()
+                    buffer = io.BytesIO()
+                    image.save(buffer, 'WEBP', quality=RENDER_QUALITY, method=4)
+                finally:
+                    timer.cancel()
+                data = buffer.getvalue()
+                out.write(data)
+                pages.append({'page': index + 1, 'width': image.width, 'height': image.height, 'bytes': len(data)})
+        outline = outline_of(document, count)
+    finally:
+        document.close()
+    return pages, outline
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=['clean', 'ocr', 'image'])
+    parser.add_argument('mode', choices=['clean', 'ocr', 'image', 'render'])
     parser.add_argument('--kind', choices=list(PICTURES), default='logo')
     parser.add_argument('--max-bytes', type=int, default=400 * 1024 * 1024)
-    parser.add_argument('--max-pages', type=int, default=2000, help='nhận dạng tối đa chừng này trang')
+    parser.add_argument('--max-pages', type=int, default=2000, help='nhận dạng hay dựng tối đa chừng này trang')
     parser.add_argument('--jobs', type=int, default=1)
     parser.add_argument('--page-timeout', type=int, default=180)
+    parser.add_argument('--render-timeout', type=int, default=60, help='dựng một trang quá chừng này giây thì bỏ cả tệp')
     parser.add_argument('--skip-big', type=float, default=100.0, help='bỏ qua trang lớn hơn chừng này megapixel')
     args = parser.parse_args()
     try:
@@ -314,6 +410,9 @@ def main():
         if args.mode == 'image':
             (width, height), media_type = picture(source, target, args.kind)
             answer({'ok': True, 'pages': 0, 'text': [], 'width': width, 'height': height, 'mediaType': media_type}, target)
+        elif args.mode == 'render':
+            pages, outline = render(source, target, args)
+            answer({'ok': True, 'pages': pages, 'outline': outline}, target)
         elif args.mode == 'clean':
             removed = clean(source, target)
             text, missing = read_text(target)
