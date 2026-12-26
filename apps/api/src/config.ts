@@ -35,6 +35,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
           cpus: positive('FILE_PROCESSOR_CPUS', env.FILE_PROCESSOR_CPUS, 2),
           ocrMaxPages: positive('OCR_MAX_PAGES', env.OCR_MAX_PAGES, 2000),
           ocrMinutes: positive('OCR_TIMEOUT_MINUTES', env.OCR_TIMEOUT_MINUTES, 120),
+          /** Trần số trang dựng ảnh cho một tài liệu (docs/dac-ta/bao-ve-noi-dung.md, mục 4.3). Khoá bọc đọc từ secretsDir. */
+          renderMaxPages: positive('RENDER_MAX_PAGES', env.RENDER_MAX_PAGES, 2000),
         }
       : null,
   };

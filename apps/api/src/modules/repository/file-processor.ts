@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -34,6 +34,23 @@ export interface Recognised extends Output {
 export interface Picture extends Output {
   readonly mediaType: 'image/png' | 'image/webp';
 }
+/** Một trang đã dựng: ảnh WebP rộng 1240 px (xem docs/dac-ta/bao-ve-noi-dung.md, mục 4.3). */
+export interface RenderedPage {
+  readonly page: number;
+  readonly width: number;
+  readonly height: number;
+  readonly image: Buffer;
+}
+/** Mục lục của tài liệu; chỉ gồm mục có trang xác định. */
+export interface OutlineItem {
+  readonly title: string;
+  readonly page: number;
+  readonly children: readonly OutlineItem[];
+}
+export interface Rendered {
+  readonly pages: readonly RenderedPage[];
+  readonly outline: readonly OutlineItem[];
+}
 export type Result<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly problem: ProcessProblem };
 
 export interface FileProcessor {
@@ -42,6 +59,8 @@ export interface FileProcessor {
   image(kind: string, content: Buffer, signal: AbortSignal): Promise<Result<Picture>>;
   /** Nhận tệp đã làm sạch. */
   ocr(cleaned: Output, signal: AbortSignal): Promise<Result<Recognised>>;
+  /** Nhận bản đọc đã làm sạch; dựng từng trang thành ảnh WebP và đọc mục lục. */
+  render(content: AsyncIterable<Buffer>, size: number, signal: AbortSignal): Promise<Result<Rendered>>;
   dispose(output: Output): Promise<void>;
 }
 
@@ -55,10 +74,15 @@ export interface SandboxSettings {
   readonly cpus: number;
   readonly ocrMaxPages: number;
   readonly ocrMinutes: number;
+  /** Trần số trang dựng cho một tài liệu. Mặc định 2000. */
+  readonly renderMaxPages?: number;
 }
 
 const CLEAN_MINUTES = 10;
 const IMAGE_MINUTES = 2;
+const RENDER_MINUTES = 60;
+const RENDER_PAGE_SECONDS = 60;
+const RENDER_MAX_PAGES = 2000;
 const MB = 1024 * 1024;
 /** Báo cáo gồm cả chữ của mọi trang: 2.000 trang × 20.000 ký tự là trần trên. */
 const MAX_REPORT = 160 * MB;
@@ -96,19 +120,44 @@ export class SandboxProcessor implements FileProcessor {
     };
   }
 
+  async render(content: AsyncIterable<Buffer>, size: number, signal: AbortSignal): Promise<Result<Rendered>> {
+    const maxPages = this.settings.renderMaxPages ?? RENDER_MAX_PAGES;
+    const result = await this.run('render', ['--max-pages', String(maxPages), '--render-timeout', String(RENDER_PAGE_SECONDS)], content, size, RENDER_MINUTES, signal);
+    if (!result.ok) return result;
+    const { report, output } = result;
+    try {
+      const listed = report.pages as { page: number; width: number; height: number; bytes: number }[];
+      const outline = report.outline as OutlineItem[];
+      const all = await readFile(output.path);
+      let at = 0;
+      const pages = listed.map(({ page, width, height, bytes }, index) => {
+        if (page !== index + 1 || !(width > 0 && height > 0 && bytes > 0) || at + bytes > all.length) {
+          throw new ProcessorError('Báo cáo dựng trang không đúng dạng');
+        }
+        const image = all.subarray(at, at + bytes);
+        at += bytes;
+        return { page, width, height, image };
+      });
+      if (at !== all.length || !Array.isArray(outline)) throw new ProcessorError('Báo cáo dựng trang không đúng dạng');
+      return { ok: true, pages, outline };
+    } finally {
+      await this.dispose(output);
+    }
+  }
+
   async dispose(output: Output): Promise<void> {
     await rm(join(output.path, '..'), { recursive: true, force: true });
   }
 
   private async run(
-    mode: 'clean' | 'ocr' | 'image', extra: string[], content: AsyncIterable<Buffer>, size: number, minutes: number, signal: AbortSignal,
+    mode: 'clean' | 'ocr' | 'image' | 'render', extra: string[], content: AsyncIterable<Buffer>, size: number, minutes: number, signal: AbortSignal,
   ): Promise<{ ok: true; report: Record<string, unknown>; output: Output } | { ok: false; problem: ProcessProblem }> {
     signal.throwIfAborted();
     const { image, runtime, ociRuntime, cpus } = this.settings;
     const name = `unilib-xu-ly-${randomUUID()}`;
     // /tmp nằm trong RAM và tính vào trần bộ nhớ của container: đủ chỗ cho tệp vào, tệp ra và ảnh trang.
-    const scratch = Math.ceil((size * 4) / MB) + 512;
-    const memory = scratch + (mode === 'ocr' ? 1536 + 512 * cpus : 1024);
+    const scratch = Math.ceil((size * 4) / MB) + 512 + (mode === 'render' ? 1024 : 0);
+    const memory = scratch + (mode === 'ocr' ? 1536 + 512 * cpus : mode === 'render' ? 1536 : 1024);
     const child = spawn(runtime, [
       'run', '--rm', '-i', '--name', name, '--pull', 'never',
       '--network', 'none', '--read-only', '--tmpfs', `/tmp:rw,nosuid,nodev,noexec,size=${scratch}m,mode=1777`,
@@ -206,6 +255,11 @@ export class SandboxProcessor implements FileProcessor {
         return { ok: false, problem: String(answer.problem) as ProcessProblem };
       }
       if (written !== Number(answer.pdfBytes)) throw new ProcessorError('Bộ xử lý trả thiếu dữ liệu');
+      if (mode === 'render') {
+        const pages = answer.pages;
+        if (!Array.isArray(pages) || pages.length === 0) throw new ProcessorError('Báo cáo dựng trang không đúng dạng');
+        return { ok: true, report: answer, output: { path, size: written, sha256: hash.digest(), pages: pages.length, text: [] } };
+      }
       const text = answer.text as string[];
       if (!Array.isArray(text) || text.length !== Number(answer.pages) || !text.every((page) => typeof page === 'string')) {
         throw new ProcessorError('Báo cáo của bộ xử lý không đúng dạng');
