@@ -106,6 +106,7 @@ API (`access/read-sessions.ts`, `reading.controller.ts`, `media.controller.ts`):
 Gateway (`apps/media-gateway`):
 
 - `GET /v1/page/:n` (Bearer vé, cookie thiết bị, Origin như cũ): hỏi quyền → tải khối mã hoá từ kho → mở DEK bằng KEK trong thư mục bí mật (giữ DEK trong bộ nhớ tối đa 60 giây) → giải mã → **đóng dấu pixel** bằng `sharp`: dòng chữ `watermark` lặp chéo mờ phủ cả trang, thêm một dải chân trang đọc được; mã hoá lại WebP → trả `image/webp`, `cache-control: private, no-store`. Mỗi bạn đọc nhận ảnh khác byte, nên ảnh rò rỉ truy ngược được về người đọc và thời điểm.
+- Phông: dấu chữ dựng bằng SVG qua librsvg của `sharp`, tìm phông hệ thống `DejaVu Sans` rồi `Liberation Sans`. Máy hay ảnh Docker chạy gateway phải cài một trong hai (Ubuntu/Debian: `fonts-dejavu-core`); thiếu thì chữ dấu thành ô vuông hoặc mất. Đã dựng thử ảnh mẫu, kể cả chữ tiếng Việt có dấu, hiển thị đúng với DejaVu Sans.
 - Chữ đóng dấu: `BD-<8 ký tự cuối mã người>` + giờ UTC tới phút + mã phiên rút gọn. Không in họ tên hay email (như hiện nay).
 - Không giữ ảnh đã giải mã trên đĩa; không cache ảnh đã đóng dấu.
 - Khoá giải mã sai/khối bị sửa → `502`, ghi nhật ký, không lộ nội dung lỗi.
