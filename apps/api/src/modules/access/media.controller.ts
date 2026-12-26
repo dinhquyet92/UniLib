@@ -23,11 +23,12 @@ export class MediaController {
   @HttpCode(200)
   @Access('gateway')
   grant(@Body() body: Partial<Record<keyof GrantRequest, unknown>> | undefined) {
-    const { ticket, device, purpose, bytes } = body ?? {};
+    const { ticket, device, purpose, bytes, page } = body ?? {};
     if (typeof ticket !== 'string' || typeof device !== 'string' || device.length < 32) throw new BadRequestException();
-    if (purpose !== 'open' && purpose !== 'content' && purpose !== 'download') throw new BadRequestException();
+    if (purpose !== 'open' && purpose !== 'content' && purpose !== 'download' && purpose !== 'page') throw new BadRequestException();
     if (typeof bytes !== 'number' || !(bytes >= 0)) throw new BadRequestException();
-    return this.sessions.grant({ ticket, device, purpose, bytes });
+    if (purpose === 'page' && (typeof page !== 'number' || !Number.isInteger(page) || page < 1)) throw new BadRequestException();
+    return this.sessions.grant({ ticket, device, purpose, bytes, ...(purpose === 'page' && { page: page as number }) });
   }
 
   /** Tệp mở, tải thẳng từ tên miền kho mà không cần vé. */

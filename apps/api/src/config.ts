@@ -19,6 +19,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     trustedProxies: (env.TRUSTED_PROXIES ?? '').split(',').map((part) => part.trim()).filter(Boolean),
     /** Quá số trang này trong một giờ thì phát chậm lại, quá gấp đôi thì ngừng phát. */
     pagesPerHour: positive('READ_PAGES_PER_HOUR', env.READ_PAGES_PER_HOUR, 1000),
+    /** Tài liệu được bảo vệ: một người đọc quá số trang này của MỘT tài liệu trong 20 phút thì bị chặn (docs/dac-ta/bao-ve-noi-dung.md). */
+    readBurstPages: positive('READ_BURST_PAGES', env.READ_BURST_PAGES, 150),
     /** Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. */
     allowHttp: env.ALLOW_HTTP === '1',
     /**

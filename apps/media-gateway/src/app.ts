@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ObjectMissingError, ObjectStorage } from '@unilib/storage';
+import { type KeyRing, ObjectMissingError, ObjectStorage } from '@unilib/storage';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
-import { Api, type Grant, type GrantRequest } from './api.js';
+import { Api, type Grant, type GrantRequest, type PageGrant } from './api.js';
+import { Keys, openPage } from './pages.js';
 import { parseRange } from './range.js';
 
 export interface GatewayOptions {
@@ -9,6 +10,8 @@ export interface GatewayOptions {
   readonly apiKey: string;
   readonly s3Endpoint: string;
   readonly secretsDir: string;
+  /** KEK mở khoá trang. Không đưa: nạp từ secretsDir (content-kek-<phiên bản>.key) ở lần cần đầu tiên. */
+  readonly keyRing?: KeyRing;
   /** Chỉ cho máy phát triển và bài thử: chạy qua http, cookie không có Secure. */
   readonly allowHttp: boolean;
 }
@@ -16,6 +19,9 @@ export interface GatewayOptions {
 /** Trình đọc xin từng dải nhỏ. Lấy một lần cả tệp phải đi đường tải về, có kiểm quyền riêng. */
 const MAX_CHUNK = 4 * 1024 * 1024;
 const DEVICE_SECONDS = 12 * 3600;
+/** Khối trang mã hoá khoảng 100 KB; chừng này là trần để kho trả bậy không ăn hết bộ nhớ. */
+const MAX_BLOCK = 8 * 1024 * 1024;
+const MAX_PAGE = 5_000;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 declare module 'fastify' {
@@ -33,6 +39,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
   const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 4_096 });
   const api = new Api(options.apiUrl, options.apiKey);
   const storage = new ObjectStorage(options.s3Endpoint, options.secretsDir, 'media');
+  const keys = new Keys(options.secretsDir, options.keyRing);
   const cookieName = `${options.allowHttp ? '' : '__Host-'}unilib_media`;
 
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) =>
@@ -64,7 +71,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
     void reply.headers({
       'access-control-allow-origin': origin,
       'access-control-allow-credentials': 'true',
-      'access-control-expose-headers': 'Content-Range, Retry-After',
+      'access-control-expose-headers': 'Content-Range, Retry-After, X-Page-Width, X-Page-Height',
     });
   });
 
@@ -81,7 +88,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
   /** Lần dùng đầu tiên gắn vé với trình duyệt này; từ đó vé chép sang máy khác là vô dụng. */
   app.post('/v1/open', async (request, reply) => {
     const device = deviceOf(request, cookieName) ?? randomBytes(32).toString('base64url');
-    const grant = await ask(request, { ticket: bearer(request), device, purpose: 'open', bytes: 0 });
+    const grant = plain(await ask(request, { ticket: bearer(request), device, purpose: 'open', bytes: 0 }));
     if (!grant.ok) return refuse(reply, grant);
     void reply.header('set-cookie', [
       `${cookieName}=${device}`, 'Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${DEVICE_SECONDS}`,
@@ -98,9 +105,9 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
     const suffixOrOpen = asked[1] === Number.MAX_SAFE_INTEGER - 1;
     if (!suffixOrOpen && bytes > MAX_CHUNK) return reply.code(416).send({ reason: 'range_too_large' });
 
-    const grant = await ask(request, {
+    const grant = plain(await ask(request, {
       ticket: bearer(request), device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'content', bytes: Math.min(bytes, MAX_CHUNK),
-    });
+    }));
     if (!grant.ok) return refuse(reply, grant);
     const range = parseRange(request.headers.range, grant.size);
     if (!range || range === 'invalid') {
@@ -112,13 +119,41 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
     return send(reply, grant, [range[0], end], 'inline');
   });
 
+  /**
+   * Một trang của tài liệu được bảo vệ: giải mã ở đây, đóng dấu theo bạn đọc rồi mới phát. Không có PDF nào đi qua
+   * đường này; ảnh không được ghi ra đĩa và không được cache.
+   */
+  app.get<{ Params: { n: string } }>('/v1/page/:n', async (request, reply) => {
+    const page = /^\d{1,4}$/.test(request.params.n) ? Number(request.params.n) : 0;
+    if (page < 1 || page > MAX_PAGE) return reply.code(400).send({ reason: 'bad_page' });
+    const grant = await ask(request, {
+      ticket: bearer(request), device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'page', bytes: 0, page,
+    });
+    if (!grant.ok) return refuse(reply, grant);
+    if (!('protected' in grant)) throw new Error('API trả về tệp thường cho một trang');
+    if (grant.delayMs) await new Promise((resolve) => setTimeout(resolve, grant.delayMs));
+    try {
+      const block = await readBlock(grant, request);
+      const { image, width, height } = await openPage(keys, grant, page, block);
+      return reply.type('image/webp').headers({ 'x-page-width': width, 'x-page-height': height }).send(image);
+    } catch (error) {
+      if (error instanceof ObjectMissingError) {
+        console.error('Kho thiếu khối trang:', grant.slug, page);
+      } else {
+        // Chỉ ghi loại lỗi và vị trí, không ghi nội dung hay thông điệp của thư viện.
+        console.error('Không mở được khối trang:', grant.slug, grant.fileId, page, error instanceof Error ? error.name : 'lỗi lạ');
+      }
+      return reply.code(502).send({ reason: 'unavailable' });
+    }
+  });
+
   /** Gửi bằng biểu mẫu để vé nằm trong thân yêu cầu, không vào địa chỉ hay nhật ký. */
   app.post('/v1/download', async (request, reply) => {
     const { ticket } = (request.body ?? {}) as { ticket?: unknown };
-    const grant = await ask(request, {
+    const grant = plain(await ask(request, {
       ticket: typeof ticket === 'string' ? ticket : '', device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'download',
       bytes: Number.MAX_SAFE_INTEGER,
-    });
+    }));
     if (!grant.ok) return refuse(reply, grant);
     return send(reply, grant, null, attachment(`${grant.fileName.replace(/\.pdf$/, '').slice(0, 150)}.pdf`));
   });
@@ -152,7 +187,27 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
 
   return app;
 
-  function ask(request: FastifyRequest, wanted: GrantRequest): Promise<Grant> {
+  /** Phát PDF chỉ khi API trả tệp thường; tài liệu được bảo vệ không bao giờ đi đường này. */
+  function plain(grant: Grant | PageGrant): Grant {
+    if ('protected' in grant) throw new Error('API trả về trang cho yêu cầu phát tệp');
+    return grant;
+  }
+
+  async function readBlock(grant: PageGrant, request: FastifyRequest): Promise<Buffer> {
+    const gone = new AbortController();
+    request.raw.once('close', () => gone.abort());
+    const { body } = await storage.get(grant.slug, 'serving', grant.key, undefined, gone.signal);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of body) {
+      total += (chunk as Buffer).length;
+      if (total > MAX_BLOCK) throw new RangeError('Khối trang quá lớn');
+      chunks.push(chunk as Buffer);
+    }
+    return Buffer.concat(chunks);
+  }
+
+  function ask(request: FastifyRequest, wanted: GrantRequest): Promise<Grant | PageGrant> {
     if (!/^[\w-]{43}$/.test(wanted.ticket)) return Promise.resolve({ ok: false, status: 401, reason: 'ticket_unknown' });
     return api.grant(request.headers.host ?? '', wanted);
   }
