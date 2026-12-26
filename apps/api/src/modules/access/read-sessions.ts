@@ -335,14 +335,17 @@ export class ReadSessions {
    */
   pageText(ticket: string, page: number, reader: Reader): Promise<{ readonly text: string; readonly delayMs: number } | 'too_fast' | null> {
     return this.db.transaction(async (tx) => {
-      const [session] = await tx.query<{ id: string; objectId: string; fileId: string; pages: number | null }>(sql`
-        SELECT s.id, s.digital_object_id AS "objectId", s.file_id AS "fileId", f.page_count AS pages
+      const [session] = await tx.query<{ id: string; objectId: string; fileId: string; version: number }>(sql`
+        SELECT s.id, s.digital_object_id AS "objectId", s.file_id AS "fileId", f.version
           FROM access.read_session s
           JOIN repository.file f ON (f.tenant_id, f.id) = (s.tenant_id, s.file_id)
          WHERE s.ticket_hash = ${hash(ticket)} AND s.closed_at IS NULL AND s.ticket_expires_at > now()
            AND s.person_id IS NOT DISTINCT FROM ${person(reader)}::uuid
            AND s.started_at > now() - make_interval(hours => ${SESSION_HOURS})`);
-      if (!session?.pages || page > session.pages) return null;
+      if (!session) return null;
+      // Số trang theo bản dựng ảnh: chữ chỉ phát cho tài liệu đã dựng xong và chưa bị thu hồi.
+      const bundle = await this.pageBundle(tx, session.objectId, session.version);
+      if (bundle.state !== 'ready' || page > bundle.sizes.length) return null;
       const [object] = await loadObjects(tx, { objectId: session.objectId }, person(reader));
       if (!object) return null;
       const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
@@ -350,7 +353,7 @@ export class ReadSessions {
       if (!decision.allow || !isProtected(decision) || !subject.personId) return null;
       if (object.level === 'controlled_loan' && !object.reviewing && !object.copies.mine) return null;
       const limit = decision.obligations.find((item) => item.kind === 'max_pages_per_hour')?.value;
-      const metered = await this.meter(tx, subject.personId, session.objectId, session.pages, limit, watermarkCode(subject.personId));
+      const metered = await this.meter(tx, subject.personId, session.objectId, bundle.sizes.length, limit, watermarkCode(subject.personId));
       if (metered === null) return 'too_fast';
       const [row] = await tx.query<{ body: string }>(sql`
         SELECT body FROM repository.page_text WHERE file_id = ${session.fileId} AND page = ${page}`);
