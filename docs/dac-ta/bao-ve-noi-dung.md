@@ -152,6 +152,14 @@ Bài thử bắt buộc:
 
 **Đã làm:** (cập nhật khi xong.)
 
+- API và cổng phát tệp (mục 4.4):
+  - `POST /v1/read-sessions`: tài liệu `protected` trả `mode: 'pages'` kèm `pages`, `sizes`, `outline`; chưa dựng xong hoặc khoá bị thu hồi thì `503 {reason:'preparing'}`, không mở phiên, không giữ chỗ mượn. Tài liệu còn lại `mode: 'pdf'`, giữ nguyên.
+  - `POST /v1/media/grant`: `purpose: 'page'` kèm `page`; kiểm quyền như `content` ở mọi bước, kiểm trang trong khoảng, `revoked_at`; trả khoá đã bọc và chữ đóng dấu. `content` và `download` của tài liệu `protected` trả `403 protected`; `page` của tài liệu thường trả `403 not_protected`.
+  - Nhịp đọc: mỗi trang tính 1 trang vào `read_usage` (giữ trần giờ); ngưỡng bùng nổ `READ_BURST_PAGES` (mặc định 150) cho một tài liệu trong hai khe 10 phút gần nhất, vượt thì `429 too_fast`, `retryAfter` 600, không cộng, ghi `console.warn` JSON (`read_burst`: trường, tài liệu, mã bạn đọc, không tên người).
+  - `POST /v1/read-sessions/text {ticket, page}`: chữ một trang cho trợ năng, chỉ tài liệu `protected` đã dựng xong; tính chung hạn mức và ngưỡng bùng nổ.
+  - `GET /v1/page/:n` ở cổng: vé, cookie thiết bị, Origin; KEK nạp một lần từ thư mục bí mật (ở lần cần đầu); DEK giữ tối đa 60 giây, tối đa 500 mục; đóng dấu bằng `sharp` (chữ chéo mờ khoảng 12% cộng dải chân trang), WebP chất lượng 78; không ghi đĩa; khối hỏng hay nhầm khoá thì `502 unavailable`, nhật ký không có nội dung.
+- Bài thử: `apps/media-gateway/test/media.test.ts` (nhóm "Ảnh trang của tài liệu được bảo vệ") và `pages.test.ts`, dựng khối trang thật bằng `sharp` + `encryptPage` ghi vào SeaweedFS.
+
 **Chưa làm:**
 
 - Toạ độ từng từ để tô sáng kết quả tìm và chọn chữ có kiểm soát (cần lớp chữ có toạ độ từ OCR hoặc từ PDF).
