@@ -15,6 +15,8 @@ export OPENSEARCH_URL="${OPENSEARCH_URL:-http://127.0.0.1:9200}"
 ma1=thu$$a ma2=thu$$b ma3=thu$$c ma4=thu$$d
 api= worker=
 export SECRETS_DIR=$(mktemp -d)
+# Khoá bọc ảnh trang (docs/dac-ta/bao-ve-noi-dung.md, mục 4.1): worker dựng trang và cổng phát tệp cần.
+head -c 32 /dev/urandom > "$SECRETS_DIR/content-kek-1.key"
 cleanup() {
   for pid in $worker $api; do kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true; done
   for ma in $ma1 $ma2 $ma3 $ma4; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1,$ma-pages-v1?ignore_unavailable=true" || true; done

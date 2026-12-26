@@ -2,6 +2,7 @@
 // thủ thư huỷ; bạn đọc lưu tài liệu vào tủ, sửa và xoá ghi chú.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readerReady } from '../../../web/test/cho-trinh-doc.mjs';
 
 export default async function phong({ open, shot, admin, adminPort, web, webPort, slug, sql, idp, staff, recordWithCopies }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
@@ -92,15 +93,12 @@ export default async function phong({ open, shot, admin, adminPort, web, webPort
   await staff.getByRole('button', { name: 'Gỡ khỏi cổng' }).waitFor();
   const pdf = sql(`SELECT id FROM repository.digital_object WHERE instance_id = '${recordWithCopies}' ORDER BY id LIMIT 1`).trim();
   await reader.goto(`${portal}/vi/doc/${pdf}`);
-  await reader.locator('.page .textLayer span').first().waitFor();
+  await readerReady(reader);
   await reader.getByRole('button', { name: 'Ghi chú' }).click();
   const panel = reader.getByRole('navigation', { name: 'Ghi chú' });
   await panel.getByText('Tài liệu này chưa có ghi chú.').waitFor();
-  const quoted = await reader.locator('.page .textLayer span').first().evaluate((span) => {
-    window.getSelection().selectAllChildren(span);
-    return span.textContent.replace(/\s+/g, ' ').trim();
-  });
-  await panel.getByText(`“${quoted}”`).waitFor();
+  // Tài liệu được bảo vệ là ảnh trang, không chọn được chữ: ghi chú theo trang, không có đoạn trích.
+  assert.equal(await panel.locator('.reader-quote').count(), 0);
   await panel.getByLabel(/Ghi chú cho trang/).fill('ghi ngay khi đọc');
   await panel.getByRole('button', { name: 'Lưu ghi chú' }).click();
   await panel.getByText('Đã lưu ghi chú.').waitFor();

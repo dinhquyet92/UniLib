@@ -20,7 +20,9 @@ export function rutGon(target) {
 
 /** Quét trang đang mở, trả về mỗi phần tử vi phạm một dòng. */
 export async function quet(page, axeSource, trang) {
-  await page.waitForLoadState('networkidle');
+  // Trình đọc ảnh trang: Playwright vẫn đếm lượt POST /v1/open tới cổng phát tệp là chưa xong dù ảnh đã tải hết (cookie thiết bị do chính lượt này đặt),
+  // nên chờ yên lặng có hạn thay vì bắt buộc; bài thử gọi hàm này sau khi nội dung đã hiện.
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
   await page.evaluate(axeSource); // chạy qua giao thức gỡ lỗi nên CSP của trang không chặn
   const { violations, passes } = await page.evaluate(async (values) => {
     const result = await window.axe.run(document, { runOnly: { type: 'tag', values } });

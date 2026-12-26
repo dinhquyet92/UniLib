@@ -121,7 +121,7 @@ describe('Dựng ảnh trang mã hoá', () => {
     objectId = await publish('Luận văn dựng trang', makePdf({ pages: 5 }));
     expect(await inSchool(() => rendering.next(quiet, objectId))).toBe(false);
     expect(await pageFiles(objectId)).toEqual([]);
-    expect((await admin.query('SELECT count(*)::int AS n FROM repository.file_key')).rows[0].n).toBe(0);
+    expect((await admin.query('SELECT count(*)::int AS n FROM repository.file_key k JOIN repository.file f ON f.id = k.file_id WHERE f.digital_object_id = $1', [objectId])).rows[0].n).toBe(0);
   }, 120_000);
 
   it('Có KEK: dựng đủ trang, đúng kích thước, mục lục, khối giải mã được bằng đúng khoá', async () => {

@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { chromium, devices } from 'playwright-core';
 import { lms, startRepo } from './lms.mjs';
 import { provisionTenant } from '../../../packages/storage/dist/index.js';
+import { readerReady } from './cho-trinh-doc.mjs';
 
 const run = promisify(execFile);
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -80,6 +81,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       page.on('pageerror', (error) => page.errors.push(error.message));
       page.ranges = new Set(); // các dải tệp đang tải dở
       page.on('request', (request) => request.url().endsWith('/v1/content') && page.ranges.add(request));
+      page.on('request', (request) => /\/v1\/page\/\d+$/.test(request.url()) && page.ranges.add(request));
       for (const over of ['requestfinished', 'requestfailed']) page.on(over, (request) => page.ranges.delete(request));
       if (code) {
         idp.user = signIn(code);
@@ -88,7 +90,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       }
       return page;
     };
-    const ready = (page) => page.locator('.page[data-page-number] .textLayer span').first().waitFor({ timeout: 20_000 });
+    const ready = (page) => readerReady(page);
     const onPage = (page, n) => page.waitForFunction((n) => document.querySelector('.reader-page input')?.value === String(n), n);
     /** Chờ tới khi trình đọc thôi xin dải: liền một giây không còn dải nào đang tải. */
     const idle = async (page) => {
@@ -135,16 +137,9 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     const desk = await visitor('SV-1');
     await desk.goto(url(A, `/vi/doc/${read.taiLieuSo}`));
     await ready(desk);
-    const mark = decodeURIComponent(await desk.locator('.page').first().evaluate((page) => getComputedStyle(page, '::before').backgroundImage));
-    assert.match(mark, /BD-[0-9A-F]{8} · \d/);
-    assert.ok(!mark.includes('Bạn đọc trường'));
-    // So điểm ảnh: dấu mờ phải thật sự hiện trên trang, không chỉ có trong CSS.
-    const look = async () => (await desk.locator('.reader-pages').screenshot()).toString('base64');
-    const marked = await look();
-    const hide = await desk.addStyleTag({ content: '.reader { --watermark: none !important; }' });
-    assert.notEqual(await look(), marked);
-    await hide.evaluate((node) => node.remove());
-    assert.equal(await look(), marked);
+    // Tài liệu được bảo vệ là ảnh trang đã đóng dấu từ cổng: không còn dấu mờ CSS để xoá bằng DevTools.
+    assert.equal(await desk.locator('.paged-page').count(), 12);
+    assert.equal(await desk.locator('.paged-page').first().evaluate((cell) => getComputedStyle(cell, '::before').content), 'none');
     assert.equal(await desk.getByRole('button', { name: 'Tải về' }).count(), 0);
     await press(desk, 'ArrowRight');
     await onPage(desk, 2);
@@ -152,7 +147,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     await onPage(desk, 12);
     await press(desk, 'Home');
     await onPage(desk, 1);
-    const width = () => desk.locator('.page').first().evaluate((page) => page.clientWidth);
+    const width = () => desk.locator('.paged-page').first().evaluate((page) => page.clientWidth);
     const before = await width();
     await press(desk, '+');
     assert.ok((await width()) > before);
@@ -160,10 +155,12 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     assert.equal(await width(), before);
     await desk.keyboard.press('Control+f');
     await desk.getByRole('searchbox').fill('thu vien so');
-    await desk.locator('.reader-find [role=status]', { hasText: /^\d+\/12$/ }).waitFor();
+    await desk.keyboard.press('Enter');
+    await desk.locator('.reader-hits li button').first().waitFor({ timeout: 10_000 });
     await shot(desk, 'may-tinh-tim');
     await desk.getByRole('searchbox').fill('khongcochunay');
-    await desk.locator('.reader-find [role=status]', { hasText: 'Không thấy' }).waitFor();
+    await desk.keyboard.press('Enter');
+    await desk.locator('.reader-hits li button').first().waitFor({ state: 'detached', timeout: 10_000 });
     await desk.keyboard.press('Escape');
     await desk.getByRole('button', { name: 'Mục lục' }).click();
     await desk.getByRole('button', { name: 'Chương 7. Kho tài liệu' }).click();
@@ -177,7 +174,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, '9');
       box.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await desk.locator('.page[data-page-number="10"] .textLayer span').first().waitFor();
+    await desk.locator('.paged-page[data-n="10"] img').waitFor();
     await desk.waitForTimeout(100);
     assert.deepEqual(await desk.evaluate(() => [document.activeElement.ariaLabel, document.activeElement.value]), ['Số trang', '9']);
     await desk.getByLabel('Số trang').press('Enter');
@@ -195,7 +192,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     await shot(phone, 'dien-thoai-tai-lieu');
     await phone.getByRole('link', { name: /^Đọc online/ }).tap();
     await onPage(phone, 9);
-    await phone.locator('.page[data-page-number="9"] .textLayer span').first().waitFor();
+    await phone.locator('.paged-page[data-n="9"] img').waitFor();
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'không được tràn ngang');
     const small = await phone.locator('.reader button, .reader a.tool').evaluateAll((all) =>
       all.filter((node) => node.offsetWidth && (node.offsetWidth < 44 || node.offsetHeight < 44)).map((node) => node.ariaLabel));
@@ -222,8 +219,8 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     assert.equal(await phone.getByRole('heading', gone).count(), 0);
     await phone.clock.fastForward(5 * 60_000);
     await phone.getByRole('heading', gone).waitFor({ timeout: 10_000 });
-    assert.equal(await phone.locator('.page').count(), 0);
-    assert.equal(await desk.locator('.page').count(), 0);
+    assert.equal(await phone.locator('.paged-page').count(), 0);
+    assert.equal(await desk.locator('.paged-page').count(), 0);
     await shot(desk, 'da-go');
     console.log('Gỡ khi đang đọc: trình đọc dừng, xoá nội dung và nói lý do');
 
@@ -420,6 +417,8 @@ async function pagesMode({ paged, visitor, shot, sql, url }) {
   assert.equal(await reader.locator('section[aria-live=polite][lang=vi]').count(), 1);
   await toggle.click();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  // Cửa sổ đổi sau khi ngừng cuộn: chờ chữ đúng trang 12 hiện ra, không lấy chữ trang cũ.
+  await reader.locator('section[aria-live=polite] h2', { hasText: /^Trang 12 trên 12$/ }).waitFor({ timeout: 15_000 });
   const words = reader.locator('section[aria-live=polite][lang=vi] .reader-text-body');
   await words.waitFor({ timeout: 15_000 });
   assert.match((await words.innerText()).normalize('NFC'), /Th[ưu] vi[ệe]n s[ốo]/i, 'chế độ văn bản phải đọc ra chữ của trang');
@@ -435,7 +434,7 @@ async function pagesMode({ paged, visitor, shot, sql, url }) {
     const response = await fetch(`${media}/v1/content`, { credentials: 'include', headers });
     return { status: response.status, body: await response.text().catch(() => '') };
   }, [media, headers]);
-  const bare = await direct({});
+  const bare = await direct({ range: 'bytes=0-1023' });
   assert.ok([401, 403].includes(bare.status), `/v1/content không kèm vé phải bị từ chối, nhận ${bare.status}`);
   const withTicket = await direct({ authorization: bearer, range: 'bytes=0-1023' });
   assert.equal(withTicket.status, 403, '/v1/content kèm vé hợp lệ vẫn phải 403');
@@ -445,9 +444,13 @@ async function pagesMode({ paged, visitor, shot, sql, url }) {
   // Mất quyền khi đang đọc: trình đọc dừng và nhả hết blob:.
   await press('Home');
   await onPage(1);
+  await windowIs([1, 2, 3]); // trang 10 đến 12 đã nhả, nên gỡ xong mà quay lại phải xin lại
   sql(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = '${paged.instanceId}'`);
   await press('End'); // cửa sổ đổi thì phải hỏi quyền trang mới
-  await reader.getByRole('heading', { name: 'Bản đọc online này đã được gỡ' }).waitFor({ timeout: 15_000 });
+  await reader.getByRole('heading', { name: 'Bản đọc online này đã được gỡ' }).waitFor({ timeout: 15_000 }).catch(async (error) => {
+    const seen = (await Promise.all(answers)).filter(Boolean).slice(-6).map(({ url: address, status }) => `${status} ${address}`);
+    throw new Error(`${error.message}\nTrang đang hiện: ${(await reader.locator('body').innerText()).slice(0, 400)}\nHTML: ${(await reader.locator('main, .reader').first().innerHTML()).slice(0, 700)}\nPhản hồi gần nhất: ${seen.join(' | ')}`);
+  });
   assert.equal(await reader.locator('.paged-page').count(), 0);
   assert.equal(await reader.evaluate(() => window.__blobs.size), 0, 'rò blob: URL sau khi đóng trình đọc');
 

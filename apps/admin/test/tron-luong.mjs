@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, makeBook, startMedia } from '../../web/test/doc-online.mjs';
 import { banDocOnline, datQuyen } from './ban-doc-online.mjs';
+import { readerReady } from '../../web/test/cho-trinh-doc.mjs';
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const WEB_PORT = 3998;
@@ -73,8 +74,8 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     idp.user = borrower;
     await reader.getByRole('link', { name: 'Đăng nhập để đọc' }).click();
     await reader.waitForURL(`**/vi/doc/${taiLieuSo}`);
-    await reader.locator('.page .textLayer span').first().waitFor();
-    assert.equal(await reader.locator('.page').count(), 12);
+    await readerReady(reader);
+    assert.equal(await reader.locator('.paged-page').count(), 12);
     await shot(reader, 'tron-luong-doc');
 
     // Thủ thư ngừng cho đọc khi bạn đọc đang mở, rồi mở lại
@@ -85,15 +86,15 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     await reader.locator('.reader-pages').focus();
     await reader.keyboard.press('End');
     await stopped.waitFor();
-    assert.equal(await reader.locator('.page').count(), 0);
+    assert.equal(await reader.locator('.paged-page').count(), 0);
     await online.getByRole('button', { name: 'Đổi quyền đọc của Toàn văn' }).click();
     await staff.getByRole('radio', { name: /chỉ đọc trên trang/ }).check();
     await staff.getByRole('button', { name: 'Lưu quyền đọc' }).click();
     await online.getByText('Đã lưu quyền đọc.').waitFor();
     await reader.reload();
-    await reader.locator('.page .textLayer span').first().waitFor();
+    await readerReady(reader);
     // Trình đọc mở lại ở trang đọc dở, nên phải sang đầu kia của sách mới cần xin thêm dải.
-    const [shown] = await reader.locator('.page:has(.textLayer span)').evaluateAll((pages) => pages.map(({ dataset }) => Number(dataset.pageNumber)));
+    const [shown] = await reader.locator('.paged-page:has(img)').evaluateAll((pages) => pages.map(({ dataset }) => Number(dataset.n)));
 
     // Thủ thư gỡ cả biểu ghi khi bạn đọc đang mở
     staff.once('dialog', (dialog) => dialog.accept());
@@ -102,7 +103,7 @@ export async function tronLuong({ web, admin, adminPort, slug, secrets, sql, idp
     await reader.locator('.reader-pages').focus();
     await reader.keyboard.press(shown > 6 ? 'Home' : 'End');
     await stopped.waitFor();
-    assert.equal(await reader.locator('.page').count(), 0);
+    assert.equal(await reader.locator('.paged-page').count(), 0);
     await reader.goto(results);
     assert.equal(await hit.count(), 0);
     assert.equal(sql(`SELECT count(DISTINCT resource) FROM platform.audit_log WHERE resource LIKE '%${id}%'`).trim() > 0, true);
