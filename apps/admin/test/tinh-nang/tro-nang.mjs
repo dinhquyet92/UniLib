@@ -13,6 +13,7 @@ import axe from 'axe-core';
 import { makePdf } from '../../../api/test/pdf.mjs';
 import { quet, soSanh } from '../../../../tests/a11y/kiem-tra.mjs';
 import danhSachNen from '../../../../tests/a11y/nen.mjs';
+import { readerReady } from '../../../web/test/cho-trinh-doc.mjs';
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -144,7 +145,7 @@ export default async function troNang({ open, shot, web, webPort, admin, adminPo
   await xem(guest, 'cổng/tài liệu', `${portal}/vi/tai-lieu/${instance}`);
   const member = await open();
   await signIn(member, portal, 'SV-A11Y');
-  await xem(member, 'cổng/trình đọc', `${portal}/vi/doc/${object}`, (page) => page.locator('.page .textLayer span').first().waitFor());
+  await xem(member, 'cổng/trình đọc', `${portal}/vi/doc/${object}`, readerReady);
   await xem(member, 'cổng/tài khoản', `${portal}/tai-khoan`);
   await xem(member, 'cổng/học liệu', `${portal}/hoc-lieu`);
   await xem(member, 'cổng/trợ lý AI', `${portal}/tro-ly`);

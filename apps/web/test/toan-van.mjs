@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { launch, startMedia } from './doc-online.mjs';
+import { readerReady } from './cho-trinh-doc.mjs';
 
 const run = promisify(execFile);
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -86,7 +87,7 @@ export async function toanVan({ hosts: [A, B], slugs, secrets, sql, idp, port, s
 
     // Mở từ kết quả: đúng trang, ô tìm mở sẵn, danh sách trang khớp từ máy chủ.
     await shown.getByRole('link').click();
-    await guest.locator('.page[data-page-number] .textLayer span').first().waitFor({ timeout: 20_000 });
+    await readerReady(guest);
     const hits = guest.getByRole('navigation', { name: 'Kết quả trong toàn văn' });
     await hits.getByRole('button', { name: /^Trang 1/ }).waitFor();
     assert.equal(await guest.getByRole('searchbox', { name: 'Tìm trong tài liệu' }).inputValue(), 'sông Cửu Long');

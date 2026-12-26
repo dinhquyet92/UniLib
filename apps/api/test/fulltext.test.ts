@@ -237,7 +237,7 @@ describe('Bộ xử lý cách ly', () => {
 
   it('OCR không xong vì tệp quá nặng: vẫn nhận bản đã làm sạch và ghi rõ lý do', async () => {
     const real = app.get(Ingestion, { strict: false }) as unknown as { processor: FileProcessor };
-    const slow: FileProcessor = { clean: (...args) => real.processor.clean(...args), ocr: async () => ({ ok: false, problem: 'ocr_failed' }), dispose: (o) => real.processor.dispose(o), image: (...args) => real.processor.image(...args) };
+    const slow: FileProcessor = { clean: (...args) => real.processor.clean(...args), ocr: async () => ({ ok: false, problem: 'ocr_failed' }), dispose: (o) => real.processor.dispose(o), image: (...args) => real.processor.image(...args), render: (...args) => real.processor.render(...args) };
     const sent = await send(lan, `records/${await record(a, 'Quét quá nặng')}/uploads`, scan);
     await work(a, sent.id, ingestion(slow));
     expect((await upload(sent.id)).state).toBe('done');

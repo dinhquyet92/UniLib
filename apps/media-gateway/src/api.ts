@@ -14,11 +14,30 @@ export type Grant =
     }
   | { readonly ok: false; readonly status: number; readonly reason: string; readonly retryAfter?: number };
 
+/** Một trang của tài liệu được bảo vệ: khoá đã bọc (gateway có KEK để mở) và chữ cần đóng vào ảnh. */
+export interface PageGrant {
+  readonly ok: true;
+  readonly protected: true;
+  readonly slug: string;
+  readonly tenantId: string;
+  readonly fileId: string;
+  readonly key: string;
+  readonly width: number;
+  readonly height: number;
+  readonly kekVersion: number;
+  readonly nonce: string;
+  readonly wrapped: string;
+  readonly watermark: string;
+  readonly delayMs: number;
+}
+
 export interface GrantRequest {
   readonly ticket: string;
   readonly device: string;
-  readonly purpose: 'open' | 'content' | 'download';
+  readonly purpose: 'open' | 'content' | 'download' | 'page';
   readonly bytes: number;
+  /** Số trang (từ 1), chỉ khi purpose là 'page'. */
+  readonly page?: number;
 }
 
 const ORIGINS_MS = 60_000;
@@ -32,10 +51,10 @@ export class Api {
     this.base = new URL(url);
   }
 
-  async grant(host: string, request: GrantRequest): Promise<Grant> {
+  async grant(host: string, request: GrantRequest): Promise<Grant | PageGrant> {
     const reply = await this.call(host, '/v1/media/grant', request);
     if (reply.status !== 200) throw new Error(`API trả về ${reply.status} khi hỏi quyền`);
-    return reply.body as Grant;
+    return reply.body as Grant | PageGrant;
   }
 
   /** Tệp mở, không cần vé. */

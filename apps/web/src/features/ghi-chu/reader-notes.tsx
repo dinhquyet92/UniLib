@@ -39,8 +39,9 @@ export function useQuote(): [string, (quote: string) => void] {
 }
 
 /** Khung ghi chú trong trình đọc: ghi cho trang đang mở, xem ghi chú của mình và của lớp (docs/dac-ta/phong-ghi-chu.md). */
-export function ReaderNotes({ objectId, page, quote, clearQuote, go }: {
-  objectId: string; page: number; quote: string; clearQuote(): void; go(page: number): void;
+export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {}, go }: {
+  // Trình đọc ảnh trang không chọn được chữ nên không có đoạn trích: chỉ ghi chú theo trang.
+  objectId: string; page: number; quote?: string; clearQuote?(): void; go(page: number): void;
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [body, setBody] = useState('');
