@@ -150,10 +150,16 @@ Bài thử bắt buộc:
 
 ## 7. Đã làm / Chưa làm
 
-**Đã làm:** (cập nhật khi xong.)
+**Đã làm:**
+
+- Giao diện (`apps/web`): `ReadingSession` nhận `mode`, `pages`, `sizes`, `outline`, có `page(n)` (ảnh trang, gia hạn vé tối đa 3 lần, chờ `retry-after` khi 429 `too_fast`) và `pageText(n)`; mở mà `503 preparing` thì hiện "Tài liệu đang được chuẩn bị" kèm nút Thử lại.
+- `PageReader` (`components/page-reader.tsx`): bố cục dựng sẵn từ `sizes`, chỉ giữ ảnh trang trong ±2 quanh trang đang xem (nhả `blob:` khi ra ngoài hoặc khi huỷ), mục lục từ `outline`, tìm tới mức trang, ghi chú theo trang, nhớ trang đang đọc, không có nút Tải về, không phủ dấu mờ CSS. `Reader` chỉ chọn nhánh, nhánh PDF.js giữ nguyên.
+- Trợ năng: vùng trang `role="document"`, nút "Chế độ văn bản" (`aria-pressed`) lấy chữ trang đang xem qua `/v1/read-sessions/text` vào vùng `aria-live="polite" lang="vi"`, thông báo "Đang tải trang n", bàn phím đầy đủ, tôn trọng `prefers-reduced-motion`.
+- Bài thử trình duyệt thật `apps/web/test/doc-online.mjs` có kịch bản chế độ trang (viết theo hợp đồng, chạy cùng API và gateway).
 
 **Chưa làm:**
 
+- Tự bật chế độ văn bản khi phát hiện trình đọc màn hình (chưa có cách phát hiện đáng tin).
 - Toạ độ từng từ để tô sáng kết quả tìm và chọn chữ có kiểm soát (cần lớp chữ có toạ độ từ OCR hoặc từ PDF).
 - Dấu pháp y vô hình (steganography) trên ảnh để truy ngược khi ảnh bị cắt bỏ chân trang.
 - Đóng dấu khi **tải về** của tài liệu cho phép tải.
