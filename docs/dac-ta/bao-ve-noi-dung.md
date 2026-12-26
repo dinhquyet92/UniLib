@@ -82,7 +82,7 @@ CREATE TABLE repository.file_key (
 );
 ```
 
-Quyền theo vai trò (xem `99-bao-ve.sql` và `12-machine.sql`): `unilib_worker` ghi cả hai bảng; `unilib_app` (API) chỉ **đọc** `page_image` và `file_key`; bảng có RLS theo `tenant_id` như mọi bảng nghiệp vụ. Thêm kiểm tra vào `docs/database/verify/30-repository.sql`.
+Bảng có RLS theo `tenant_id` như mọi bảng nghiệp vụ. Quyền mức bảng của `unilib_app` là chung cho cả schema (`99-bao-ve.sql`), nên "API chỉ đọc" là quy ước của mã: chỉ worker ghi hai bảng này, và API chỉ có `SELECT` trong mã của nó. Thêm kiểm tra vào `docs/database/verify/30-repository.sql`.
 
 Khối ảnh nằm ở bucket `serving`, khoá `<objectId>/<version>/pages/<số trang>`.
 
