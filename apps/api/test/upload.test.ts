@@ -23,6 +23,7 @@ import { TenantContext } from '../src/tenancy/tenant-context.js';
 import { TenantDirectory } from '../src/tenancy/tenant-directory.js';
 import { TenantRunner } from '../src/tenancy/tenant-runner.js';
 import { EICAR, makePdf } from './pdf.mjs';
+import { ensurePages } from './pages.js';
 import { createSchool, type School } from './schools.js';
 
 // PostgreSQL, SeaweedFS và ClamAV đều là bản thật.
@@ -566,13 +567,17 @@ it('Câu "ai đọc được" trên màn hình thủ thư không bao giờ trái
 
 /** Mở phiên đọc rồi trả về hàm hỏi quyền cho dải kế tiếp, như media-gateway. */
 async function openReader(objectId: string, who: User | School = a) {
-  const opened = await call(who, 'POST', '/v1/read-sessions', { objectId });
+  let opened = await call(who, 'POST', '/v1/read-sessions', { objectId });
+  if (opened.status === 503) { // tài liệu chỉ đọc được phát bằng ảnh trang, phải dựng xong
+    await ensurePages(admin, objectId);
+    opened = await call(who, 'POST', '/v1/read-sessions', { objectId });
+  }
   expect(opened.body.allow, opened.text).toBe(true);
   const device = randomUUID();
-  const grant = async (purpose: string) =>
-    (await call(a, 'POST', '/v1/media/grant', { ticket: opened.body.session.ticket, device, purpose, bytes: 10 }, { authorization: `Bearer ${KEY}` })).body;
+  const grant = async (purpose: string, page?: number) =>
+    (await call(a, 'POST', '/v1/media/grant', { ticket: opened.body.session.ticket, device, purpose, bytes: 10, ...(page && { page }) }, { authorization: `Bearer ${KEY}` })).body;
   expect((await grant('open')).ok).toBe(true);
-  return () => grant('content');
+  return () => (opened.body.session.mode === 'pages' ? grant('page', 1) : grant('content'));
 }
 
 /** Máy chủ nhận mọi thứ và không bao giờ trả lời. */
