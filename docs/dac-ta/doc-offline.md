@@ -1,6 +1,6 @@
 # Đọc offline: lưu đệm mã hoá trên máy, thiết bị chính
 
-Đặc tả cho việc bạn đọc **không phải tải lại từ máy chủ** những trang đã đọc. Phần nối tiếp của bảo vệ nội dung số (`bao-ve-noi-dung.md`, PR #40, chưa vào `develop` nên chưa liên kết được). Chỗ ghi **Giả định** là mặc định do nhóm phát triển chọn, đổi được mà không sửa thiết kế. Viết ngày 26/12/2026; **chưa có mã**.
+Đặc tả cho việc bạn đọc **không phải tải lại từ máy chủ** những trang đã đọc. Phần nối tiếp của bảo vệ nội dung số (`bao-ve-noi-dung.md`, PR #40, chưa vào `develop` nên chưa liên kết được). Chỗ ghi **Giả định** là mặc định do nhóm phát triển chọn, đổi được mà không sửa thiết kế. Viết ngày 26/12/2026; **chưa có mã sản phẩm**. Thiết kế đã được thử bằng một bản PoC chạy thật (mục 9), tách khỏi mã sản phẩm.
 
 Bật theo trường bằng cờ `offline_reading` (mặc định tắt) và theo từng đầu sách bằng `access.policy.offline_allowed` (mặc định `false`, để nhà xuất bản cấm được).
 
@@ -33,7 +33,7 @@ Mỗi bạn đọc có tối đa **3 thiết bị đệm** (laptop, máy bàn, �
 - Máy chính **gỡ** máy khác, **chuyển vai trò** chính sang máy khác (máy kia xác nhận lại bằng mã). Máy thường chỉ tự gỡ chính nó. Không gỡ được máy chính; muốn gỡ thì chuyển vai trò trước.
 - **Máy chính không ở gần** (mất, hỏng, đã xoá dữ liệu): bấm "Tôi không còn máy chính". Hệ thống ghi một yêu cầu `reset` **có thời gian chờ 24 giờ** và báo vào email của bạn đọc. Máy chính cũ còn dùng được thì huỷ yêu cầu bằng một lần bấm. Hết 24 giờ thì mọi thiết bị cũ bị thu hồi, máy đang yêu cầu thành máy chính. Thủ thư xác minh người ngay (thẻ, giấy tờ) rồi bấm "Đặt lại thiết bị" để bỏ qua thời gian chờ.
 - Sau này có TOTP (mục 7) thì xác thực xong **bỏ qua** 24 giờ chờ, không cần thủ thư.
-- **Chống đổi máy liên tục:** gỡ hoặc thu hồi tối đa **3 lần mỗi 30 ngày** (Giả định; tính theo bản ghi `revoked_at`). Đặt lại do thủ thư không tính vào hạn mức. Thiết bị không dùng 90 ngày tự thu hồi.
+- **Chống đổi máy liên tục:** gỡ hoặc thu hồi tối đa **3 lần mỗi 30 ngày** (Giả định; tính theo bản ghi `revoked_at`). Đặt lại do thủ thư không tính vào hạn mức. Thiết bị không mở 90 ngày thì **gỡ đăng ký** (trả chỗ trong 3 máy, `revoked_by='idle'`); việc này khác với xoá nội dung đệm, xảy ra sớm hơn ở 30 ngày (mục 4).
 - Gửi email thông báo mỗi khi thêm, gỡ, chuyển vai trò, đặt lại (dùng [thông báo](notification.md)).
 - **Máy dùng chung:** không cho đăng ký ở các dải mạng khai là `public_machine` trong cấu hình trường (Giả định: mặc định rỗng, thư viện tự khai). Máy chưa đăng ký vẫn đọc online, không lưu gì. Đăng xuất có tuỳ chọn "xoá dữ liệu trên máy này".
 - Giới hạn này là **chống chia sẻ tài khoản**, không phải ranh giới an ninh: ai có tài khoản cũng đọc online được. Vì vậy 24 giờ chờ và thông báo email là đủ, không cần mức xác thực nặng hơn.
@@ -55,13 +55,26 @@ sequenceDiagram
 ```
 
 - **Khoá đệm** = `HKDF-SHA256(khoá chính đệm, "cache" || tenant || person || device || loan || file)`, 32 byte. **Tính ra, không lưu CSDL.** Khoá chính đệm `content-cache-<v>.key` nằm ở thư mục bí mật của gateway (cùng cách KEK trong bảo-ve-noi-dung); API không có. Có phiên bản để xoay.
-- **Cấp khoá chỉ cho người giữ khoá riêng của thiết bị:** máy chủ gửi thử thách ngẫu nhiên, máy ký bằng khoá thiết bị. Chép cookie sang máy khác không đủ.
+- **Cấp khoá chỉ cho người giữ khoá riêng của thiết bị:** máy chủ gửi thử thách ngẫu nhiên, máy ký `thử thách|seq` bằng khoá thiết bị; `seq` lệch thì coi là bản chép, thu hồi thiết bị. Chép cookie sang máy khác không đủ.
 - Khối đệm: `[1 byte phiên bản][12 byte nonce][AES-256-GCM, tag 16 byte]`; AAD = `"cache:" + file + ":" + loan + ":" + trang + ":" + device`. Ghép nhầm trang, nhầm lượt mượn, nhầm máy thì giải mã thất bại.
 - `GET /v1/page/:n?cache=1` đi qua đủ kiểm tra quyền, đếm trang và ngưỡng bùng nổ như trang thường, chỉ khác bước cuối: đóng dấu xong thì mã hoá bằng khoá đệm thay vì trả ảnh trần. Máy chưa đăng ký không dùng được `cache=1`.
 - Trình đọc: có trong đệm thì giải mã trong RAM, vẽ ra `blob:`, **không gọi máy chủ**; chưa có thì tải, hiện, đồng thời lưu bản mã. Đệm theo khoá `(file, loan, trang)`.
 - **Hết hạn mượn, trả sớm, gỡ thiết bị, lượt mượn bị thu hồi:** `unlock` trả 403; app xoá mọi đệm của lượt mượn đó. Vì mỗi lần mở đều kiểm nên **không có độ trễ thu hồi**.
 - Mượn lại: `loan` khác nên khoá và đệm khác; đệm cũ bị xoá, tải lại với watermark mới.
-- Đệm trên máy quá **30 ngày không gặp mạng** thì xoá. Xoá theo ít dùng nhất khi vượt `OFFLINE_CACHE_MB` (Giả định 300 MB mỗi máy, ~100 KB mỗi trang).
+- Đệm trên máy quá **30 ngày không gặp mạng** thì xoá. PWA đã đóng không tự chạy để xoá đúng ngày, nên việc xoá xảy ra **ở lần mở sau**; an toàn đến từ chỗ máy chủ **không cấp khoá** khi hết hạn mượn, trả sớm hay gỡ thiết bị, còn bản mã nằm lại máy chỉ là dữ liệu vô dụng. 30 ngày theo mức của Spotify (30) và YouTube (29); không có chuẩn nào quy định con số này (tìm DRM/thư viện chỉ thấy hạn do bên cấp phép tự đặt cho từng lượt thuê), nên đây là chính sách, đổi được. Hết hạn mượn thì xoá sớm hơn, ở lần mở sau.
+- Bản chép profile: khoá thiết bị không xuất được nhưng **nằm trong profile**, nên chép profile sang máy khác là dùng được. Chống bằng **bộ đếm `seq`**: mỗi lần mở khoá, máy chủ kỳ vọng đúng `seq` hiện tại rồi tăng lên. Hai bản cùng `seq` thì bản đến sau bị phát hiện, thiết bị bị thu hồi và đệm bị xoá. Chỉ *phát hiện* chứ không *ngăn* (xem mục 9).
+- Đệm tính bằng **độ lớn thật của bản mã**, không dựa vào `navigator.storage.estimate()` (mục 4.1).
+
+### 4.1. Quản lý dung lượng (giống Spotify, YouTube)
+
+Màn hình "Dung lượng đọc offline" trong "Thiết bị của tôi", theo từng máy:
+
+- **Đã dùng / mức tối đa của máy này / chỗ trống còn lại của trình duyệt**; mỗi cuốn một dòng: tên, số trang đã lưu, dung lượng, lần đọc cuối.
+- **Xoá từng cuốn**, **Xoá tất cả**; bật/tắt "Lưu trang để đọc nhanh" (tắt thì chỉ đọc online, không ghi gì).
+- **Chọn mức tối đa** cho máy này (trượt: 100 MB, 300 MB, 1 GB, 2 GB; **300 MB là mặc định**, không phải mức cứng; trần do trường đặt bằng `OFFLINE_CACHE_MB_MAX`).
+- **Đầy thì tự xoá cuốn lâu không đọc nhất** (theo `lần đọc cuối` của cuốn), chỉ xoá nguyên cuốn, không xoá lẻ trang giữa chừng; cuốn đang mở không bị xoá.
+- Trình duyệt cho ít chỗ hơn mức đã chọn: mức hiệu lực = min(mức chọn, chỗ trống trình duyệt báo). Ghi bị `QuotaExceededError` thì: xoá cuốn lâu nhất rồi thử lại một lần; vẫn lỗi thì **bỏ qua việc lưu và vẫn hiển thị trang**, báo một dòng "Máy này hết chỗ, trang không được lưu".
+- Số liệu đã dùng do app **tự cộng độ dài bản mã theo cuốn** (lưu trong bản ghi cuốn), `storage.estimate()` chỉ dùng để hiện "chỗ trống còn lại" và để cảnh báo. Lý do ở mục 9.
 - iOS tự xoá dữ liệu: không sao, chỉ phải tải lại; máy chính bị xoá thì đi đường "Tôi không còn máy chính".
 
 ## 5. Dữ liệu
@@ -78,6 +91,7 @@ CREATE TABLE access.reader_device (
   is_primary   boolean NOT NULL DEFAULT false,
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now(),
+  seq          integer NOT NULL DEFAULT 1,           -- bộ đếm mở khoá, phát hiện bản chép profile
   revoked_at   timestamptz,
   revoked_by   text CHECK (revoked_by IN ('self','primary','reset','librarian','idle')),
   PRIMARY KEY (tenant_id, id),
@@ -141,8 +155,31 @@ Bài thử bắt buộc:
 
 Chạy `pnpm kiem-tra` đủ trước khi đẩy; không dựa vào CI.
 
-## 9. Đã làm / Chưa làm
+## 9. Kết quả PoC (26/12/2026)
 
-**Đã làm:** đặc tả và plan này.
+PoC (server Node nhỏ, trang đọc, kịch bản Playwright) chạy thật trên **Chromium headless**, sách giả 300 trang 1240×1754 WebP có watermark. Mã ở `unilib/poc-offline/` trong thư mục dự án, **không nằm trong kho mã**.
 
-**Chưa làm:** toàn bộ mã (mục 8); tải trước cả cuốn (cần ngưỡng riêng); đệm lớp chữ trợ năng; TOTP qua WSO2 và `device_step_up`; lấy `amr` thật từ WSO2 của trường; số liệu giả định (3 máy, 3 lần đổi mỗi 30 ngày, 24 giờ chờ, 300 MB, 90 ngày không dùng) chờ trường xác nhận; EPUB, âm thanh, video.
+| Điểm cần chứng minh | Kết quả |
+|---|---|
+| Mã hoá, lưu trang đã đóng dấu vào IndexedDB, giải mã ra ảnh đúng | Đạt. 300 trang, bản mã ~150 KB/trang, tổng 45 MB |
+| Đóng hẳn rồi mở lại: đọc từ đệm, không tải lại | Đạt. 0 yêu cầu `/page` tới server cho 300 trang; giải mã ~30 ms/trang |
+| Không có khoá hay ảnh trần trên đĩa profile (cả HTTP cache) | Đạt. Quét 379 tệp: không khớp khoá (raw, hex, base64, base64url), không có chữ ký RIFF/WEBP |
+| Rớt mạng khi đang mở | Đạt: khoá còn trong RAM nên đọc tiếp trang đã đệm |
+| Mở lại khi mất mạng hẳn | Đạt như thiết kế: service worker mở được app, **không có khoá nên không đọc được** |
+| Hết hạn mượn, trả sớm, gỡ thiết bị | Đạt: máy chủ không cấp khoá, app xoá đệm. Trả sớm dùng cùng đường với hết hạn |
+| Mượn lại | Đạt: khoá và đệm mới, trang tải lại |
+| Đổi tài khoản trên cùng profile | Đạt: xoá đệm; khoá của người khác không giải mã được bản mã |
+| Duyệt máy mới từ máy chính; sai mã; máy thứ 4 | Đạt (mã 6 số, sai mã bị từ chối, máy 4 bị từ chối) |
+| 30 ngày không gặp mạng | Đạt, nhưng xoá ở **lần mở sau**, không chạy ngầm |
+| Chép profile sang máy khác | **Không ngăn được**: bản chép mở khoá và đọc được. **Phát hiện được** nhờ `seq`: bản gốc mở sau bị báo `fork_detected`, thiết bị bị thu hồi, đệm xoá. Đã đưa vào thiết kế (mục 4) |
+| `storage.estimate()` | Chromium: lệch ~1% so với tổng bản mã tự đếm (15,06 MB so với 14,99 MB cho 100 trang), xoá xong trả lại ~14,9 MB. **Chỉ là ước lượng**, và API cố ý làm mờ số liệu; Firefox/Safari chưa đo nên vẫn tự đếm byte |
+| Hết quota | Đạt phần chịu lỗi: ép quota nhỏ bằng CDP, 102 lần ghi báo `QuotaExceededError` nhưng cả 150 trang vẫn hiển thị online. Lưu ý `estimate().quota` **không phản ánh** mức ép, nên không thể chỉ dựa vào nó để biết sắp hết chỗ; phải bắt lỗi khi ghi |
+| `navigator.storage.persist()` | Chromium headless trả `false`; không dựa vào nó (thiết kế vốn chịu được mất đệm) |
+
+**Chưa kiểm chứng được:** Firefox và WebKit (môi trường chỉ có Chromium; WebKit của Playwright cũng không phải iOS Safari thật); iOS Safari thật, việc iOS tự xoá dữ liệu và hạn mức thực trên điện thoại; PWA cài vào màn hình chính; WSO2 của trường và TOTP; hiệu năng và dung lượng trên máy yếu; sách quét thật (PoC dùng nền nhiễu cho cỡ ~150 KB/trang, lớn hơn con số giả định ~100 KB); độ an toàn của khoá không xuất được trước người có quyền đọc đĩa (khoá thiết bị nằm trong profile).
+
+## 10. Đã làm / Chưa làm
+
+**Đã làm:** đặc tả và plan này; bản PoC kiểm chứng thiết kế trên Chromium (mục 9).
+
+**Chưa làm:** toàn bộ mã (mục 8); màn hình quản lý dung lượng (mục 4.1) và mọi mã sản phẩm; tải trước cả cuốn (cần ngưỡng riêng); đệm lớp chữ trợ năng; kiểm Firefox, WebKit, iOS thật (mục 9); TOTP qua WSO2 và `device_step_up`; lấy `amr` thật từ WSO2 của trường; số liệu giả định (3 máy, 3 lần đổi mỗi 30 ngày, 24 giờ chờ, 300 MB mặc định, 30 ngày không mở thì xoá đệm, 90 ngày không dùng thì gỡ đăng ký thiết bị) chờ trường xác nhận; EPUB, âm thanh, video.
