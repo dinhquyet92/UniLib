@@ -1,4 +1,5 @@
 // Phiên đọc phía trình duyệt: giữ vé, xin từng dải tệp, gia hạn vé và dừng ngay khi mất quyền.
+import { PageCache } from './offline/cache';
 import type { Reading } from './reading';
 
 const CHUNK = 2 * 1024 * 1024; // media-gateway phát tối đa 4 MB một lần
@@ -20,6 +21,8 @@ type Opened = Reading & {
   session?: {
     ticket: string; mediaUrl: string; watermarkCode: string | null;
     mode?: ReadMode; pages?: number; sizes?: [number, number][]; outline?: OutlineItem[];
+    /** Trường và tài liệu đều cho lưu đệm offline (docs/dac-ta/doc-offline.md). */
+    offline?: boolean; fileId?: string;
   };
 };
 type Renewed = { allow: boolean; reason: string; session: { ticket: string } | null };
@@ -57,6 +60,8 @@ export class ReadingSession {
   sizes: [number, number][] = [];
   outline: OutlineItem[] = [];
   reading: Reading | null = null;
+  /** Đệm mã hoá trên máy; null là đọc online như thường. */
+  cache: PageCache | null = null;
   private ticket = '';
   private ticketAt = 0;
   private renewing: Promise<void> | null = null;
@@ -64,6 +69,7 @@ export class ReadingSession {
 
   constructor(
     private readonly objectId: string,
+    private readonly title: string,
     private readonly on: { stop(stop: Stop): void; notice(text: string | null): void; renewed(): void },
   ) {}
 
@@ -103,7 +109,7 @@ export class ReadingSession {
       }),
     );
     if (!media.ok) return this.stop({ kind: 'failed', reason: 'unavailable' });
-    if (mode === 'pages') return; // ảnh trang: không có tệp để đọc theo dải
+    if (mode === 'pages') return this.startCache(opened.session); // ảnh trang: không có tệp để đọc theo dải
     const { size } = (await media.json()) as { size: number };
     // Thư viện vừa thay tệp mới: không được ghép dải của hai tệp khác nhau.
     if (this.size && this.size !== size) return this.stop({ kind: 'failed', reason: 'changed' });
@@ -149,18 +155,42 @@ export class ReadingSession {
    */
   async page(n: number, signal?: AbortSignal): Promise<Blob> {
     for (let expired = 0; ; ) {
+      // Đệm lỗi ở bất kỳ bước nào thì tắt đệm và đọc online như cũ.
+      const cache = this.cache;
+      const cached = cache && (await cache.get(n));
+      if (cached) {
+        if (cache.wantsFlush) {
+          cache.resetFlush();
+          void cache.flushEvents(this.ticket);
+        }
+        return cached;
+      }
       let ticket = '';
       const result = await this.retry(async () => {
         ticket = this.ticket;
-        const response = await fetch(`${this.mediaUrl}/v1/page/${n}`, {
+        const query = cache ? `?cache=1&device=${cache.deviceId}` : '';
+        const response = await fetch(`${this.mediaUrl}/v1/page/${n}${query}`, {
           credentials: 'include', cache: 'no-store', signal: signal ? AbortSignal.any([this.gone.signal, signal]) : this.gone.signal,
           headers: { authorization: `Bearer ${ticket}` },
         });
-        if (response.status === 200) return { status: 200, headers: response.headers, blob: await response.blob() };
+        if (response.status === 200) {
+          return cache
+            ? { status: 200, headers: response.headers, buffer: await response.arrayBuffer() }
+            : { status: 200, headers: response.headers, blob: await response.blob() };
+        }
         const body = (await response.json().catch(() => ({}))) as { reason?: string };
         return { status: response.status, headers: response.headers, reason: body.reason };
       }, { tooFast: 'Bạn đang đọc quá nhanh, chờ một chút.', signal });
       if (result.blob) return result.blob;
+      if (result.buffer && cache) {
+        const blob = await cache.open(result.buffer, n);
+        if (blob) {
+          void cache.put(n, result.buffer);
+          return blob;
+        }
+        this.cache = null; // không giải mã được khối vừa tải: bỏ đệm, xin lại ảnh trần
+        continue;
+      }
       if (result.reason === 'ticket_other_device') return this.stop({ kind: 'failed', reason: 'cookie' });
       if (result.status === 403 && result.reason) return this.stop({ kind: 'refused', reason: result.reason });
       if (result.status !== 401 || ++expired > 3) return this.stop({ kind: 'failed', reason: 'unavailable' });
@@ -219,6 +249,7 @@ export class ReadingSession {
   close(): void {
     if (this.gone.signal.aborted) return;
     this.gone.abort();
+    if (this.cache) void this.cache.close(this.ticket);
     if (this.ticket) beacon('close', { ticket: this.ticket });
   }
 
@@ -238,6 +269,25 @@ export class ReadingSession {
     if (!renewed.session) return this.stop({ kind: 'refused', reason: renewed.reason });
     this.accept(renewed.session.ticket);
     this.on.renewed();
+  }
+
+  /** Mở khoá đệm nếu trường và tài liệu cho phép và máy này đã đăng ký. Không bao giờ làm phiên đọc hỏng. */
+  private async startCache(session: NonNullable<Opened['session']>): Promise<void> {
+    if (!session.offline || !session.fileId || !session.pages) return;
+    if (this.cache?.fileId === session.fileId) return;
+    this.cache = null;
+    try {
+      const gateway = (path: string, body?: object) =>
+        fetch(`${this.mediaUrl}${path}`, {
+          method: 'POST', credentials: 'include', cache: 'no-store', signal: this.gone.signal,
+          headers: { authorization: `Bearer ${this.ticket}`, ...(body && { 'content-type': 'application/json' }) },
+          ...(body && { body: JSON.stringify(body) }),
+        });
+      const unlocked = await PageCache.unlock(session.fileId, this.title, session.pages, { gateway, ticket: () => this.ticket });
+      if (unlocked.ok) this.cache = unlocked.cache;
+    } catch {
+      this.cache = null;
+    }
   }
 
   private accept(ticket: string): void {
