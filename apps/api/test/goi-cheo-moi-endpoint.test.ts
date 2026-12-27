@@ -15,6 +15,7 @@ import { ACCESS_RULE, type AccessRule } from '../src/auth/access.js';
 import { RoleRegistry } from '../src/auth/public.js';
 import { FeatureFlag } from '../src/modules/events/public/features.js';
 import { SUGGESTED_RULES } from '../src/modules/circulation/rules.js';
+import { ensurePages } from './pages.js';
 import { createSchool, type School } from './schools.js';
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -202,6 +203,7 @@ async function seed() {
   const object = await one(`INSERT INTO repository.digital_object (tenant_id, instance_id, label) VALUES ($1, $2, 'Toàn văn') RETURNING id`, [t, a.instanceId]);
   await admin.query(`INSERT INTO repository.file (tenant_id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, page_count, scan_status)
                      VALUES ($1, $2, 1, 'reading', $3, 'application/pdf', 1000, decode(repeat('00', 32), 'hex'), 4, 'clean')`, [t, object, `${a.slug}/x.pdf`]);
+  await ensurePages(admin, object);
   const licence = await one(`INSERT INTO access.licence (tenant_id, name, basis, valid) VALUES ($1, 'Của A', 'open_licence', daterange('2020-01-01', NULL)) RETURNING id`, [t]);
   await admin.query(`INSERT INTO access.policy (tenant_id, digital_object_id, licence_id, level) VALUES ($1, $2, $3, 'authenticated')`, [t, object, licence]);
 

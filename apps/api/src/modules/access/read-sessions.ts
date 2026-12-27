@@ -15,6 +15,8 @@ const TICKET_MINUTES = 5;
 const LOAN_MINUTES = 15;
 const SESSION_HOURS = 12;
 const SLOW_MS = 1_500;
+/** Hai khe 10 phút của read_usage: khe hiện tại và khe liền trước. */
+const BURST_SLOTS = 2;
 
 export interface Reader {
   readonly principal: Principal | null;
@@ -40,9 +42,46 @@ export interface Ticket {
 }
 
 export type OpenResult = ReadingOption & (
-  | { readonly allow: true; readonly session: Ticket & { readonly mediaUrl: string; readonly watermarkCode: string | null } }
+  | {
+      readonly allow: true;
+      readonly session: Ticket & { readonly mediaUrl: string; readonly watermarkCode: string | null } & (
+        | { readonly mode: 'pdf' }
+        /** Tài liệu được bảo vệ: chỉ phát ảnh trang đã đóng dấu, không có PDF nào trên đường truyền. */
+        | {
+            readonly mode: 'pages';
+            readonly pages: number;
+            readonly sizes: ReadonlyArray<readonly [number, number]>;
+            readonly outline: readonly OutlineItem[];
+          }
+      );
+    }
   | { readonly allow: false }
 );
+
+export interface OutlineItem {
+  readonly title: string;
+  readonly page: number;
+  readonly children: readonly OutlineItem[];
+}
+
+/** Câu trả lời cho media-gateway khi xin một trang ảnh. KEK không ở API: chỉ có DEK đã bọc. */
+export interface PageGrant {
+  readonly ok: true;
+  readonly protected: true;
+  readonly slug: string;
+  readonly tenantId: string;
+  readonly fileId: string;
+  /** Khoá khối trang trong kho: `<storage_key của tệp page_images>/<trang>`. */
+  readonly key: string;
+  readonly width: number;
+  readonly height: number;
+  readonly kekVersion: number;
+  readonly nonce: string;
+  readonly wrapped: string;
+  /** Chữ đóng vào ảnh: mã bạn đọc, giờ UTC, mã vé rút gọn. */
+  readonly watermark: string;
+  readonly delayMs: number;
+}
 
 /** Câu trả lời cho media-gateway. */
 export type Grant =
@@ -56,15 +95,17 @@ export type Grant =
       readonly fileName: string;
       readonly delayMs: number;
     }
-  | { readonly ok: false; readonly status: 401 | 403 | 404 | 429; readonly reason: string; readonly retryAfter?: number };
+  | { readonly ok: false; readonly status: 401 | 403 | 404 | 429 | 503; readonly reason: string; readonly retryAfter?: number };
 
 export interface GrantRequest {
   readonly ticket: string;
   /** Mã trong cookie của trình duyệt trên tên miền phát tệp. */
   readonly device: string;
-  readonly purpose: 'open' | 'content' | 'download';
+  readonly purpose: 'open' | 'content' | 'download' | 'page';
   /** Số byte sắp phát. */
   readonly bytes: number;
+  /** Số trang (từ 1), chỉ khi purpose là 'page'. */
+  readonly page?: number;
 }
 
 interface SessionRow {
@@ -78,6 +119,7 @@ interface SessionRow {
   readonly size: string;
   readonly mediaType: string;
   readonly pages: number | null;
+  readonly version: number;
 }
 
 const hash = (value: string) => createHash('sha256').update(value).digest();
@@ -88,7 +130,7 @@ export class ReadSessions {
     private readonly db: Database,
     private readonly tenants: TenantContext,
     private readonly addresses: Addresses,
-    private readonly settings: { readonly pagesPerHour: number },
+    private readonly settings: { readonly pagesPerHour: number; readonly readBurstPages: number },
   ) {}
 
   /** Các bản đọc online của một tài liệu, kèm trạng thái đúng cho người đang xem. */
@@ -128,6 +170,7 @@ export class ReadSessions {
       const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
       const option = this.describe(object, subject, onsite);
       if (!option.allow) return { ...option, allow: false };
+      const protectedDoc = isProtected(this.decide(object, subject, 'read', onsite));
 
       if (object.level === 'controlled_loan' && !object.reviewing) {
         const got = await this.borrow(tx, objectId, subject.personId as string);
@@ -135,14 +178,17 @@ export class ReadSessions {
         // Người khác vừa lấy chỗ cuối cùng giữa lúc kiểm và lúc mượn.
         if (!got) return { ...this.describe(object, subject, onsite), allow: false, reason: 'no_copies' };
       }
-      const [file] = await tx.query<{ id: string }>(sql`
-        SELECT id FROM repository.file
+      const [file] = await tx.query<{ id: string; version: number }>(sql`
+        SELECT id, version FROM repository.file
          WHERE digital_object_id = ${objectId} AND role = 'reading' AND scan_status = 'clean'
            AND media_type = 'application/pdf'
          ORDER BY version DESC LIMIT 1`);
       const mediaUrl = await this.addresses.of('media');
       if (!file) throw new NotImplementedException('Trình đọc hiện chỉ mở được PDF');
       if (!mediaUrl) throw new ServiceUnavailableException('Trường chưa có tên miền phát tệp');
+      // Tài liệu được bảo vệ chỉ phát ảnh trang; chưa dựng xong thì chờ, không lùi về PDF gốc.
+      const bundle = protectedDoc ? await this.pageBundle(tx, objectId, file.version) : null;
+      if (protectedDoc && bundle?.state !== 'ready') throw new ServiceUnavailableException({ reason: 'preparing' });
 
       const ticket = newTicket();
       await tx.query(sql`
@@ -157,7 +203,10 @@ export class ReadSessions {
           expiresInSeconds: TICKET_MINUTES * 60,
           mediaUrl,
           // Đủ để thư viện tra ngược, không đủ để người ngoài biết là ai.
-          watermarkCode: subject.personId && `BD-${subject.personId.slice(-8).toUpperCase()}`,
+          watermarkCode: subject.personId && watermarkCode(subject.personId),
+          ...(bundle?.state === 'ready'
+            ? { mode: 'pages' as const, pages: bundle.sizes.length, sizes: bundle.sizes, outline: bundle.outline }
+            : { mode: 'pdf' as const }),
         },
       };
     });
@@ -229,12 +278,12 @@ export class ReadSessions {
   }
 
   /** media-gateway hỏi trước khi phát mỗi dải. */
-  grant(request: GrantRequest): Promise<Grant> {
-    return this.db.transaction(async (tx): Promise<Grant> => {
+  grant(request: GrantRequest): Promise<Grant | PageGrant> {
+    return this.db.transaction(async (tx): Promise<Grant | PageGrant> => {
       const [session] = await tx.query<SessionRow>(sql`
         SELECT s.id, s.digital_object_id AS "objectId", s.person_id AS "personId", s.onsite, s.device_hash AS "deviceHash",
                s.ticket_expires_at > clock_timestamp() AS alive,
-               f.storage_key AS key, f.byte_size AS size, f.media_type AS "mediaType", f.page_count AS pages
+               f.storage_key AS key, f.byte_size AS size, f.media_type AS "mediaType", f.page_count AS pages, f.version
           FROM access.read_session s
           JOIN repository.file f ON (f.tenant_id, f.id) = (s.tenant_id, s.file_id) AND f.scan_status = 'clean'
          WHERE s.ticket_hash = ${hash(request.ticket)} AND s.closed_at IS NULL`);
@@ -246,13 +295,25 @@ export class ReadSessions {
       if (!subject) return refuse(403, 'not_member');
       const [object] = await loadObjects(tx, { objectId: session.objectId }, session.personId);
       if (!object) return refuse(403, 'withdrawn');
-      const decision = this.decide(object, subject, request.purpose === 'download' ? 'download' : 'read', session.onsite);
-      if (!decision.allow) return refuse(403, decision.reason);
+      const reading = this.decide(object, subject, 'read', session.onsite);
+      if (!reading.allow) return refuse(403, reading.reason);
+      const protectedDoc = isProtected(reading);
+      if (request.purpose === 'page' && !protectedDoc) return refuse(403, 'not_protected');
+      // Tài liệu được bảo vệ không bao giờ phát PDF, dù là từng dải hay cả tệp.
+      if (protectedDoc && (request.purpose === 'content' || request.purpose === 'download')) return refuse(403, 'protected');
+      if (request.purpose === 'download') {
+        const download = this.decide(object, subject, 'download', session.onsite);
+        if (!download.allow) return refuse(403, download.reason);
+      }
       // Lượt mượn đã hết hạn: còn chỗ trống hay không thì cũng phải xin lại.
       if (object.level === 'controlled_loan' && !object.reviewing && !object.copies.mine) return refuse(401, 'loan_expired');
 
+      const limit = reading.obligations.find((item) => item.kind === 'max_pages_per_hour')?.value;
+      if (request.purpose === 'page') {
+        return this.pageGrant(tx, session, request, subject.personId ?? null, limit);
+      }
+
       const size = Number(session.size);
-      const limit = decision.obligations.find((item) => item.kind === 'max_pages_per_hour')?.value;
       let delayMs = 0;
       if (limit !== undefined && session.personId && request.purpose !== 'open') {
         const pages = session.pages ?? 1;
@@ -265,6 +326,38 @@ export class ReadSessions {
         ok: true, slug: this.tenants.require().slug, key: session.key, size, mediaType: session.mediaType,
         pages: session.pages, fileName: `${object.title} - ${object.label}.pdf`, delayMs,
       };
+    });
+  }
+
+  /**
+   * Chữ của một trang cho trợ năng, chỉ ở tài liệu được bảo vệ. Hỏi lại quyền như khi gia hạn vé và tính
+   * một trang vào hạn mức. null: không có vé, trang hay tài liệu thuộc loại này; 'too_fast': vượt hạn mức.
+   */
+  pageText(ticket: string, page: number, reader: Reader): Promise<{ readonly text: string; readonly delayMs: number } | 'too_fast' | null> {
+    return this.db.transaction(async (tx) => {
+      const [session] = await tx.query<{ id: string; objectId: string; fileId: string; version: number }>(sql`
+        SELECT s.id, s.digital_object_id AS "objectId", s.file_id AS "fileId", f.version
+          FROM access.read_session s
+          JOIN repository.file f ON (f.tenant_id, f.id) = (s.tenant_id, s.file_id)
+         WHERE s.ticket_hash = ${hash(ticket)} AND s.closed_at IS NULL AND s.ticket_expires_at > now()
+           AND s.person_id IS NOT DISTINCT FROM ${person(reader)}::uuid
+           AND s.started_at > now() - make_interval(hours => ${SESSION_HOURS})`);
+      if (!session) return null;
+      // Số trang theo bản dựng ảnh: chữ chỉ phát cho tài liệu đã dựng xong và chưa bị thu hồi.
+      const bundle = await this.pageBundle(tx, session.objectId, session.version);
+      if (bundle.state !== 'ready' || page > bundle.sizes.length) return null;
+      const [object] = await loadObjects(tx, { objectId: session.objectId }, person(reader));
+      if (!object) return null;
+      const [subject, onsite] = [await this.subject(tx, reader), await isOnsite(tx, reader.ip)];
+      const decision = this.decide(object, subject, 'read', onsite);
+      if (!decision.allow || !isProtected(decision) || !subject.personId) return null;
+      if (object.level === 'controlled_loan' && !object.reviewing && !object.copies.mine) return null;
+      const limit = decision.obligations.find((item) => item.kind === 'max_pages_per_hour')?.value;
+      const metered = await this.meter(tx, subject.personId, session.objectId, bundle.sizes.length, limit, watermarkCode(subject.personId));
+      if (metered === null) return 'too_fast';
+      const [row] = await tx.query<{ body: string }>(sql`
+        SELECT body FROM repository.page_text WHERE file_id = ${session.fileId} AND page = ${page}`);
+      return { text: row?.body ?? '', delayMs: metered };
     });
   }
 
@@ -332,6 +425,77 @@ export class ReadSessions {
     return bound.length === 1;
   }
 
+  /** Bản dựng trang của một phiên bản đọc, kèm khoá bọc. */
+  private async pageBundle(tx: Tx, objectId: string, version: number) {
+    const [file] = await tx.query<{ id: string; storageKey: string; outline: unknown; revoked: boolean | null }>(sql`
+      SELECT f.id, f.storage_key AS "storageKey", f.processing -> 'outline' AS outline, k.revoked_at IS NOT NULL AS revoked
+        FROM repository.file f
+        JOIN repository.file_key k ON (k.tenant_id, k.file_id) = (f.tenant_id, f.id)
+       WHERE f.digital_object_id = ${objectId} AND f.version = ${version} AND f.role = 'page_images'`);
+    if (!file) return { state: 'missing' as const };
+    if (file.revoked) return { state: 'revoked' as const };
+    const sizes = (await tx.query<{ width: number; height: number }>(sql`
+      SELECT width, height FROM repository.page_image WHERE file_id = ${file.id} ORDER BY page`))
+      .map(({ width, height }) => [width, height] as const);
+    if (sizes.length === 0) return { state: 'missing' as const };
+    return { state: 'ready' as const, id: file.id, storageKey: file.storageKey, sizes, outline: outlineOf(file.outline) };
+  }
+
+  private async pageGrant(
+    tx: Tx, session: SessionRow, request: GrantRequest, personId: string | null, limit: number | undefined,
+  ): Promise<Grant | PageGrant> {
+    const page = request.page;
+    if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) return refuse(404, 'no_page');
+    const bundle = await this.pageBundle(tx, session.objectId, session.version);
+    if (bundle.state === 'revoked') return refuse(403, 'revoked');
+    if (bundle.state !== 'ready') return refuse(503, 'preparing');
+    if (page > bundle.sizes.length) return refuse(404, 'no_page');
+    const [key] = await tx.query<{ kekVersion: number; nonce: Buffer; wrapped: Buffer }>(sql`
+      SELECT kek_version AS "kekVersion", nonce, wrapped FROM repository.file_key WHERE file_id = ${bundle.id} AND revoked_at IS NULL`);
+    if (!key) return refuse(403, 'revoked');
+    const code = personId ? watermarkCode(personId) : 'BD-KHACH';
+    let delayMs = 0;
+    if (personId) {
+      const metered = await this.meter(tx, personId, session.objectId, bundle.sizes.length, limit, code);
+      if (metered === null) return { ok: false, status: 429, reason: 'too_fast', retryAfter: 600 };
+      delayMs = metered;
+    }
+    const [width, height] = bundle.sizes[page - 1] as readonly [number, number];
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    return {
+      ok: true, protected: true, slug: this.tenants.require().slug, tenantId: this.tenants.require().id, fileId: bundle.id,
+      key: `${bundle.storageKey}/${page}`, width, height, kekVersion: key.kekVersion,
+      nonce: key.nonce.toString('base64'), wrapped: key.wrapped.toString('base64'),
+      watermark: `${code} · ${stamp} · ${createHash('sha256').update(request.ticket).digest('hex').slice(0, 6)}`,
+      delayMs,
+    };
+  }
+
+  /**
+   * Tính một trang vào hạn mức theo giờ và ngưỡng bùng nổ của một tài liệu. Trả độ trễ cần thêm (ms),
+   * hoặc null nếu phải chặn (và không cộng).
+   */
+  private async meter(
+    tx: Tx, personId: string, objectId: string, pages: number, limit: number | undefined, code: string,
+  ): Promise<number | null> {
+    const [recent] = await tx.query<{ used: number }>(sql`
+      SELECT coalesce(sum(pages), 0)::float8 AS used FROM access.read_usage
+       WHERE person_id = ${personId} AND digital_object_id = ${objectId}
+         AND slot >= date_bin('10 minutes', now(), 'epoch') - make_interval(mins => ${(BURST_SLOTS - 1) * 10})`);
+    if ((recent?.used ?? 0) + 1 > this.settings.readBurstPages) {
+      // Không in tên người: chỉ mã bạn đọc đã dùng trên dấu ảnh, đủ để thư viện tra ngược.
+      console.warn(JSON.stringify({
+        event: 'read_burst', tenant: this.tenants.require().slug, object: objectId, reader: code,
+        pagesInWindow: recent?.used ?? 0, limit: this.settings.readBurstPages,
+      }));
+      return null;
+    }
+    if (limit === undefined) return 0;
+    const used = await this.usage(tx, personId, objectId, 1, pages, limit * 2);
+    if (used === null) return null;
+    return used > limit ? SLOW_MS : 0;
+  }
+
   /**
    * Cộng số trang sắp phát, trả tổng trong một giờ qua; null nếu vượt trần (và không cộng).
    * Đọc đi đọc lại một tài liệu không tính quá số trang của nó: điều cần chặn là lấy hàng loạt.
@@ -355,6 +519,19 @@ export class ReadSessions {
 }
 
 export const contentUrl = (repo: string, objectId: string) => `${repo}/server/api/core/bitstreams/${objectId}/content`;
+const isProtected = (decision: Decision) => decision.obligations.some(({ kind }) => kind === 'no_download');
+const watermarkCode = (personId: string) => `BD-${personId.slice(-8).toUpperCase()}`;
 const newTicket = () => randomBytes(32).toString('base64url');
 const person = ({ principal }: Reader) => principal?.person?.id ?? null;
-const refuse = (status: 401 | 403, reason: string): Grant => ({ ok: false, status, reason });
+const refuse = (status: 401 | 403 | 404 | 503, reason: string): Grant => ({ ok: false, status, reason });
+
+/** Mục lục lấy từ JSON do worker ghi: chỉ nhận đúng dạng, bỏ phần lạ. */
+function outlineOf(raw: unknown, depth = 0): OutlineItem[] {
+  if (!Array.isArray(raw) || depth > 8) return [];
+  return raw.flatMap((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return [];
+    const { title, page, children } = item as Record<string, unknown>;
+    if (typeof title !== 'string' || typeof page !== 'number' || !Number.isInteger(page) || page < 1) return [];
+    return [{ title: title.slice(0, 300), page, children: outlineOf(children, depth + 1) }];
+  });
+}

@@ -11,6 +11,7 @@ import { createApp } from '../src/app.js';
 import { Ingestion } from '../src/modules/repository/ingestion.js';
 import { TenantContext } from '../src/tenancy/tenant-context.js';
 import { makePdf } from './pdf.mjs';
+import { ensurePages } from './pages.js';
 import { createSchool, type School } from './schools.js';
 
 // Nộp và duyệt luận văn (docs/13). PostgreSQL, SeaweedFS và ClamAV đều là bản thật.
@@ -358,7 +359,10 @@ describe('Loại nhận nộp', () => {
 describe('Đọc thử khi duyệt', () => {
   const object = async (instanceId: string): Promise<string> =>
     (await admin.query('SELECT id FROM repository.digital_object WHERE instance_id = $1', [instanceId])).rows[0].id;
-  const read = (user: User | School, id: string) => call(user, 'POST', '/v1/read-sessions', { objectId: id });
+  const read = async (user: User | School, id: string) => {
+    await ensurePages(admin, id); // tài liệu chỉ đọc được phát bằng ảnh trang, phải dựng xong
+    return call(user, 'POST', '/v1/read-sessions', { objectId: id });
+  };
   /** Cùng người thủ thư, đăng nhập ở cổng bạn đọc. */
   const atPortal = async (user: User): Promise<User> => {
     const { rows } = await admin.query('SELECT idp_subject FROM iam.person WHERE id = $1', [user.id]);

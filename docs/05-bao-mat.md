@@ -52,17 +52,20 @@ Nói thẳng về giới hạn: **không công nghệ web nào ngăn được ch
 | Vé đọc ngắn hạn | Mọi tài liệu | 5 phút, gắn người, tài liệu, trường và trình duyệt; không lộ địa chỉ SeaweedFS |
 | Giới hạn nhịp đọc | Mọi tài liệu cần đăng nhập | Theo trang/giờ, mặc định 1000, cần chỉnh theo hành vi thật; vượt ngưỡng thì chậm lại rồi mới chặn |
 | Watermark nhìn thấy | Mọi tài liệu cần đăng nhập | Mã bạn đọc rút gọn, thời gian; không in họ tên, email |
-| Phát ảnh trang | Tài liệu NXB yêu cầu | Không gửi PDF gốc. Phải kèm lớp văn bản cho trình đọc màn hình |
+| Phát ảnh trang mã hoá | Mọi tài liệu không cho tải (`no_download`) | Không gửi PDF gốc. Ảnh từng trang mã hoá AES-256-GCM, khoá riêng từng tệp bọc bằng khoá chủ có phiên bản; giải mã và đóng dấu pixel theo người đọc ở máy chủ. Chữ từng trang cho trình đọc màn hình qua lớp riêng. Chi tiết: [đặc tả](dac-ta/bao-ve-noi-dung.md) |
 | DRM Readium LCP | `controlled_loan` cần đọc ngoại tuyến | Mã hoá tệp, giấy phép có hạn, gia hạn và trả sớm. Chuẩn mở do EDRLab quản lý, cần ký điều khoản để nhận chứng thư, khoá [1] |
 
-**Đã làm:** ba lớp đầu, cho PDF. Vé là chuỗi ngẫu nhiên, CSDL chỉ giữ băm. Lần dùng đầu tiên gắn vé với một cookie `HttpOnly` trên tên miền phát tệp, nên vé chép sang máy khác là vô dụng.
-Quyền được hỏi lại trước **mỗi dải byte**: gỡ tài liệu, hết giấy phép hay khoá tài khoản có hiệu lực ngay với phần chưa tải; phần đã nằm trong trình duyệt bị xoá khỏi màn hình ở lần gia hạn vé kế tiếp, chậm nhất khoảng 5 phút khi thẻ đang mở.
-`controlled_loan` giữ chỗ 15 phút, kéo dài khi đang đọc và nhả ngay khi đóng trình đọc.
+**Đã làm:** vé đọc, giới hạn nhịp, watermark và phát ảnh trang mã hoá, cho PDF. Vé là chuỗi ngẫu nhiên, CSDL chỉ giữ băm; lần dùng đầu gắn vé với một cookie `HttpOnly` trên tên miền phát tệp, nên vé chép sang máy khác là vô dụng.
+Tài liệu không cho tải (`read_online`, `controlled_loan`, `authenticated` không tải) **không còn PDF nào trên đường truyền**: Media Gateway từ chối `/v1/content` và `/v1/download` (`403 protected`), chỉ phát `/v1/page/<n>` là ảnh WebP đã giải mã và đóng dấu mã bạn đọc, giờ, mã phiên vào điểm ảnh. Khoá bọc (KEK) chỉ nằm ở worker và gateway, API chỉ giữ khoá dữ liệu đã bọc; xoay KEK không phải mã hoá lại ảnh, thu hồi khoá thì ngừng phát ngay.
+Quyền được hỏi lại trước **mỗi trang**: gỡ tài liệu, hết giấy phép, khoá tài khoản hay hết hạn mượn có hiệu lực ngay với trang chưa tải; trang đã nằm trong trình duyệt bị xoá ở lần gia hạn vé kế tiếp, chậm nhất khoảng 5 phút. Ngưỡng bùng nổ (mặc định 150 trang một tài liệu trong 20 phút) chặn việc kéo cả cuốn bằng script. `controlled_loan` giữ chỗ 15 phút, kéo dài khi đang đọc và nhả ngay khi đóng trình đọc.
+Khoá bọc là tệp `content-kek-<phiên bản>.key` (32 byte ngẫu nhiên, `head -c 32 /dev/urandom`) trong `SECRETS_DIR` của worker và gateway; **không đặt trong thư mục API đọc được**. Thiếu khoá thì worker không dựng trang và trình đọc báo "đang chuẩn bị".
 
 **Chưa chống được:**
 
-- Trình đọc nhận byte PDF thật, watermark được vẽ ở trình duyệt. Người rành kỹ thuật có quyền đọc vẫn ghép lại được tệp sạch dấu; giới hạn nhịp và lịch sử phiên chỉ làm chậm và để lại dấu vết. Tài liệu NXB yêu cầu chặt hơn phải chờ lớp phát ảnh trang.
-- Tệp tải về chưa được đóng dấu.
+- Chụp màn hình, ghi hình, chụp bằng điện thoại. Người kiên nhẫn lật từng trang rồi chụp vẫn có bản sao, nhưng bản sao mang dấu bạn đọc và thời điểm, và việc kéo hàng loạt bị ngưỡng bùng nổ cùng lịch sử phiên làm chậm và để lại dấu vết.
+- OCR từ ảnh đã kéo: làm được nếu kéo đủ trang trong giới hạn nhịp.
+- Tìm kiếm không tô sáng chữ trên ảnh (chưa có toạ độ từ); chữ cho trợ năng tính vào cùng hạn mức.
+- Tệp tải về (tài liệu cho phép tải) chưa được đóng dấu.
 - Tài liệu mở, khách đọc không đăng nhập: không giới hạn nhịp ở ứng dụng, để tầng biên lo.
 
 LCP dùng cho ứng dụng đọc cài trên máy. Trên web, giải mã ở phía máy chủ rồi phát qua Media Gateway. Chỉ đầu tư LCP khi hợp đồng ebook thật sự yêu cầu.

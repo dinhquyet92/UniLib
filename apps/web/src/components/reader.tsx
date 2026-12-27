@@ -6,8 +6,9 @@ import type { EventBus, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ReaderNotes, useQuote } from '../features/ghi-chu/reader-notes';
 import { type Reading, refusal, usage } from '../lib/reading';
-import { beacon, ReadingSession, type Stop, type TextFound } from '../lib/reading-session';
-import { Marked } from './marked';
+import { beacon, ReadingSession, type Stop } from '../lib/reading-session';
+import { PageReader } from './page-reader';
+import { Icon, type InText, TextHits } from './reader-parts';
 
 interface Props {
   readonly id: string;
@@ -30,26 +31,14 @@ interface Open {
   readonly session: ReadingSession;
 }
 interface Found { readonly current: number; readonly total: number; readonly pending: boolean }
-/** Kết quả tìm trên máy chủ, trong toàn văn của bản đang mở. */
-type InText = TextFound | 'busy' | 'failed' | 'searching';
-
 const FAILED: Record<Extract<Stop, { kind: 'failed' }>['reason'], [title: string, help: string]> = {
   gone: ['Không tìm thấy bản đọc online này', 'Có thể thư viện đã gỡ hoặc đổi sang bản khác.'],
   changed: ['Thư viện vừa thay bản mới', 'Bạn mở lại để đọc bản mới.'],
   cookie: ['Trình duyệt đang chặn cookie', 'Trình đọc cần cookie của trang thư viện để giữ phiên đọc. Bạn cho phép cookie rồi mở lại.'],
   unsupported: ['Cổng chưa đọc được loại tệp này', 'Hiện trình đọc chỉ mở được PDF.'],
   unavailable: ['Chưa mở được tài liệu', 'Bạn thử lại sau ít phút. Nếu vẫn lỗi, bạn báo thư viện.'],
+  preparing: ['Tài liệu đang được chuẩn bị', 'Tài liệu đang được chuẩn bị, thử lại sau ít phút.'],
 };
-const ICON = {
-  back: 'M15 5l-7 7 7 7', contents: 'M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11', find: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20',
-  night: 'M19 14.5A8 8 0 0 1 9.5 5 8 8 0 1 0 19 14.5z', download: 'M12 4v11M7 11l5 5 5-5M5 20h14', up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7',
-  minus: 'M5 12h14', note: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 13h4', plus: 'M5 12h14M12 5v14', close: 'M6 6l12 12M18 6L6 18',
-};
-const Icon = ({ name }: { name: keyof typeof ICON }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={ICON[name]} />
-  </svg>
-);
 const time = new Intl.DateTimeFormat('vi', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
 
 /** Dấu mờ lặp trên mỗi trang: mã bạn đọc rút gọn và thời gian, không có họ tên. */
@@ -81,6 +70,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
   const [inText, setInText] = useState<{ q: string; result: InText } | null>(null);
   const textTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [night, setNight] = useState(false);
+  const [paged, setPaged] = useState<ReadingSession | null>(null);
 
   useEffect(() => {
     const box = container.current as HTMLDivElement;
@@ -123,6 +113,11 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
 
     void (async () => {
       await session.open();
+      if (session.mode === 'pages') {
+        // Tài liệu được bảo vệ: không có PDF để mở, trình đọc ảnh trang dùng tiếp phiên này.
+        if (!signal.aborted) setPaged(session);
+        return;
+      }
       const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
       // Bộ hiển thị đọc globalThis.pdfjsLib do dòng trên đặt, nên phải tải sau.
       const ui = await import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
@@ -359,6 +354,9 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
     const [heading, help] = FAILED[stop.reason];
     return <Message heading={heading} help={help} title={title} back={back} retry announce />;
   }
+  if (paged) {
+    return <PageReader session={paged} id={id} title={title} label={label} back={back} page={savedPage} notes={notes} notice={notice} lookFor={lookFor} />;
+  }
   const count = !found ? '' : found.pending && !found.total ? 'Đang tìm' : found.total ? `${found.current}/${found.total}` : 'Không thấy';
   return (
     <div className={night ? 'reader night' : 'reader'} style={{ '--watermark': mark } as CSSProperties}>
@@ -504,28 +502,6 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
       <iframe name="tai-ve" title="Tải tệp về" hidden />
       <p className="reader-print">Trình đọc không hỗ trợ in.</p>
     </div>
-  );
-}
-
-function TextHits({ result, go }: { result: InText; go(page: number): void }) {
-  if (result === 'searching') return <p role="status">Đang tìm.</p>;
-  if (result === 'busy') return <p role="status">Bạn tìm hơi nhanh. Chờ một chút rồi bấm tìm lại.</p>;
-  if (result === 'failed') return <p role="status">Chưa tìm được trong toàn văn lúc này. Ô tìm phía trên vẫn tìm trong các trang đã mở.</p>;
-  if (result.total === 0) return <p role="status">Không thấy trang nào có đủ các từ này.</p>;
-  return (
-    <>
-      <p role="status">{result.total} trang có đủ các từ{result.total > result.pages.length ? `, hiện ${result.pages.length} trang đầu` : ''}.</p>
-      <ul>
-        {result.pages.map(({ page, excerpt }) => (
-          <li key={page}>
-            <button type="button" onClick={() => go(page)}>
-              <strong>Trang {page}</strong>
-              <span><Marked segments={excerpt} /></span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }
 

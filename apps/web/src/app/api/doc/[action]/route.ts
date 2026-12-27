@@ -19,6 +19,7 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     if (action === 'renew') return answer(200, await asReader('/v1/read-sessions/renew', { ticket }));
     if (action === 'close') return answer(200, await asReader('/v1/read-sessions/close', { ticket }));
     if (action === 'search') return answer(200, await asReader('/v1/read-sessions/search', { ticket, q }));
+    if (action === 'text') return answer(200, await asReader('/v1/read-sessions/text', { ticket, page }));
     if (action === 'position' && typeof objectId === 'string' && UUID.test(objectId)) {
       await saveReadingPosition(objectId, page as number);
       return answer(200);
@@ -26,7 +27,8 @@ export async function POST(request: Request, { params }: Context): Promise<Respo
     return answer(404);
   } catch (error) {
     if (error instanceof SyntaxError) return answer(400);
-    if (error instanceof ApiError) return answer(error.status);
+    // Mở mà bản dựng trang chưa xong: trình đọc nói "đang chuẩn bị" thay vì thử lại mãi.
+    if (error instanceof ApiError) return answer(error.status, error.status === 503 ? { reason: 'preparing' } : {});
     console.error('Trình đọc không gọi được API:', (error as Error).message);
     return answer(502);
   }

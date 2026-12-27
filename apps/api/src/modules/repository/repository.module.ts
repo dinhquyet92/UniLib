@@ -8,6 +8,7 @@ import { AccessModule, Policies } from '../access/public.js';
 import { SandboxProcessor } from './file-processor.js';
 import { Ingestion } from './ingestion.js';
 import { OnlineDocuments } from './online-documents.js';
+import { PageRendering } from './page-render.js';
 import { Reprocessing } from './reprocess.js';
 import { RepositoryController } from './repository.controller.js';
 import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
@@ -47,6 +48,15 @@ const storage = (identity: 'upload' | 'worker') => {
       },
     },
     {
+      // Chỉ worker và lệnh vận hành chạy việc này (API không nạp KEK). Khoá bọc đọc từ secretsDir khi việc chạy.
+      provide: PageRendering,
+      inject: [Database, TenantContext],
+      useFactory: (db: Database, tenants: TenantContext) => {
+        const { fileProcessor, secretsDir } = loadConfig();
+        return new PageRendering(db, tenants, storage('worker'), fileProcessor && new SandboxProcessor(fileProcessor), secretsDir);
+      },
+    },
+    {
       provide: OnlineDocuments,
       inject: [Database, Policies, Uploads],
       useFactory: (db: Database, policies: Policies, uploads: Uploads) => new OnlineDocuments(db, policies, uploads),
@@ -57,6 +67,6 @@ const storage = (identity: 'upload' | 'worker') => {
       useFactory: (db: Database, policies: Policies, uploads: Uploads, addresses: Addresses) => new Submissions(db, policies, uploads, addresses),
     },
   ],
-  exports: [Uploads, Ingestion, Reprocessing],
+  exports: [Uploads, Ingestion, Reprocessing, PageRendering],
 })
 export class RepositoryModule {}

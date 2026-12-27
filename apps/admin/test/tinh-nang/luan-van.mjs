@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { makePdf } from '../../../api/test/pdf.mjs';
+import { readerReady } from '../../../web/test/cho-trinh-doc.mjs';
 
 export default async function luanVan({ open, shot, web, webPort, admin, adminPort, slug, sql, idp }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
@@ -81,7 +82,7 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await lecturer.reload();
   // Đọc thử trước khi đồng ý: trình đọc mở được tài liệu chưa công bố, không có nút tải về.
   await lecturer.getByRole('link', { name: 'Đọc Toàn văn' }).click();
-  await lecturer.locator('.page .textLayer span').first().waitFor();
+  await readerReady(lecturer);
   assert.equal(await lecturer.getByRole('button', { name: 'Tải về' }).count(), 0);
   await shot(lecturer, 'luan-van-gvhd-doc');
   await lecturer.goBack();
@@ -104,7 +105,7 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   const review = staff.url();
   idp.user = { sub: sql(`SELECT idp_subject FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TT-LV'`).trim(), code: 'TT-LV', amr: ['totp'] };
   await staff.getByRole('button', { name: 'Đọc thử Toàn văn' }).click();
-  await staff.locator('.page .textLayer span').first().waitFor();
+  await readerReady(staff);
   await staff.goto(review);
   await staff.getByRole('radio', { name: /Thành viên trường, chỉ đọc trên trang/ }).check();
   await staff.getByRole('button', { name: 'Duyệt', exact: true }).click();

@@ -7,6 +7,8 @@
     "build": "pnpm gen && tsc -p tsconfig.build.json && cp src/modules/repository/*.mjs dist/modules/repository/",
     "typecheck": "pnpm gen && tsc --noEmit",
     "start": "node dist/main.js",
+    "render-pages": "node dist/render-pages.js",
+    "rewrap-keys": "node dist/rewrap-keys.js",
     "test": "vitest run"
   },
   "dependencies": {
