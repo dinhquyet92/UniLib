@@ -201,6 +201,13 @@ PoC (server Node nhỏ, trang đọc, kịch bản Playwright) chạy thật tr�
 
 ## 10. Đã làm / Chưa làm
 
-**Đã làm:** đặc tả và plan này; bản PoC kiểm chứng thiết kế trên Chromium (mục 9).
+**Đã làm (cờ `offline_reading` mặc định tắt; mỗi tài liệu còn cần `offline_allowed`):**
 
-**Chưa làm:** toàn bộ mã (mục 8); màn hình quản lý dung lượng (mục 4.1) và mọi mã sản phẩm; tải trước cả cuốn (cần ngưỡng riêng); đệm lớp chữ trợ năng; kiểm Firefox, WebKit, iOS thật (mục 9); TOTP qua WSO2 và `device_step_up`; lấy `amr` thật từ WSO2 của trường; số liệu giả định (3 máy, 3 lần đổi mỗi 30 ngày, 24 giờ chờ, 300 MB mặc định, 30 ngày không mở thì xoá đệm, 90 ngày không dùng thì gỡ đăng ký thiết bị) chờ trường xác nhận; EPUB, âm thanh, video.
+- Lược đồ + migration `0002-doc-offline.sql`: `access.reader_device`, `access.device_request`, `access.policy.offline_allowed`; kiểm tra trong `verify/35-access.sql`.
+- API `v1/devices` (danh sách, đăng ký bằng mã 6 số, duyệt, gỡ, đổi máy chính, đặt lại sau 24 giờ, huỷ), `v1/admin/readers/:person/devices/reset` cho thủ thư, việc nền gỡ máy 90 ngày không dùng, email báo thay đổi (gửi sau khi commit). Thiếu chữ ký máy thì 428 `proof_required`. Phát hiện chép profile (`seq` lệch) thì thu hồi máy với `revoked_by='fork'`, chỉ ghi audit, không gửi email.
+- Gateway: `GET /v1/page/:n?cache=1&device=`, `POST /v1/cache/challenge`, `POST /v1/cache/unlock`; khoá chủ `content-cache-<v>.key` trong SECRETS_DIR của gateway.
+- Cấu hình `OFFLINE_*` (số máy, số lần đổi, giờ chờ, ngày không dùng, MB mặc định và tối đa). Chưa có trong README: người điều phối thêm khi gộp vào `main`, cùng dòng `content-cache-1.key`.
+- Web: đệm IndexedDB mã hoá, khoá chỉ trong RAM, màn hình thiết bị và dung lượng (mục 4.1), xoá đệm khi hết hạn/đổi người; đếm trang đọc từ đệm ẩn danh (`cache-events`).
+- Bài thử: gateway 12 bài offline, web 5 bài đơn vị + 8 bài trình duyệt giả lập, `pnpm kiem-tra` đạt trọn.
+
+**Chưa làm:** tải trước cả cuốn (cần ngưỡng riêng); đệm lớp chữ trợ năng; kiểm Firefox, WebKit, iOS thật và PWA trên màn hình chính (mục 9); bài trình duyệt offline trên chồng thật (hiện chỉ có bản giả lập); TOTP qua WSO2 và `device_step_up`; lấy `amr` thật từ WSO2 của trường; số liệu giả định (3 máy, 3 lần đổi mỗi 30 ngày, 24 giờ chờ, 300 MB mặc định, 30 ngày không mở thì xoá đệm, 90 ngày không dùng thì gỡ đăng ký) chờ trường xác nhận; EPUB, âm thanh, video.

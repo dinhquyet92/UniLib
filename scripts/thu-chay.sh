@@ -17,6 +17,7 @@ api= worker=
 export SECRETS_DIR=$(mktemp -d)
 # Khoá bọc ảnh trang (docs/dac-ta/bao-ve-noi-dung.md, mục 4.1): worker dựng trang và cổng phát tệp cần.
 head -c 32 /dev/urandom > "$SECRETS_DIR/content-kek-1.key"
+head -c 32 /dev/urandom > "$SECRETS_DIR/content-cache-1.key"
 cleanup() {
   for pid in $worker $api; do kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true; done
   for ma in $ma1 $ma2 $ma3 $ma4; do curl -s -o /dev/null -X DELETE "$OPENSEARCH_URL/$ma-instance-v1,$ma-pages-v1?ignore_unavailable=true" || true; done

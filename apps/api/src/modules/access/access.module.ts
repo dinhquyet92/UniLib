@@ -23,6 +23,9 @@ const CHANGES: Record<string, { vi: string; en: string }> = {
   reset: { vi: 'đã yêu cầu đặt lại thiết bị', en: 'a device reset was requested' },
 };
 
+const OFF = { isOn: async () => false } as unknown as Features;
+const SILENT = { send: async () => undefined };
+
 @Module({
   controllers: [ReadingController, MediaController, DevicesController, ReaderDevicesAdminController],
   providers: [
@@ -45,17 +48,19 @@ const CHANGES: Record<string, { vi: string; en: string }> = {
     }),
     {
       provide: ReaderDevices,
-      inject: [Database, Features, Notifier],
-      useFactory: (db: Database, features: Features, notifier: Notifier) => new ReaderDevices(db, features, notifier, loadConfig().offline),
+      // Lệnh phụ (ingest, render-pages...) chỉ nạp RepositoryModule, không có cờ và thông báo: coi như tính năng tắt.
+      inject: [Database, { token: Features, optional: true }, { token: Notifier, optional: true }],
+      useFactory: (db: Database, features: Features | null, notifier: Notifier | null) =>
+        new ReaderDevices(db, features ?? OFF, notifier ?? (SILENT as unknown as Notifier), loadConfig().offline),
     },
     OnlineAccess,
     Policies,
     { provide: ClientIp, useFactory: () => new ClientIp(loadConfig().trustedProxies) },
     {
       provide: ReadSessions,
-      inject: [Database, TenantContext, Addresses, Features, ReaderDevices],
-      useFactory: (db: Database, tenants: TenantContext, addresses: Addresses, features: Features, devices: ReaderDevices) =>
-        new ReadSessions(db, tenants, addresses, loadConfig(), features, devices),
+      inject: [Database, TenantContext, Addresses, { token: Features, optional: true }, ReaderDevices],
+      useFactory: (db: Database, tenants: TenantContext, addresses: Addresses, features: Features | null, devices: ReaderDevices) =>
+        new ReadSessions(db, tenants, addresses, loadConfig(), features ?? OFF, devices),
     },
     {
       provide: PublicFiles,
