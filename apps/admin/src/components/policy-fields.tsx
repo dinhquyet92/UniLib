@@ -4,13 +4,13 @@ import { Field, Options } from './field';
 /** Ô nhập giữ nguyên điều thủ thư chọn; chỉ đổi sang kiểu của API khi gửi. */
 export interface PolicyDraft {
   choice: Choice; basis: string; licenceName: string; limit: string; from: string; lastDay: string; embargo: string;
-  someGroups: boolean; groups: string[]; onsite: boolean; ai: boolean;
+  someGroups: boolean; groups: string[]; onsite: boolean; ai: boolean; offline: boolean;
 }
 export const draftOf = (settings: PolicySettings | null, today: string): PolicyDraft => ({
   choice: choiceOf(settings), basis: settings?.basis ?? '', licenceName: settings?.licenceName ?? '', limit: settings?.concurrentLimit?.toString() ?? '',
   from: settings?.validFrom ?? today, lastDay: settings?.validUntil ? shiftDay(settings.validUntil, -1) : '', embargo: settings?.embargoUntil ?? '',
   someGroups: Boolean(settings?.affiliations), groups: [...(settings?.affiliations ?? [])], onsite: settings?.onsiteOnly ?? false,
-  ai: settings?.allowAi ?? false,
+  ai: settings?.allowAi ?? false, offline: settings?.offlineAllowed ?? false,
 });
 /** "Chưa cho ai đọc" không gửi gì thêm: API chỉ ngừng cho đọc và giữ nguyên giấy phép đã khai. */
 export function toPolicy(draft: PolicyDraft, saved: PolicySettings | null): PolicySettings | { level: 'closed' } {
@@ -23,6 +23,7 @@ export function toPolicy(draft: PolicyDraft, saved: PolicySettings | null): Poli
     licenceName: draft.licenceName, basis: draft.basis, validFrom: draft.from,
     validUntil: draft.lastDay && shiftDay(draft.lastDay, 1), affiliations: draft.someGroups ? draft.groups : null,
     onsiteOnly: draft.onsite, embargoUntil: draft.embargo || null, allowAi: draft.ai,
+    offlineAllowed: draft.offline,
   };
 }
 
@@ -91,6 +92,14 @@ export function PolicyFields({ prefix, draft, saved, errors, section, published,
             <p className="hint" id={`${prefix}-ai-y`}>
               Nội dung được gửi tới nhà cung cấp mô hình. Chỉ có tác dụng khi bạn đọc đọc được trên trang, không giới hạn số người và không bắt đọc tại chỗ.
             </p>
+            {(draft.choice === 'online' || draft.choice === 'loan') && (
+              <>
+              <label><input type="checkbox" checked={draft.offline} aria-describedby={`${prefix}-offline-y`} onChange={(e) => onChange({ offline: e.target.checked })} />Cho bạn đọc lưu đệm mã hoá trên máy để đọc lại nhanh (đọc offline)</label>
+              <p className="hint" id={`${prefix}-offline-y`}>
+                Chỉ có tác dụng với tài liệu không cho tải về. Trang đã đọc được giữ mã hoá trên máy đã đăng ký của bạn đọc; hết quyền đọc là xoá. Trường cũng phải bật tính năng đọc offline.
+              </p>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -205,6 +205,7 @@ function Document({ document: { label, versions, policy }, section, published, c
         </p>
       )}
       {settings?.allowAi && <p className="muted">Giấy phép cho phép trợ lý AI dùng nội dung.</p>}
+      {settings?.offlineAllowed && <p className="muted">Bạn đọc được lưu đệm mã hoá trên máy để đọc offline.</p>}
       {notes.info.map((text) => <p key={text} className="muted">{text}</p>)}
       {notes.warning && <p className="notice">{notes.warning}</p>}
       {now?.hasText === false && !now.processing?.ocrProblem && (
