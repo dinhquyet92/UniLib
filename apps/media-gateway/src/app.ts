@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { type KeyRing, ObjectMissingError, ObjectStorage } from '@unilib/storage';
+import { CacheKeyRing, encryptCacheBlock, type KeyRing, ObjectMissingError, ObjectStorage } from '@unilib/storage';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
-import { Api, type Grant, type GrantRequest, type PageGrant } from './api.js';
+import { Api, type CacheGrant, type Grant, type GrantRequest, type PageGrant } from './api.js';
 import { Keys, openPage } from './pages.js';
 import { parseRange } from './range.js';
 
@@ -12,6 +12,8 @@ export interface GatewayOptions {
   readonly secretsDir: string;
   /** KEK mở khoá trang. Không đưa: nạp từ secretsDir (content-kek-<phiên bản>.key) ở lần cần đầu tiên. */
   readonly keyRing?: KeyRing;
+  /** Khoá chính đệm đọc offline. Không đưa: nạp từ secretsDir (content-cache-<phiên bản>.key); không có thì tính năng báo 503. */
+  readonly cacheRing?: CacheKeyRing;
   /** Chỉ cho máy phát triển và bài thử: chạy qua http, cookie không có Secure. */
   readonly allowHttp: boolean;
 }
@@ -40,6 +42,11 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
   const api = new Api(options.apiUrl, options.apiKey);
   const storage = new ObjectStorage(options.s3Endpoint, options.secretsDir, 'media');
   const keys = new Keys(options.secretsDir, options.keyRing);
+  let cacheRing: Promise<CacheKeyRing> | null = options.cacheRing ? Promise.resolve(options.cacheRing) : null;
+  const caches = () => (cacheRing ??= CacheKeyRing.load(options.secretsDir).catch((error: unknown) => {
+    cacheRing = null;
+    throw error;
+  }));
   const cookieName = `${options.allowHttp ? '' : '__Host-'}unilib_media`;
 
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_request, body, done) =>
@@ -80,7 +87,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
   app.options('/v1/*', async (_request, reply) =>
     reply.code(204).headers({
       'access-control-allow-methods': 'GET, POST',
-      'access-control-allow-headers': 'authorization, range',
+      'access-control-allow-headers': 'authorization, range, content-type',
       'access-control-max-age': '600',
     }).send(),
   );
@@ -126,15 +133,29 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
   app.get<{ Params: { n: string } }>('/v1/page/:n', async (request, reply) => {
     const page = /^\d{1,4}$/.test(request.params.n) ? Number(request.params.n) : 0;
     if (page < 1 || page > MAX_PAGE) return reply.code(400).send({ reason: 'bad_page' });
+    // Đọc offline: ảnh đã đóng dấu được mã hoá lại bằng khoá đệm của thiết bị này; khoá chỉ cấp khi mở khoá (/v1/cache/unlock).
+    // Kiểm dạng trước khi hỏi API, để yêu cầu hỏng không bị tính vào nhịp đọc.
+    const { cache, device } = request.query as { cache?: string; device?: string };
+    const forCache = cache === '1';
+    if (forCache && (!device || !UUID.test(device))) return reply.code(400).send({ reason: 'bad_device' });
     const grant = await ask(request, {
       ticket: bearer(request), device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'page', bytes: 0, page,
     });
     if (!grant.ok) return refuse(reply, grant);
     if (!('protected' in grant)) throw new Error('API trả về tệp thường cho một trang');
+    if (forCache && !grant.personId) return reply.code(400).send({ reason: 'bad_device' });
     if (grant.delayMs) await new Promise((resolve) => setTimeout(resolve, grant.delayMs));
     try {
+      const ring = forCache ? await caches().catch(() => null) : null;
+      if (forCache && !ring) return reply.code(503).send({ reason: 'no_cache_key' });
       const block = await readBlock(grant, request);
       const { image, width, height } = await openPage(keys, grant, page, block);
+      if (ring && device && grant.personId) {
+        const key = ring.derive(grant.tenantId, grant.personId, device.toLowerCase(), grant.fileId);
+        const sealed = encryptCacheBlock(key, grant.fileId, page, device.toLowerCase(), image);
+        key.fill(0);
+        return reply.type('application/octet-stream').headers({ 'x-page-width': width, 'x-page-height': height }).send(sealed);
+      }
       return reply.type('image/webp').headers({ 'x-page-width': width, 'x-page-height': height }).send(image);
     } catch (error) {
       if (error instanceof ObjectMissingError) {
@@ -145,6 +166,37 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
       }
       return reply.code(502).send({ reason: 'unavailable' });
     }
+  });
+
+  /** Thử thách mở khoá đệm, không lưu trạng thái, sống 60 giây. Chưa có khoá chính đệm thì 503. */
+  app.post('/v1/cache/challenge', async (request, reply) => {
+    if (!/^[\w-]{43}$/.test(bearer(request))) return reply.code(401).send({ reason: 'ticket_unknown' });
+    const ring = await caches().catch(() => null);
+    if (!ring) return reply.code(503).send({ reason: 'no_cache_key' });
+    return { nonce: ring.challenge() };
+  });
+
+  /**
+   * Mở khoá đệm cho một thiết bị đã đăng ký: API kiểm vé, quyền đọc, thiết bị và chữ ký; ở đây chỉ kiểm thử thách
+   * rồi tính khoá. Khoá không được lưu ở đâu cả, trình duyệt giữ trong RAM.
+   */
+  app.post('/v1/cache/unlock', async (request, reply) => {
+    const { deviceId, nonce, seq, sig } = (request.body ?? {}) as Record<string, unknown>;
+    if (typeof deviceId !== 'string' || !UUID.test(deviceId) || typeof nonce !== 'string' || typeof sig !== 'string'
+      || typeof seq !== 'number' || !Number.isInteger(seq) || seq < 1) return reply.code(400).send({ reason: 'bad_request' });
+    const ring = await caches().catch(() => null);
+    if (!ring) return reply.code(503).send({ reason: 'no_cache_key' });
+    if (!ring.checkChallenge(nonce)) return reply.code(400).send({ reason: 'bad_nonce' });
+    const grant = await ask(request, {
+      ticket: bearer(request), device: deviceOf(request, cookieName) ?? '-'.repeat(43), purpose: 'cache_unlock', bytes: 0,
+      unlock: { deviceId: deviceId.toLowerCase(), nonce, seq, sig },
+    });
+    if (!grant.ok) return refuse(reply, grant);
+    if (!('cache' in grant)) throw new Error('API trả về loại lạ khi mở khoá đệm');
+    const key = ring.derive(grant.tenantId, grant.personId, grant.deviceId, grant.fileId);
+    const encoded = key.toString('base64');
+    key.fill(0);
+    return { key: encoded, keyVersion: ring.current, fileId: grant.fileId, nextSeq: grant.nextSeq, maxMb: grant.maxMb };
   });
 
   /** Gửi bằng biểu mẫu để vé nằm trong thân yêu cầu, không vào địa chỉ hay nhật ký. */
@@ -188,8 +240,8 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
   return app;
 
   /** Phát PDF chỉ khi API trả tệp thường; tài liệu được bảo vệ không bao giờ đi đường này. */
-  function plain(grant: Grant | PageGrant): Grant {
-    if ('protected' in grant) throw new Error('API trả về trang cho yêu cầu phát tệp');
+  function plain(grant: Grant | PageGrant | CacheGrant): Grant {
+    if ('protected' in grant || 'cache' in grant) throw new Error('API trả về trang cho yêu cầu phát tệp');
     return grant;
   }
 
@@ -207,7 +259,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
     return Buffer.concat(chunks);
   }
 
-  function ask(request: FastifyRequest, wanted: GrantRequest): Promise<Grant | PageGrant> {
+  function ask(request: FastifyRequest, wanted: GrantRequest): Promise<Grant | PageGrant | CacheGrant> {
     if (!/^[\w-]{43}$/.test(wanted.ticket)) return Promise.resolve({ ok: false, status: 401, reason: 'ticket_unknown' });
     return api.grant(request.headers.host ?? '', wanted);
   }
@@ -235,7 +287,7 @@ function attachment(name: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${full}`;
 }
 
-function refuse(reply: FastifyReply, grant: Extract<Grant, { ok: false }>) {
+function refuse(reply: FastifyReply, grant: { readonly ok: false; readonly status: number; readonly reason: string; readonly retryAfter?: number }) {
   if (grant.retryAfter) void reply.header('retry-after', grant.retryAfter);
   return reply.code(grant.status).send({ reason: grant.reason });
 }

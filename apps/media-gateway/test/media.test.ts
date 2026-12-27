@@ -1,11 +1,11 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign as cryptoSign } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { KeyRing, ObjectStorage, provisionTenant } from '@unilib/storage';
+import { decryptCacheBlock, KeyRing, ObjectStorage, provisionTenant } from '@unilib/storage';
 import { TestIdp } from '@unilib/test-idp';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
@@ -49,7 +49,7 @@ async function person(school: School, kinds: string[] = ['undergraduate']): Prom
   return { id: rows[0].id, token: await idp.accessToken(sub, `web-${school.slug}`) };
 }
 
-interface Policy { noPages?: boolean; level: string; limit?: number; download?: boolean; valid?: string; embargo?: string; affiliations?: string[]; onsite?: boolean; courses?: string[] }
+interface Policy { noPages?: boolean; level: string; offline?: boolean; limit?: number; download?: boolean; valid?: string; embargo?: string; affiliations?: string[]; onsite?: boolean; courses?: string[] }
 /** Tài liệu số mới, dùng chung một tệp đã nạp thật để bài thử chạy nhanh. */
 async function document(school: School, policy: Policy, shared = files.get(school.id)!): Promise<string> {
   const { rows } = await admin.query(
@@ -61,9 +61,9 @@ async function document(school: School, policy: Policy, shared = files.get(schoo
     [school.id, policy.valid ?? '[2020-01-01,)', policy.limit ?? null, policy.download ?? false]);
   const { object, licence } = rows[0];
   await admin.query(
-    `INSERT INTO access.policy (tenant_id, digital_object_id, licence_id, level, embargo_until, affiliations, onsite_only, course_ids)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid[])`,
-    [school.id, object, licence, policy.level, policy.embargo ?? null, policy.affiliations ?? null, policy.onsite ?? false, policy.courses ?? null]);
+    `INSERT INTO access.policy (tenant_id, digital_object_id, licence_id, level, embargo_until, affiliations, onsite_only, course_ids, offline_allowed)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid[], $9)`,
+    [school.id, object, licence, policy.level, policy.embargo ?? null, policy.affiliations ?? null, policy.onsite ?? false, policy.courses ?? null, policy.offline ?? false]);
   const key = `${object}/1/reading`;
   await worker.put(school.slug, 'serving', key, shared, shared.length, 'application/pdf');
   await admin.query(
@@ -90,14 +90,16 @@ const start = async (school: School, objectId: string, who?: Person, headers = {
 
 interface Reply { status: number; headers: Record<string, string | string[] | undefined>; body: Buffer; reason?: string }
 /** Gọi cổng phát tệp như trình duyệt đang mở cổng của trường. */
-function media(school: School, path: string, options: { ticket?: string; cookie?: string; range?: string; form?: string; origin?: string | null; method?: string } = {}): Promise<Reply> {
+function media(school: School, path: string, options: { ticket?: string; cookie?: string; range?: string; form?: string; json?: object; origin?: string | null; method?: string } = {}): Promise<Reply> {
   const { ticket, cookie, range, form, origin = `http://${school.host}` } = options;
+  const json = options.json && JSON.stringify(options.json);
   return new Promise((resolve, reject) => {
     const request = httpRequest({
       port: gatewayPort, host: '127.0.0.1', path, method: options.method ?? (path === '/v1/content' || path.startsWith('/v1/page/') ? 'GET' : 'POST'),
       headers: {
         host: `media.${school.host}:${gatewayPort}`, ...(origin && { origin }), ...(ticket && { authorization: `Bearer ${ticket}` }),
         ...(cookie && { cookie }), ...(range && { range }), ...(form && { 'content-type': 'application/x-www-form-urlencoded', 'content-length': form.length }),
+        ...(json && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(json) }),
       },
     }, (response) => {
       const chunks: Buffer[] = [];
@@ -108,7 +110,7 @@ function media(school: School, path: string, options: { ticket?: string; cookie?
         resolve({ status: response.statusCode ?? 0, headers: response.headers, body, ...(reason && { reason }) });
       });
     });
-    request.on('error', reject).end(form);
+    request.on('error', reject).end(form ?? json);
   });
 }
 /** Mở đủ các bước: xin vé, gắn trình duyệt. */
@@ -137,7 +139,9 @@ beforeAll(async () => {
     await provisionTenant(school.slug, { endpoint: S3, admin: S3_ADMIN, secretsDir, retentionDays: 1 });
     files.set(school.id, pdf);
   }
+  await admin.query(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES ($1, 'offline_reading', true)`, [a.id]);
   writeFileSync(join(secretsDir, 'content-kek-1.key'), randomBytes(32));
+  writeFileSync(join(secretsDir, 'content-cache-1.key'), randomBytes(32));
   ring = await KeyRing.load(secretsDir);
   Object.assign(process.env, {
     DATABASE_URL: inject('appUrl'), DATABASE_POOL_MAX: '10', ALLOW_HTTP: '1', MEDIA_GATEWAY_KEY: KEY, READ_PAGES_PER_HOUR: '20', READ_BURST_PAGES: String(BURST), TRUSTED_PROXIES: '127.0.0.1',
@@ -843,5 +847,278 @@ describe('Ảnh trang của tài liệu được bảo vệ', () => {
         warn.mockRestore();
       }
     });
+  });
+});
+
+describe('Đọc offline: đệm mã hoá trên máy bạn đọc', () => {
+  const offline = (policy: Partial<Policy> = {}) => document(a, { level: 'read_online', offline: true, ...policy });
+  const call = async (method: 'GET' | 'POST' | 'DELETE', path: string, who: Person, body?: object, proof?: string, school = a) => {
+    const reply = await app.inject({
+      method, url: path, ...(body && { payload: body }),
+      headers: { host: school.host, authorization: `Bearer ${who.token}`, ...(proof && { 'x-device-proof': proof }) },
+    });
+    return { status: reply.statusCode, body: reply.body ? reply.json() : null };
+  };
+
+  /** Một trình duyệt: khoá riêng nằm ở đây, không bao giờ gửi đi. */
+  function browser(name = 'Laptop') {
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const state = { id: '', seq: 1 };
+    const signature = (message: string) => cryptoSign('sha256', Buffer.from(message), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64');
+    return {
+      name, jwk, state, signature,
+      proof: (method: string, path: string, at = Date.now()) => `${state.id}.${at}.${signature(`${method} ${path}|${at}`)}`,
+    };
+  }
+  type Browser = ReturnType<typeof browser>;
+  /** Máy đầu tiên: thành máy chính ngay. */
+  const first = async (who: Person, device = browser()) => {
+    const reply = await call('POST', '/v1/devices', who, { name: device.name, publicKey: device.jwk });
+    expect(reply, JSON.stringify(reply)).toMatchObject({ status: 200, body: { status: 'active', primary: true, seq: 1 } });
+    device.state.id = reply.body.id;
+    return device;
+  };
+  /** Máy thứ 2 trở đi: xin, máy chính duyệt bằng mã. */
+  const another = async (who: Person, primary: Browser, name: string) => {
+    const device = browser(name);
+    const asked = await call('POST', '/v1/devices', who, { name, publicKey: device.jwk });
+    expect(asked.body).toMatchObject({ status: 'pending' });
+    const path = `/v1/devices/requests/${asked.body.requestId}/approve`;
+    expect((await call('POST', path, who, { code: asked.body.code }, primary.proof('POST', path))).status).toBe(200);
+    const done = await call('GET', `/v1/devices/requests/${asked.body.requestId}`, who);
+    expect(done.body).toMatchObject({ status: 'active', seq: 1 });
+    device.state.id = done.body.id;
+    return device;
+  };
+  /** Mở khoá đệm qua cổng phát tệp, như trình duyệt. */
+  async function unlock(reader: Awaited<ReturnType<typeof read>>, device: Browser, seq = device.state.seq) {
+    const challenge = await media(a, '/v1/cache/challenge', { ticket: reader.ticket, cookie: reader.cookie });
+    expect(challenge.status, challenge.body.toString()).toBe(200);
+    const nonce = JSON.parse(challenge.body.toString()).nonce as string;
+    const reply = await media(a, '/v1/cache/unlock', {
+      ticket: reader.ticket, cookie: reader.cookie, json: { deviceId: device.state.id, nonce, seq, sig: device.signature(`unlock|${nonce}|${seq}`) },
+    });
+    if (reply.status === 200) device.state.seq = JSON.parse(reply.body.toString()).nextSeq;
+    return reply;
+  }
+  const body = (reply: Reply) => JSON.parse(reply.body.toString());
+
+  it('Mở phiên: chỉ báo offline khi cờ trường, cờ tài liệu và người đọc đều đủ', async () => {
+    const who = await person(a);
+    const both = (await start(a, await offline(), who)).session;
+    expect(both).toMatchObject({ mode: 'pages', offline: true });
+    expect(both.fileId).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await start(a, await offline({ offline: false }), who)).session.offline).toBe(false);
+    expect((await start(a, await offline(), undefined)).allow).toBe(false); // khách không đọc được tài liệu này
+    await admin.query(`UPDATE platform.feature SET enabled = false WHERE tenant_id = $1 AND key = 'offline_reading'`, [a.id]);
+    try {
+      expect((await start(a, await offline(), who)).session.offline).toBe(false);
+    } finally {
+      await admin.query(`UPDATE platform.feature SET enabled = true WHERE tenant_id = $1 AND key = 'offline_reading'`, [a.id]);
+    }
+  });
+
+  it('Mở khoá: khoá tính ra đúng, giải mã được ảnh đã đóng dấu; không có PDF và không có khoá trong CSDL', async () => {
+    const who = await person(a);
+    const device = await first(who);
+    const object = await offline();
+    const reader = await read(a, object, who);
+    const opened = await unlock(reader, device);
+    expect(opened.status, opened.body.toString()).toBe(200);
+    const { key, keyVersion, fileId, nextSeq, maxMb } = body(opened);
+    expect({ keyVersion, nextSeq, fileId }).toEqual({ keyVersion: 1, nextSeq: 2, fileId: seeded.get(object)!.fileId });
+    expect(maxMb).toBeGreaterThan(0);
+    const page = await media(a, `/v1/page/2?cache=1&device=${device.state.id}`, { ticket: reader.ticket, cookie: reader.cookie });
+    expect(page.status).toBe(200);
+    expect(page.headers['content-type']).toBe('application/octet-stream');
+    expect(page.body.subarray(0, 4).toString()).not.toBe('RIFF'); // bản mã, không phải ảnh trần
+    const plain = decryptCacheBlock(Buffer.from(key, 'base64'), fileId, 2, device.state.id, page.body);
+    expect(await sharp(plain).metadata()).toMatchObject({ format: 'webp', width: 620, height: 802 });
+    // Khoá tính ra bằng HKDF từ khoá chính của cổng; thiết bị khác không giải mã được.
+    expect(() => decryptCacheBlock(randomBytes(32), fileId, 2, device.state.id, page.body)).toThrow();
+    expect(() => decryptCacheBlock(Buffer.from(key, 'base64'), fileId, 3, device.state.id, page.body)).toThrow();
+    const stored = await admin.query(`SELECT count(*)::int AS n FROM access.reader_device WHERE public_key::text LIKE '%"d"%'`);
+    expect(stored.rows[0].n).toBe(0); // chỉ có khoá công khai
+    expect((await reader.get('bytes=0-9')).reason).toBe('protected');
+  });
+
+  it('Trang xin kèm cache=1 vẫn qua đủ kiểm tra, kể cả ngưỡng bùng nổ; không kèm mã máy thì 400', async () => {
+    const who = await person(a);
+    const device = await first(who);
+    const reader = await read(a, await offline(), who);
+    expect(await media(a, '/v1/page/1?cache=1', { ticket: reader.ticket, cookie: reader.cookie })).toMatchObject({ status: 400, reason: 'bad_device' });
+    for (let i = 0; i < BURST; i++) expect((await media(a, `/v1/page/1?cache=1&device=${device.state.id}`, { ticket: reader.ticket, cookie: reader.cookie })).status).toBe(200);
+    expect(await media(a, `/v1/page/1?cache=1&device=${device.state.id}`, { ticket: reader.ticket, cookie: reader.cookie })).toMatchObject({ status: 429, reason: 'too_fast' });
+  });
+
+  it('Từ chối: tài liệu không cho offline, máy lạ, máy khác người, chữ ký sai, thử thách cũ', async () => {
+    const who = await person(a);
+    const device = await first(who);
+    const closed = await read(a, await offline({ offline: false }), who);
+    expect(body(await unlock(closed, device))).toMatchObject({ reason: 'offline_off' });
+    const reader = await read(a, await offline(), who);
+    const stranger = browser();
+    stranger.state.id = randomUUID();
+    expect(await unlock(reader, stranger)).toMatchObject({ status: 403, reason: 'device_unknown' });
+    const other = await person(a);
+    const theirs = await first(other, browser('May cua nguoi khac'));
+    expect(await unlock(reader, theirs)).toMatchObject({ status: 403, reason: 'device_unknown' });
+    const challenge = body(await media(a, '/v1/cache/challenge', { ticket: reader.ticket, cookie: reader.cookie })).nonce as string;
+    const bad = await media(a, '/v1/cache/unlock', {
+      ticket: reader.ticket, cookie: reader.cookie, json: { deviceId: device.state.id, nonce: challenge, seq: 1, sig: stranger.signature(`unlock|${challenge}|1`) },
+    });
+    expect(bad).toMatchObject({ status: 403, reason: 'bad_signature' });
+    const forged = await media(a, '/v1/cache/unlock', {
+      ticket: reader.ticket, cookie: reader.cookie, json: { deviceId: device.state.id, nonce: 'x.y', seq: 1, sig: device.signature('unlock|x.y|1') },
+    });
+    expect(forged).toMatchObject({ status: 400, reason: 'bad_nonce' });
+    expect(await media(a, '/v1/cache/challenge', {})).toMatchObject({ status: 401 });
+    expect(await media(a, '/v1/cache/challenge', { ticket: reader.ticket, cookie: reader.cookie, origin: `http://${b.host}` })).toMatchObject({ status: 403, reason: 'origin' });
+    expect((await unlock(reader, device)).status).toBe(200); // vẫn mở được sau các lần thử hỏng
+  });
+
+  it('Hết quyền đọc thì không cấp khoá: gỡ tài liệu, đóng truy cập, hết hạn mượn, thu hồi khoá tệp, khoá tài khoản', async () => {
+    const who = await person(a);
+    const device = await first(who);
+    const cases: [string, (object: string) => string, string][] = [
+      ['gỡ tài liệu', () => `UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = (SELECT instance_id FROM repository.digital_object WHERE id = $1)`, 'withdrawn'],
+      ['đóng truy cập', () => `UPDATE access.policy SET level = 'closed' WHERE digital_object_id = $1`, 'closed'],
+      ['thu hồi khoá tệp', () => `UPDATE repository.file_key SET revoked_at = now() WHERE file_id = (SELECT id FROM repository.file WHERE digital_object_id = $1 AND role = 'page_images')`, 'revoked'],
+      ['tắt cho phép offline', () => `UPDATE access.policy SET offline_allowed = false WHERE digital_object_id = $1`, 'offline_off'],
+    ];
+    for (const [label, change, reason] of cases) {
+      const object = await offline();
+      const reader = await read(a, object, who);
+      expect((await unlock(reader, device)).status, label).toBe(200);
+      await admin.query(change(object), [object]);
+      expect(body(await unlock(reader, device)), label).toMatchObject({ reason });
+    }
+    const loan = await offline({ level: 'controlled_loan', limit: 1 });
+    const reader = await read(a, loan, who);
+    expect((await unlock(reader, device)).status).toBe(200);
+    await admin.query(`UPDATE access.digital_loan SET starts_at = now() - interval '1 hour', due_at = now() - interval '1 minute' WHERE digital_object_id = $1`, [loan]);
+    expect(await unlock(reader, device)).toMatchObject({ status: 401, reason: 'loan_expired' });
+  });
+
+  it('Bộ đếm seq: bản chép của cùng một máy bị phát hiện, thiết bị bị thu hồi', async () => {
+    const who = await person(a);
+    const original = await first(who);
+    const clone = { ...original, state: { ...original.state } } as Browser; // chép profile: cùng khoá, cùng seq
+    const reader = await read(a, await offline(), who);
+    expect((await unlock(reader, clone)).status).toBe(200); // bản chép mở trước, không ngăn được
+    expect(await unlock(reader, original)).toMatchObject({ status: 409, reason: 'fork_detected' });
+    expect(await unlock(reader, clone)).toMatchObject({ status: 403, reason: 'device_revoked' });
+    const { rows } = await admin.query('SELECT revoked_by FROM access.reader_device WHERE id = $1', [original.state.id]);
+    expect(rows[0].revoked_by).toBe('fork');
+  });
+
+  it('Sổ thiết bị: máy thứ 4 bị từ chối, sai mã, quá 5 lần thì khoá yêu cầu, chỉ máy chính duyệt', async () => {
+    const who = await person(a);
+    const primary = await first(who);
+    const second = await another(who, primary, 'May ban');
+    await another(who, primary, 'Dien thoai');
+    const fourth = browser('May 4');
+    expect(await call('POST', '/v1/devices', who, { name: 'May 4', publicKey: fourth.jwk })).toMatchObject({ status: 409, body: { reason: 'too_many' } });
+
+    const solo = await person(a);
+    const main = await first(solo);
+    const second2 = await another(solo, main, 'May hai');
+    const wanting = browser('Cho duyet'); // xin sau cùng: yêu cầu mới thay yêu cầu chờ cũ
+    const asked = (await call('POST', '/v1/devices', solo, { name: 'Cho duyet', publicKey: wanting.jwk })).body;
+    const path = `/v1/devices/requests/${asked.requestId}/approve`;
+    expect(await call('POST', path, solo, { code: asked.code })).toMatchObject({ status: 401, body: { reason: 'proof_required' } });
+    // máy thường không được duyệt
+    expect(await call('POST', path, solo, { code: asked.code }, second2.proof('POST', path))).toMatchObject({ status: 403, body: { reason: 'not_primary' } });
+    const wrong = asked.code === '123456' ? '654321' : '123456';
+    for (let i = 0; i < 4; i++) expect(await call('POST', path, solo, { code: wrong }, main.proof('POST', path))).toMatchObject({ status: 400, body: { reason: 'bad_code' } });
+    expect(await call('POST', path, solo, { code: wrong }, main.proof('POST', path))).toMatchObject({ status: 429, body: { reason: 'locked' } });
+    expect(await call('POST', path, solo, { code: asked.code }, main.proof('POST', path))).toMatchObject({ status: 404 });
+    expect(second.state.id).toBeTruthy();
+  });
+
+  it('Bằng chứng thiết bị: sai chữ ký, sai đường dẫn, quá hạn, của người khác đều bị từ chối', async () => {
+    const who = await person(a);
+    const primary = await first(who);
+    const second = await another(who, primary, 'May hai');
+    const path = `/v1/devices/${second.state.id}`;
+    expect(await call('DELETE', path, who, undefined, primary.proof('DELETE', '/v1/devices/khac'))).toMatchObject({ status: 401, body: { reason: 'bad_signature' } });
+    expect(await call('DELETE', path, who, undefined, primary.proof('DELETE', path, Date.now() - 10 * 60_000))).toMatchObject({ status: 401, body: { reason: 'proof_expired' } });
+    expect(await call('DELETE', path, who, undefined, 'rác')).toMatchObject({ status: 401, body: { reason: 'proof_required' } });
+    const stranger = await person(a);
+    expect(await call('DELETE', path, stranger, undefined, primary.proof('DELETE', path))).toMatchObject({ status: 401, body: { reason: 'device_unknown' } });
+    expect((await call('GET', '/v1/devices', who)).body.devices).toHaveLength(2);
+  });
+
+  it('Gỡ máy: máy chính gỡ máy khác, máy thường tự gỡ mình, máy chính phải chuyển vai trò trước; tối đa 3 lần mỗi 30 ngày', async () => {
+    const who = await person(a);
+    const primary = await first(who);
+    const second = await another(who, primary, 'May hai');
+    const third = await another(who, primary, 'May ba');
+    const own = `/v1/devices/${second.state.id}`;
+    expect(await call('DELETE', `/v1/devices/${third.state.id}`, who, undefined, second.proof('DELETE', `/v1/devices/${third.state.id}`)))
+      .toMatchObject({ status: 403, body: { reason: 'not_primary' } });
+    expect((await call('DELETE', own, who, undefined, second.proof('DELETE', own))).status).toBe(200); // tự gỡ
+    const mine = `/v1/devices/${primary.state.id}`;
+    expect(await call('DELETE', mine, who, undefined, primary.proof('DELETE', mine))).toMatchObject({ status: 409, body: { reason: 'primary' } });
+    const promote = `/v1/devices/${third.state.id}/make-primary`;
+    expect((await call('POST', promote, who, undefined, primary.proof('POST', promote))).status).toBe(200);
+    const list = (await call('GET', '/v1/devices', who)).body;
+    expect(list.devices.map((d: { id: string; primary: boolean }) => [d.id, d.primary]).sort()).toEqual([[primary.state.id, false], [third.state.id, true]].sort());
+    // Đã gỡ 1 lần; thêm rồi gỡ nữa cho tới hạn mức.
+    for (let i = 0; i < 2; i++) {
+      const extra = await another(who, third, `May tam ${i}`);
+      const path = `/v1/devices/${extra.state.id}`;
+      expect((await call('DELETE', path, who, undefined, third.proof('DELETE', path))).status).toBe(200);
+    }
+    const last = await another(who, third, 'May cuoi');
+    const path = `/v1/devices/${last.state.id}`;
+    expect(await call('DELETE', path, who, undefined, third.proof('DELETE', path))).toMatchObject({ status: 429, body: { reason: 'too_many_changes' } });
+  });
+
+  it('Mất máy chính: đặt lại chờ 24 giờ, máy cũ huỷ được, hết chờ thì mọi máy cũ bị thu hồi và máy mới lên máy chính', async () => {
+    const who = await person(a);
+    const old = await first(who);
+    const lost = browser('Thay the');
+    const asked = await call('POST', '/v1/devices/reset', who, { name: 'Thay the', publicKey: lost.jwk });
+    expect(asked.status, JSON.stringify(asked)).toBe(200);
+    const hours = (new Date(asked.body.effectiveAt).getTime() - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(23.9);
+    expect((await call('GET', '/v1/devices', who)).body.reset).toMatchObject({ effectiveAt: asked.body.effectiveAt });
+    const cancel = '/v1/devices/reset/cancel';
+    expect(await call('POST', cancel, who, {}, old.proof('POST', cancel))).toMatchObject({ status: 200, body: { cancelled: true } });
+    expect((await call('GET', '/v1/devices', who)).body.reset).toBeNull();
+
+    const again = await call('POST', '/v1/devices/reset', who, { name: 'Thay the', publicKey: lost.jwk });
+    expect((await call('GET', `/v1/devices/requests/${again.body.requestId}`, who)).body).toEqual({ status: 'pending' });
+    await admin.query(`UPDATE access.device_request SET effective_at = now() - interval '1 minute' WHERE id = $1`, [again.body.requestId]);
+    const done = await call('GET', `/v1/devices/requests/${again.body.requestId}`, who);
+    expect(done.body).toMatchObject({ status: 'active', seq: 1 });
+    lost.state.id = done.body.id;
+    const list = (await call('GET', '/v1/devices', who)).body;
+    expect(list.devices).toEqual([expect.objectContaining({ id: lost.state.id, primary: true })]);
+    const reader = await read(a, await offline(), who);
+    expect(await unlock(reader, old)).toMatchObject({ status: 403, reason: 'device_revoked' });
+    expect((await unlock(reader, lost)).status).toBe(200);
+  });
+
+  it('Cờ trường tắt: không đăng ký được máy; trường khác không thấy máy của trường này', async () => {
+    const outsider = await person(b);
+    expect(await call('POST', '/v1/devices', outsider, { name: 'May', publicKey: browser().jwk }, undefined, b)).toMatchObject({ status: 403, body: { reason: 'disabled' } });
+    expect((await call('GET', '/v1/devices', outsider, undefined, undefined, b)).body).toMatchObject({ enabled: false, devices: [] });
+    const who = await person(a);
+    expect(await call('POST', '/v1/devices', who, { name: '', publicKey: browser().jwk })).toMatchObject({ status: 400, body: { reason: 'bad_name' } });
+    expect(await call('POST', '/v1/devices', who, { name: 'May', publicKey: { kty: 'EC', crv: 'P-256', x: 'a', y: 'b', d: 'khoa-rieng' } })).toMatchObject({ status: 400, body: { reason: 'bad_key' } });
+  });
+
+  it('Số trang đọc từ đệm được ghi vào thống kê ẩn danh, cần vé còn sống', async () => {
+    const who = await person(a);
+    const reader = await read(a, await offline(), who);
+    const sent = await api(a, '/v1/read-sessions/cache-events', { ticket: reader.ticket, events: [{ page: 1, at: 1, key: 'a' }, { page: 2, at: 2, key: 'b' }, { nope: true }] }, who);
+    expect(sent).toMatchObject({ status: 200, body: { accepted: 2 } });
+    const { rows } = await admin.query(`SELECT coalesce(sum(count), 0)::int AS n FROM analytics.usage_daily WHERE tenant_id = $1 AND name = 'reading.cached_page'`, [a.id]);
+    expect(rows[0].n).toBe(2);
+    expect((await api(a, '/v1/read-sessions/cache-events', { ticket: 'x'.repeat(43), events: [] }, who)).status).toBe(404);
+    expect((await api(a, '/v1/read-sessions/cache-events', { ticket: reader.ticket, events: 'x' }, who)).status).toBe(400);
   });
 });

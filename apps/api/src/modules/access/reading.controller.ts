@@ -4,9 +4,11 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { Access, MaybeUser, type Principal } from '../../auth/public.js';
 import { ClientIp } from '../../http/client-ip.js';
+import { Analytics } from '../analytics/public/record.js';
 import { ReadSessions } from './read-sessions.js';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const MAX_EVENTS = 500;
 export const TICKET = /^[\w-]{43}$/;
 
 /** Từ chối là câu trả lời bình thường (200, allow: false) vì phải kèm lý do cho bạn đọc. */
@@ -15,6 +17,7 @@ export class ReadingController {
   constructor(
     @Inject(ReadSessions) private readonly sessions: ReadSessions,
     @Inject(ClientIp) private readonly clientIp: ClientIp,
+    @Inject(Analytics) private readonly analytics: Analytics,
   ) {}
 
   @Get('instances/:id/readings')
@@ -64,6 +67,23 @@ export class ReadingController {
     if (result === 'too_fast') throw new HttpException({ reason: 'too_fast', retryAfter: 600 }, HttpStatus.TOO_MANY_REQUESTS);
     if (result.delayMs) await new Promise((resolve) => setTimeout(resolve, result.delayMs));
     return { text: result.text };
+  }
+
+  /**
+   * Số trang đã đọc từ đệm trên máy bạn đọc, gửi theo lô lúc có mạng (docs/dac-ta/doc-offline.md). Chỉ là số đếm ẩn
+   * danh theo ngày, không dùng để tính hạn mức: bạn đọc tự khai nên giả mạo được.
+   */
+  @Post('read-sessions/cache-events')
+  @HttpCode(200)
+  @Access('anyone')
+  async cacheEvents(@Body() body: { ticket?: unknown; events?: unknown } | undefined, @MaybeUser() user: Principal | null, @Req() request: FastifyRequest) {
+    const events = body?.events;
+    if (!Array.isArray(events) || events.length > MAX_EVENTS) throw new BadRequestException();
+    const target = await this.sessions.searchTarget(ticketOf(body), this.reader(user, request));
+    if (!target) throw new NotFoundException();
+    const pages = events.filter((event: unknown) => typeof event === 'object' && event !== null && Number.isInteger((event as { page?: unknown }).page)).length;
+    if (pages > 0) await this.analytics.record({ name: 'reading.cached_page' }, pages);
+    return { accepted: pages };
   }
 
   @Post('read-sessions/close')

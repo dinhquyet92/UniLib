@@ -21,6 +21,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     pagesPerHour: positive('READ_PAGES_PER_HOUR', env.READ_PAGES_PER_HOUR, 1000),
     /** Tài liệu được bảo vệ: một người đọc quá số trang này của MỘT tài liệu trong 20 phút thì bị chặn (docs/dac-ta/bao-ve-noi-dung.md). */
     readBurstPages: positive('READ_BURST_PAGES', env.READ_BURST_PAGES, 150),
+    /** Đọc offline (docs/dac-ta/doc-offline.md): các con số đều là giả định, chờ trường xác nhận. */
+    offline: {
+      /** Số máy còn hiệu lực tối đa của một bạn đọc. */
+      maxDevices: positive('OFFLINE_MAX_DEVICES', env.OFFLINE_MAX_DEVICES, 3),
+      /** Số lần gỡ máy tối đa trong 30 ngày. */
+      changesPer30Days: positive('OFFLINE_CHANGES_PER_30_DAYS', env.OFFLINE_CHANGES_PER_30_DAYS, 3),
+      /** Mất máy chính: chờ chừng này giờ thì mọi máy cũ bị thu hồi. */
+      resetWaitHours: positive('OFFLINE_RESET_WAIT_HOURS', env.OFFLINE_RESET_WAIT_HOURS, 24),
+      /** Máy không mở chừng này ngày thì gỡ đăng ký. */
+      idleDays: positive('OFFLINE_IDLE_DAYS', env.OFFLINE_IDLE_DAYS, 90),
+      /** Mức lưu đệm mặc định và trần cho một máy, MB. */
+      cacheMb: positive('OFFLINE_CACHE_MB', env.OFFLINE_CACHE_MB, 300),
+      cacheMbMax: positive('OFFLINE_CACHE_MB_MAX', env.OFFLINE_CACHE_MB_MAX, 2048),
+    },
     /** Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. */
     allowHttp: env.ALLOW_HTTP === '1',
     /**
