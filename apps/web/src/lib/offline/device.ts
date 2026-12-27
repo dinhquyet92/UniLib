@@ -23,7 +23,10 @@ export type Registration =
 export interface Pending {
   readonly requestId: string;
   readonly name: string;
+  /** Rỗng với yêu cầu đặt lại: không có mã, chỉ chờ hết thời gian. */
   readonly code: string;
+  /** Có khi đây là yêu cầu đặt lại: lúc máy này thành máy chính. */
+  readonly resetAt?: string;
 }
 
 export const b64 = (bytes: ArrayBuffer | Uint8Array): string => {
@@ -143,12 +146,21 @@ export async function makePrimary(id: string) {
   return { ok: status === 200, status, reason: body.reason };
 }
 
-export async function requestReset() {
-  const { status, body } = await call<{ effectiveAt?: string; reason?: string }>('POST', '/v1/devices/reset', { body: {} });
-  return { ok: status === 200, effectiveAt: body.effectiveAt, reason: body.reason };
+/** Mất máy chính: máy này xin làm máy chính sau thời gian chờ. Khoá mới được tạo ngay và giữ ở đây. */
+export async function requestReset(name: string) {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const publicKey = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  const { status, body } = await call<{ requestId?: string; effectiveAt?: string; reason?: string }>('POST', '/v1/devices/reset', { body: { name, publicKey } });
+  if (status !== 200 || !body.requestId) return { ok: false as const, effectiveAt: undefined, reason: body.reason };
+  await kvSet('devkey', pair.privateKey);
+  await kvSet('pending', { requestId: body.requestId, name, code: '', resetAt: body.effectiveAt } satisfies Pending);
+  return { ok: true as const, effectiveAt: body.effectiveAt, reason: undefined };
 }
 
+/** Máy đã đăng ký huỷ bằng chữ ký; máy đang chờ chính là người xin thì huỷ bằng mã yêu cầu của mình. */
 export async function cancelReset() {
-  const { status } = await call('POST', '/v1/devices/reset/cancel', { body: {}, signed: true });
+  const pending = await getPending();
+  const { status } = await call('POST', '/v1/devices/reset/cancel', pending?.resetAt ? { body: { requestId: pending.requestId } } : { body: {}, signed: true });
+  if (status === 200 && pending?.resetAt) await kvDel('pending');
   return status === 200;
 }

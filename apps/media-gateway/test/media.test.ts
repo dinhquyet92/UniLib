@@ -1027,7 +1027,7 @@ describe('Đọc offline: đệm mã hoá trên máy bạn đọc', () => {
     const wanting = browser('Cho duyet'); // xin sau cùng: yêu cầu mới thay yêu cầu chờ cũ
     const asked = (await call('POST', '/v1/devices', solo, { name: 'Cho duyet', publicKey: wanting.jwk })).body;
     const path = `/v1/devices/requests/${asked.requestId}/approve`;
-    expect(await call('POST', path, solo, { code: asked.code })).toMatchObject({ status: 401, body: { reason: 'proof_required' } });
+    expect(await call('POST', path, solo, { code: asked.code })).toMatchObject({ status: 428, body: { reason: 'proof_required' } });
     // máy thường không được duyệt
     expect(await call('POST', path, solo, { code: asked.code }, second2.proof('POST', path))).toMatchObject({ status: 403, body: { reason: 'not_primary' } });
     const wrong = asked.code === '123456' ? '654321' : '123456';
@@ -1044,7 +1044,7 @@ describe('Đọc offline: đệm mã hoá trên máy bạn đọc', () => {
     const path = `/v1/devices/${second.state.id}`;
     expect(await call('DELETE', path, who, undefined, primary.proof('DELETE', '/v1/devices/khac'))).toMatchObject({ status: 401, body: { reason: 'bad_signature' } });
     expect(await call('DELETE', path, who, undefined, primary.proof('DELETE', path, Date.now() - 10 * 60_000))).toMatchObject({ status: 401, body: { reason: 'proof_expired' } });
-    expect(await call('DELETE', path, who, undefined, 'rác')).toMatchObject({ status: 401, body: { reason: 'proof_required' } });
+    expect(await call('DELETE', path, who, undefined, 'rác')).toMatchObject({ status: 428, body: { reason: 'proof_required' } });
     const stranger = await person(a);
     expect(await call('DELETE', path, stranger, undefined, primary.proof('DELETE', path))).toMatchObject({ status: 401, body: { reason: 'device_unknown' } });
     expect((await call('GET', '/v1/devices', who)).body.devices).toHaveLength(2);

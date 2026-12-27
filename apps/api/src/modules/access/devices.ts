@@ -3,7 +3,7 @@ import { HttpException } from '@nestjs/common';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
-import { audit } from '../catalog/audit.js';
+import { audit } from '../catalog/public/audit.js';
 import type { Features } from '../events/public/features.js';
 import type { Notifier } from '../notification/public/notify.js';
 
@@ -273,13 +273,19 @@ export class ReaderDevices {
     });
   }
 
-  cancelReset(personId: string, proof: string | undefined, path: string): Promise<{ readonly cancelled: boolean }> {
+  /**
+   * Huỷ yêu cầu đặt lại: bằng chứng của một máy còn hiệu lực (người giữ máy cũ thấy lạ), hoặc đúng mã yêu cầu do chính
+   * máy đã xin giữ (đổi ý). Huỷ chỉ làm mất yêu cầu chờ, không thể làm hại ai.
+   */
+  cancelReset(personId: string, proof: string | undefined, path: string, requestId?: unknown): Promise<{ readonly cancelled: boolean }> {
     return this.db.transaction(async (tx) => {
       await this.lock(tx, personId);
-      const actor = await this.prove(tx, personId, proof, 'POST', path);
+      const own = typeof requestId === 'string' && /^[0-9a-f-]{36}$/i.test(requestId) ? requestId : null;
+      const by = own ? null : (await this.prove(tx, personId, proof, 'POST', path)).id;
       const done = await tx.query(sql`
-        UPDATE access.device_request SET status = 'cancelled' WHERE person_id = ${personId} AND kind = 'reset' AND status = 'pending' RETURNING id`);
-      if (done.length > 0) await audit(tx, personId, 'device.reset_cancel', `devices/${personId}`, { by: actor.id });
+        UPDATE access.device_request SET status = 'cancelled'
+         WHERE person_id = ${personId} AND kind = 'reset' AND status = 'pending' AND (${own}::uuid IS NULL OR id = ${own}::uuid) RETURNING id`);
+      if (done.length > 0) await audit(tx, personId, 'device.reset_cancel', `devices/${personId}`, { by });
       return { cancelled: done.length > 0 };
     });
   }
@@ -331,7 +337,7 @@ export class ReaderDevices {
   /** Bằng chứng: `<mã máy>.<giờ ms>.<chữ ký>` trên `<PHƯƠNG THỨC> <đường dẫn>|<giờ ms>`. Máy phải còn hiệu lực và của chính người gọi. */
   async prove(tx: Tx, personId: string, header: string | undefined, method: string, path: string, now = Date.now()): Promise<DeviceRow> {
     const match = PROOF.exec(header ?? '');
-    if (!match) throw fail(401, 'proof_required');
+    if (!match) throw fail(428, 'proof_required');
     const [, deviceId, at, sig] = match as unknown as [string, string, string, string];
     if (Math.abs(now - Number(at)) > PROOF_SKEW_MS) throw fail(401, 'proof_expired');
     const device = (await this.active(tx, personId)).find(({ id }) => id === deviceId.toLowerCase());

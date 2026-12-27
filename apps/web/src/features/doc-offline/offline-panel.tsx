@@ -129,7 +129,14 @@ export function OfflinePanel() {
           })} />
         )}
 
-        {pending && (
+        {pending?.resetAt && (
+          <div role="status">
+            <p>Đã xin đặt lại. Sau {when.format(new Date(pending.resetAt))}, mọi máy cũ sẽ bị gỡ và máy này thành máy chính. Thư viện đã gửi email báo cho bạn.</p>
+            <button type="button" className="button" disabled={busy} onClick={() => act(async () => { await cancelReset(); })}>Huỷ yêu cầu</button>
+          </div>
+        )}
+
+        {pending && !pending.resetAt && (
           <div role="status">
             <p>Nhập mã này trên <b>máy chính</b> của bạn (Tài khoản → Đọc offline) trong vòng 15 phút:</p>
             <p><span className="code" aria-label={`Mã ${pending.code.split('').join(' ')}`}>{pending.code}</span></p>
@@ -139,7 +146,7 @@ export function OfflinePanel() {
 
         <Reset view={view} registered={Boolean(mine)} busy={busy}
           onReset={() => confirm('Sau 24 giờ, mọi máy cũ sẽ bị gỡ và máy bạn đăng ký tiếp theo thành máy chính. Bạn có chắc không?') && act(async () => {
-            const done = await requestReset();
+            const done = await requestReset(`Thiết bị mới ${new Date().toLocaleDateString('vi-VN')}`);
             return done.ok ? 'Đã ghi nhận. Thư viện sẽ gửi email báo cho bạn.' : say(done.reason);
           })}
           onCancel={() => act(async () => ((await cancelReset()) ? 'Đã huỷ yêu cầu đặt lại.' : 'Chỉ máy đã đăng ký mới huỷ được yêu cầu này.'))} />

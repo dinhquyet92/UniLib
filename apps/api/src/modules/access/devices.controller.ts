@@ -51,8 +51,11 @@ export class DevicesController {
 
   @Post('reset/cancel')
   @HttpCode(200)
-  cancelReset(@CurrentUser() user: Principal, @Headers('x-device-proof') proof: string | undefined, @Req() request: FastifyRequest) {
-    return this.devices.cancelReset(person(user), proof, pathOf(request));
+  cancelReset(
+    @Body() body: { requestId?: unknown } | undefined, @CurrentUser() user: Principal,
+    @Headers('x-device-proof') proof: string | undefined, @Req() request: FastifyRequest,
+  ) {
+    return this.devices.cancelReset(person(user), proof, pathOf(request), body?.requestId);
   }
 
   @Post(':id/make-primary')
