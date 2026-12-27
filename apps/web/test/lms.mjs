@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer, request } from 'node:http';
+import { readerReady } from './cho-trinh-doc.mjs';
 
 const REPO_PORT = Number(process.env.REPO_PORT);
 const CONTENT = /^\/server\/api\/core\/bitstreams\/[^/?]+\/content$/;
@@ -97,7 +98,7 @@ export async function lms({ hosts: [A, B], port, pdf, open, read, embargo, visit
   idp.user = signIn('SV-1');
   await student.goto(`${web}/bitstreams/${limited.uuid}/download`);
   await student.waitForURL(`**/vi/doc/${limited.uuid}`);
-  await student.locator('.page[data-page-number] .textLayer span').first().waitFor({ timeout: 20_000 });
+  await readerReady(student);
   await student.goto(`${web}/bitstreams/${later.uuid}/download`);
   await student.getByRole('heading', { name: 'Tài liệu này sẽ mở từ ngày 01/09/2099' }).waitFor();
   console.log('Sinh viên bấm từ LMS: tệp mở tải ngay; tệp hạn chế đăng nhập xong vào thẳng trình đọc');

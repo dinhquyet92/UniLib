@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req,
+  BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Req,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { Access, MaybeUser, type Principal } from '../../auth/public.js';
@@ -48,6 +48,22 @@ export class ReadingController {
     const result = await this.sessions.renew(ticketOf(body), this.reader(user, request));
     if (!result) throw new NotFoundException();
     return result;
+  }
+
+  /** Chữ của một trang cho trợ năng, chỉ tài liệu được bảo vệ. Tính một trang vào hạn mức đọc. */
+  @Post('read-sessions/text')
+  @HttpCode(200)
+  @Access('anyone')
+  async text(
+    @Body() body: { ticket?: unknown; page?: unknown } | undefined, @MaybeUser() user: Principal | null, @Req() request: FastifyRequest,
+  ) {
+    const page = body?.page;
+    if (typeof page !== 'number' || !Number.isInteger(page) || page < 1 || page > 5000) throw new BadRequestException();
+    const result = await this.sessions.pageText(ticketOf(body), page, this.reader(user, request));
+    if (result === null) throw new NotFoundException();
+    if (result === 'too_fast') throw new HttpException({ reason: 'too_fast', retryAfter: 600 }, HttpStatus.TOO_MANY_REQUESTS);
+    if (result.delayMs) await new Promise((resolve) => setTimeout(resolve, result.delayMs));
+    return { text: result.text };
   }
 
   @Post('read-sessions/close')

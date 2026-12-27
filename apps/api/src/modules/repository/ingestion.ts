@@ -9,6 +9,7 @@ import type { Policies, PolicySettings } from '../access/public.js';
 import { audit } from '../catalog/public.js';
 import { createReadStream } from 'node:fs';
 import type { FileProcessor, Output, ProcessProblem } from './file-processor.js';
+import { dropOldPages, pageBlockKey, type Stale } from './page-render.js';
 import { inspectPdf, type PdfReport } from './pdf-inspector.js';
 import { partCount, partKey, type UploadState } from './uploads.js';
 import type { VirusScanner } from './virus-scanner.js';
@@ -140,7 +141,8 @@ export class Ingestion {
       const key = fileKey(job.objectId, version, 'reading');
       if (reading) await this.storage.put(slug, 'serving', key, createReadStream(reading.output.path), reading.output.size, PDF);
       else await again((chunks) => this.storage.put(slug, 'serving', key, Readable.from(chunks), job.size, PDF));
-      await this.record(job, version, sha256, inspected, reading);
+      const stale = await this.record(job, version, sha256, inspected, reading);
+      await this.dropPages(stale);
     } finally {
       if (reading) await this.processor?.dispose(reading.output);
     }
@@ -210,7 +212,7 @@ export class Ingestion {
     });
   }
 
-  private record(job: Job, version: number, sha256: Buffer, { pages, hasText }: PdfReport, reading: Reading | null): Promise<void> {
+  private record(job: Job, version: number, sha256: Buffer, { pages, hasText }: PdfReport, reading: Reading | null): Promise<Stale[]> {
     return this.db.transaction(async (tx) => {
       await this.settle(tx, job, 'done', null);
       if (job.isNew) {
@@ -232,7 +234,21 @@ export class Ingestion {
       await audit(tx, job.by, 'repository.file.ingested', job.instanceId, {
         objectId: job.objectId, object: object?.label, version, file: job.fileName, sha256: sha256.toString('hex'), ...(job.isNew && { policy: job.policy }),
       });
+      // Bản dựng trang của phiên bản trước bị gỡ dòng CSDL (kéo theo page_image, file_key); khối trong kho xoá sau khi giao dịch xong.
+      return dropOldPages(tx, job.objectId, version);
     });
+  }
+
+  /** Xoá khối ảnh trang của các bản dựng đã gỡ. Hỏng thì chỉ ghi nhật ký: khối mồ côi đã mã hoá và không còn khoá. */
+  private async dropPages(stale: readonly Stale[]): Promise<void> {
+    const { slug } = this.tenants.require();
+    for (const { storageKey, pages } of stale) {
+      for (let page = 1; page <= (pages ?? 0); page++) {
+        await this.storage.delete(slug, 'serving', pageBlockKey(storageKey, page)).catch((error) => {
+          console.error(`Chưa xoá được khối trang ${storageKey}/${page}:`, (error as Error).message);
+        });
+      }
+    }
   }
 
   /** Chữ từng trang cho tìm toàn văn. Chỉ giữ chữ của phiên bản mới nhất; trigger báo chỉ mục trang cập nhật. */

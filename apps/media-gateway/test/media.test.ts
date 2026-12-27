@@ -1,15 +1,16 @@
-import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { ObjectStorage, provisionTenant } from '@unilib/storage';
+import { KeyRing, ObjectStorage, provisionTenant } from '@unilib/storage';
 import { TestIdp } from '@unilib/test-idp';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import sharp from 'sharp';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type {} from '../../api/test/global-setup.js'; // kiểu của inject()
 import { createApp } from '../../api/src/app.js';
 import { ReadSessions } from '../../api/src/modules/access/public.js';
@@ -19,12 +20,14 @@ import { makePdf } from '../../api/test/pdf.mjs';
 import { createSchool, type School } from '../../api/test/schools.js';
 import { createGateway } from '../src/app.js';
 import { parseRange } from '../src/range.js';
+import { type SeededPages, seedPages } from './pages-fixture.js';
 
 // API, cổng phát tệp, PostgreSQL, SeaweedFS và ClamAV đều là bản thật.
 const S3 = process.env.S3_ENDPOINT ?? 'http://127.0.0.1:8333';
 const S3_ADMIN = { accessKeyId: process.env.S3_ADMIN_KEY ?? 'unilib-dev-admin', secretAccessKey: process.env.S3_ADMIN_SECRET ?? 'unilib-dev-admin-secret' };
 const KEY = 'k'.repeat(40);
 const PAGES = 10;
+const BURST = 12;
 const pdf = makePdf({ pages: PAGES, padding: 30_000 });
 const secretsDir = mkdtempSync(join(tmpdir(), 'unilib-kho-'));
 
@@ -46,7 +49,7 @@ async function person(school: School, kinds: string[] = ['undergraduate']): Prom
   return { id: rows[0].id, token: await idp.accessToken(sub, `web-${school.slug}`) };
 }
 
-interface Policy { level: string; limit?: number; download?: boolean; valid?: string; embargo?: string; affiliations?: string[]; onsite?: boolean; courses?: string[] }
+interface Policy { noPages?: boolean; level: string; limit?: number; download?: boolean; valid?: string; embargo?: string; affiliations?: string[]; onsite?: boolean; courses?: string[] }
 /** Tài liệu số mới, dùng chung một tệp đã nạp thật để bài thử chạy nhanh. */
 async function document(school: School, policy: Policy, shared = files.get(school.id)!): Promise<string> {
   const { rows } = await admin.query(
@@ -66,10 +69,15 @@ async function document(school: School, policy: Policy, shared = files.get(schoo
   await admin.query(
     `INSERT INTO repository.file (tenant_id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, page_count, scan_status)
      VALUES ($1, $2, 1, 'reading', $3, 'application/pdf', $4, sha256('x'), $5, 'clean')`, [school.id, object, key, shared.length, PAGES]);
+  // Tài liệu được bảo vệ chỉ phát ảnh trang, nên dựng sẵn như worker sẽ làm.
+  const guarded = ['read_online', 'controlled_loan'].includes(policy.level) || (policy.level === 'authenticated' && !policy.download);
+  if (guarded && !policy.noPages) seeded.set(object, await seedPages(admin, worker, ring, school, object));
   return object;
 }
 const files = new Map<string, Buffer>();
+const seeded = new Map<string, SeededPages>();
 let worker: ObjectStorage;
+let ring: KeyRing;
 
 const api = async (school: School, path: string, body?: object, who?: Person, headers: Record<string, string> = {}) => {
   const reply = await app.inject({
@@ -86,7 +94,7 @@ function media(school: School, path: string, options: { ticket?: string; cookie?
   const { ticket, cookie, range, form, origin = `http://${school.host}` } = options;
   return new Promise((resolve, reject) => {
     const request = httpRequest({
-      port: gatewayPort, host: '127.0.0.1', path, method: options.method ?? (path === '/v1/content' ? 'GET' : 'POST'),
+      port: gatewayPort, host: '127.0.0.1', path, method: options.method ?? (path === '/v1/content' || path.startsWith('/v1/page/') ? 'GET' : 'POST'),
       headers: {
         host: `media.${school.host}:${gatewayPort}`, ...(origin && { origin }), ...(ticket && { authorization: `Bearer ${ticket}` }),
         ...(cookie && { cookie }), ...(range && { range }), ...(form && { 'content-type': 'application/x-www-form-urlencoded', 'content-length': form.length }),
@@ -111,7 +119,10 @@ async function read(school: School, objectId: string, who?: Person) {
   const reply = await media(school, '/v1/open', { ticket });
   expect(reply.status, reply.body.toString()).toBe(200);
   const cookie = String(reply.headers['set-cookie']).split(';')[0] as string;
-  return { ticket, cookie, get: (range: string) => media(school, '/v1/content', { ticket, cookie, range }) };
+  return {
+    ticket, cookie, get: (range: string) => media(school, '/v1/content', { ticket, cookie, range }),
+    page: (n: number | string) => media(school, `/v1/page/${n}`, { ticket, cookie }),
+  };
 }
 
 beforeAll(async () => {
@@ -126,8 +137,10 @@ beforeAll(async () => {
     await provisionTenant(school.slug, { endpoint: S3, admin: S3_ADMIN, secretsDir, retentionDays: 1 });
     files.set(school.id, pdf);
   }
+  writeFileSync(join(secretsDir, 'content-kek-1.key'), randomBytes(32));
+  ring = await KeyRing.load(secretsDir);
   Object.assign(process.env, {
-    DATABASE_URL: inject('appUrl'), DATABASE_POOL_MAX: '10', ALLOW_HTTP: '1', MEDIA_GATEWAY_KEY: KEY, READ_PAGES_PER_HOUR: '20', TRUSTED_PROXIES: '127.0.0.1',
+    DATABASE_URL: inject('appUrl'), DATABASE_POOL_MAX: '10', ALLOW_HTTP: '1', MEDIA_GATEWAY_KEY: KEY, READ_PAGES_PER_HOUR: '20', READ_BURST_PAGES: String(BURST), TRUSTED_PROXIES: '127.0.0.1',
     S3_ENDPOINT: S3, SECRETS_DIR: secretsDir,
   });
   app = await createApp();
@@ -208,9 +221,10 @@ describe('Nạp tệp', () => {
 describe('Vé đọc', () => {
   it('Đọc theo dải, có header chặn chạy và lưu; không lộ kho, họ tên', async () => {
     const who = await person(a);
-    const object = await document(a, { level: 'read_online' });
+    const object = await document(a, { level: 'authenticated', download: true });
     const opened = await start(a, object, who);
-    expect(opened).toMatchObject({ allow: true, download: false, watermark: true, session: { expiresInSeconds: 300 } });
+    expect(opened).toMatchObject({ allow: true, download: true, watermark: true, session: { expiresInSeconds: 300, mode: 'pdf' } });
+    for (const key of ['pages', 'sizes', 'outline']) expect(opened.session).not.toHaveProperty(key);
     expect(opened.session.watermarkCode).toBe(`BD-${who.id.slice(-8).toUpperCase()}`);
     expect(JSON.stringify(opened)).not.toMatch(/Bí Mật|8333|reading\b.*\/1\/|serving/);
     const reader = await read(a, object, who);
@@ -229,10 +243,10 @@ describe('Vé đọc', () => {
   });
 
   it('Vé chép sang trình duyệt khác thì vô dụng', async () => {
-    const reader = await read(a, await document(a, { level: 'authenticated' }), await person(a));
+    const reader = await read(a, await document(a, { level: 'authenticated', download: true }), await person(a));
     const range = 'bytes=0-9';
     expect((await media(a, '/v1/content', { ticket: reader.ticket, range })).reason).toBe('ticket_other_device');
-    const thief = await read(a, await document(a, { level: 'authenticated' }), await person(a));
+    const thief = await read(a, await document(a, { level: 'authenticated', download: true }), await person(a));
     expect((await media(a, '/v1/content', { ticket: reader.ticket, cookie: thief.cookie, range })).reason).toBe('ticket_other_device');
     expect((await media(a, '/v1/open', { ticket: reader.ticket, cookie: thief.cookie })).reason).toBe('ticket_other_device');
     expect((await reader.get(range)).status).toBe(206);
@@ -258,7 +272,7 @@ describe('Vé đọc', () => {
 
   it('Vé hết hạn thì dừng, gia hạn được thì đọc tiếp và vé cũ mất hiệu lực', async () => {
     const who = await person(a);
-    const object = await document(a, { level: 'read_online' });
+    const object = await document(a, { level: 'authenticated', download: true });
     const reader = await read(a, object, who);
     await admin.query(`UPDATE access.read_session SET ticket_expires_at = now() - interval '1 second' WHERE digital_object_id = $1`, [object]);
     expect((await reader.get('bytes=0-9')).reason).toBe('ticket_expired');
@@ -342,7 +356,7 @@ describe('Quyền đọc', () => {
     ['tài khoản bị khoá', `UPDATE iam.person SET status = 'suspended' WHERE id = (SELECT person_id FROM access.read_session WHERE digital_object_id = $1)`, 'not_member'],
   ])('Đang đọc mà %s: dải kế tiếp bị chặn ngay', async (_, change, reason) => {
     const who = await person(a);
-    const object = await document(a, { level: 'authenticated' });
+    const object = await document(a, { level: 'authenticated', download: true });
     const reader = await read(a, object, who);
     expect((await reader.get('bytes=0-9')).status).toBe(206);
     await admin.query(change, [object]);
@@ -362,7 +376,7 @@ describe('Quyền đọc', () => {
     expect(reply.body.equals(pdf)).toBe(true);
     expect(reply.headers['content-disposition']).toMatch(/^attachment; filename="Dai so _nang cao_ - Toan van\.pdf"; filename\*=UTF-8''%C4%90/);
     expect((await download({ level: 'open' })).status).toBe(200);
-    for (const level of ['authenticated', 'read_online']) expect((await download({ level })).reason).toBe('no_download');
+    for (const level of ['authenticated', 'read_online']) expect((await download({ level })).reason).toBe('protected');
     const reader = await read(a, await document(a, { level: 'open' }));
     expect((await media(a, '/v1/download', { form: `ticket=${reader.ticket}` })).reason).toBe('ticket_other_device');
   });
@@ -465,8 +479,8 @@ describe('Số người đọc cùng lúc', () => {
     const who = await person(a);
     const [one, two] = [await read(a, object, who), await read(a, object, who)];
     await api(a, '/v1/read-sessions/close', { ticket: one.ticket });
-    expect((await one.get('bytes=0-9')).reason).toBe('ticket_unknown');
-    expect((await two.get('bytes=0-9')).status).toBe(206);
+    expect((await one.page(1)).reason).toBe('ticket_unknown');
+    expect((await two.page(1)).status).toBe(200);
     expect((await start(a, object, await person(a))).reason).toBe('no_copies');
   });
 
@@ -475,10 +489,10 @@ describe('Số người đọc cùng lúc', () => {
     const [gone, next] = [await person(a), await person(a)];
     const reader = await read(a, object, gone);
     await admin.query(`UPDATE access.digital_loan SET starts_at = now() - interval '1 hour', due_at = now() - interval '1 minute' WHERE digital_object_id = $1`, [object]);
-    expect((await reader.get('bytes=0-9')).reason).toBe('loan_expired');
+    expect((await reader.page(1)).reason).toBe('loan_expired');
     const taken = await read(a, object, next);
     expect((await api(a, '/v1/read-sessions/renew', { ticket: reader.ticket }, gone)).body).toMatchObject({ allow: false, reason: 'no_copies' });
-    expect((await taken.get('bytes=0-9')).status).toBe(206);
+    expect((await taken.page(1)).status).toBe(200);
   });
 });
 
@@ -487,7 +501,7 @@ describe('Nhịp đọc', () => {
   const whole = `bytes=0-${pdf.length - 1}`;
 
   it('Đọc lại một tài liệu nhiều lần không bị tính dồn', async () => {
-    const reader = await read(a, await document(a, { level: 'read_online' }), await person(a));
+    const reader = await read(a, await document(a, { level: 'authenticated', download: true }), await person(a));
     for (let i = 0; i < 8; i++) expect((await reader.get(whole)).status).toBe(206);
   });
 
@@ -496,7 +510,7 @@ describe('Nhịp đọc', () => {
     const took: number[] = [];
     const statuses: number[] = [];
     for (let i = 0; i < 5; i++) {
-      const reader = await read(a, await document(a, { level: 'read_online' }), who);
+      const reader = await read(a, await document(a, { level: 'authenticated', download: true }), who);
       const at = performance.now();
       const reply = await reader.get(whole);
       took.push(performance.now() - at);
@@ -506,7 +520,7 @@ describe('Nhịp đọc', () => {
     expect(statuses).toEqual([206, 206, 206, 206, 429]);
     expect(Math.max(took[0]!, took[1]!)).toBeLessThan(1_000);
     expect(took[2]).toBeGreaterThan(1_400);
-    const other = await read(a, await document(a, { level: 'read_online' }), await person(a));
+    const other = await read(a, await document(a, { level: 'authenticated', download: true }), await person(a));
     expect((await other.get(whole)).status).toBe(206);
   });
 
@@ -557,5 +571,277 @@ describe('Giữa các trường và dọn dẹp', () => {
       (await admin.query(`SELECT digital_object_id AS id FROM access.${table} WHERE digital_object_id = ANY ($1) ${extra}`, [ids])).rows.map(({ id }) => id);
     expect(await left('read_session')).toEqual([ids[1]]);
     expect(await left('digital_loan', 'AND ended_at IS NULL')).toEqual([ids[1]]);
+  });
+});
+
+/** Số byte điểm ảnh khác nhau giữa hai ảnh cùng kích thước (đã giải mã ra thô). */
+async function pixelDiff(one: Buffer, two: Buffer): Promise<number> {
+  const [x, y] = await Promise.all([one, two].map((image) => sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true })));
+  expect(x!.info).toMatchObject({ width: y!.info.width, height: y!.info.height });
+  let diff = 0;
+  for (let i = 0; i < x!.data.length; i++) if (x!.data[i] !== y!.data[i]) diff++;
+  return diff;
+}
+
+describe('Ảnh trang của tài liệu được bảo vệ', () => {
+  const guarded = (policy: Partial<Policy> = {}) => document(a, { level: 'read_online', ...policy });
+  const slot = (minutesAgo: number) => `date_bin('10 minutes', now(), 'epoch') - interval '${minutesAgo} minutes'`;
+  const used = async (object: string) =>
+    Number((await admin.query('SELECT coalesce(sum(pages), 0) AS n FROM access.read_usage WHERE digital_object_id = $1', [object])).rows[0].n);
+
+  it('Mở phiên: chế độ trang, kèm kích thước từng trang và mục lục; không lộ kho hay khoá', async () => {
+    const object = await guarded();
+    const opened = await start(a, object, await person(a));
+    expect(opened).toMatchObject({
+      allow: true, download: false, watermark: true,
+      session: {
+        mode: 'pages', pages: 3, sizes: [[620, 801], [620, 802], [620, 803]],
+        outline: [{ title: 'Mở đầu', page: 1, children: [{ title: 'Chương 1', page: 2, children: [] }] }],
+      },
+    });
+    expect(JSON.stringify(opened)).not.toMatch(/serving|8333|wrapped|nonce|\/pages|kek|storage/i);
+  });
+
+  it('Chưa dựng xong hoặc khoá bị thu hồi: 503 preparing, không có vé, không giữ chỗ mượn, không lùi về PDF', async () => {
+    const who = await person(a);
+    const waiting = await guarded({ noPages: true });
+    expect(await api(a, '/v1/read-sessions', { objectId: waiting }, who)).toEqual({ status: 503, body: { reason: 'preparing' } });
+    const loan = await guarded({ level: 'controlled_loan', limit: 1, noPages: true });
+    expect((await api(a, '/v1/read-sessions', { objectId: loan }, who)).status).toBe(503);
+    const revoked = await guarded();
+    await admin.query('UPDATE repository.file_key SET revoked_at = now() WHERE file_id = $1', [seeded.get(revoked)!.fileId]);
+    expect((await api(a, '/v1/read-sessions', { objectId: revoked }, who)).body).toEqual({ reason: 'preparing' });
+    const { rows } = await admin.query('SELECT (SELECT count(*) FROM access.read_session WHERE digital_object_id = ANY ($1)) AS sessions, (SELECT count(*) FROM access.digital_loan WHERE digital_object_id = ANY ($1)) AS loans',
+      [[waiting, loan, revoked]]);
+    expect(rows[0]).toEqual({ sessions: '0', loans: '0' });
+  });
+
+  it('Đúng quyền: nhận WebP giải được, đã đóng dấu, không tải về được; /v1/content và /v1/download bị chặn', async () => {
+    const object = await guarded();
+    const reader = await read(a, object, await person(a));
+    const reply = await reader.page(2);
+    expect(reply.status).toBe(200);
+    expect(reply.headers).toMatchObject({
+      'content-type': 'image/webp', 'cache-control': 'private, no-store', 'x-page-width': '620', 'x-page-height': '802',
+      'access-control-allow-origin': `http://${a.host}`,
+    });
+    expect(reply.headers).not.toHaveProperty('content-disposition');
+    expect(reply.body.subarray(0, 4).toString()).toBe('RIFF');
+    expect(reply.body.subarray(8, 12).toString()).toBe('WEBP');
+    expect(await sharp(reply.body).metadata()).toMatchObject({ format: 'webp', width: 620, height: 802 });
+    const original = seeded.get(object)!.originals[1]!;
+    expect(reply.body.equals(original)).toBe(false);
+    expect(await pixelDiff(reply.body, original)).toBeGreaterThan(1_000); // dấu đã đóng vào điểm ảnh
+    expect(JSON.stringify(reply.headers)).not.toMatch(/seaweed|amz|8333/i);
+
+    expect(await reader.get('bytes=0-9')).toMatchObject({ status: 403, reason: 'protected' });
+    expect(await reader.get(`bytes=0-${pdf.length - 1}`)).toMatchObject({ status: 403, reason: 'protected' });
+    expect(await media(a, '/v1/download', { cookie: reader.cookie, form: `ticket=${reader.ticket}` })).toMatchObject({ status: 403, reason: 'protected' });
+  });
+
+  it('Hai bạn đọc nhận hai ảnh khác byte và khác điểm ảnh; cùng người ở hai thời điểm vẫn truy được', async () => {
+    const object = await guarded();
+    const [one, two] = [await read(a, object, await person(a)), await read(a, object, await person(a))];
+    const [x, y] = [await one.page(1), await two.page(1)];
+    expect([x.status, y.status]).toEqual([200, 200]);
+    expect(x.body.equals(y.body)).toBe(false);
+    expect(await pixelDiff(x.body, y.body)).toBeGreaterThan(500);
+  });
+
+  it('Tài liệu không được bảo vệ: PDF như cũ, xin trang thì 403 not_protected', async () => {
+    const reader = await read(a, await document(a, { level: 'open' }));
+    expect(await reader.page(1)).toMatchObject({ status: 403, reason: 'not_protected' });
+    expect((await reader.get('bytes=0-9')).status).toBe(206);
+    const downloadable = await read(a, await document(a, { level: 'authenticated', download: true }), await person(a));
+    expect(await downloadable.page(1)).toMatchObject({ status: 403, reason: 'not_protected' });
+  });
+
+  it('Trang ngoài khoảng, hay không phải số nguyên: bị từ chối', async () => {
+    const reader = await read(a, await guarded(), await person(a));
+    expect(await reader.page(4)).toMatchObject({ status: 404, reason: 'no_page' });
+    expect(await reader.page(4999)).toMatchObject({ status: 404, reason: 'no_page' });
+    for (const bad of [0, 5001, 'abc', '1.5', '-1', '01234567']) expect(await reader.page(bad), String(bad)).toMatchObject({ status: 400, reason: 'bad_page' });
+    expect(await used(seeded.keys().next().value as string)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('Vé ở thiết bị khác: 403; không có vé: 401', async () => {
+    const object = await guarded();
+    const reader = await read(a, object, await person(a));
+    const thief = await read(a, await guarded(), await person(a));
+    expect(await media(a, '/v1/page/1', { ticket: reader.ticket })).toMatchObject({ status: 403, reason: 'ticket_other_device' });
+    expect(await media(a, '/v1/page/1', { ticket: reader.ticket, cookie: thief.cookie })).toMatchObject({ status: 403, reason: 'ticket_other_device' });
+    expect(await media(a, '/v1/page/1', {})).toMatchObject({ status: 401, reason: 'ticket_unknown' });
+    expect(await media(a, '/v1/page/1', { ticket: reader.ticket, cookie: reader.cookie, origin: `http://${b.host}` })).toMatchObject({ status: 403, reason: 'origin' });
+    expect((await reader.page(1)).status).toBe(200);
+  });
+
+  it('Hết hạn mượn: trang kế bị chặn ngay', async () => {
+    const object = await guarded({ level: 'controlled_loan', limit: 1 });
+    const reader = await read(a, object, await person(a));
+    expect((await reader.page(1)).status).toBe(200);
+    await admin.query(`UPDATE access.digital_loan SET starts_at = now() - interval '1 hour', due_at = now() - interval '1 minute' WHERE digital_object_id = $1`, [object]);
+    expect(await reader.page(2)).toMatchObject({ status: 401, reason: 'loan_expired' });
+  });
+
+  it.each<[string, (object: string) => string, number, string]>([
+    ['gỡ tài liệu', () => `UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = (SELECT instance_id FROM repository.digital_object WHERE id = $1)`, 403, 'withdrawn'],
+    ['đóng truy cập', () => `UPDATE access.policy SET level = 'closed' WHERE digital_object_id = $1`, 403, 'closed'],
+    ['thu hồi khoá', () => `UPDATE repository.file_key SET revoked_at = now() WHERE file_id = (SELECT id FROM repository.file WHERE digital_object_id = $1 AND role = 'page_images')`, 403, 'revoked'],
+    ['xoá dòng khoá', () => `DELETE FROM repository.file_key WHERE file_id = (SELECT id FROM repository.file WHERE digital_object_id = $1 AND role = 'page_images')`, 503, 'preparing'],
+    ['tài khoản bị khoá', () => `UPDATE iam.person SET status = 'suspended' WHERE id = (SELECT person_id FROM access.read_session WHERE digital_object_id = $1)`, 403, 'not_member'],
+  ])('Đang đọc mà %s: trang kế bị chặn ngay', async (_, change, status, reason) => {
+    const object = await guarded();
+    const reader = await read(a, object, await person(a));
+    expect((await reader.page(1)).status).toBe(200);
+    await admin.query(change(object), [object]);
+    expect(await reader.page(2)).toMatchObject({ status, reason });
+  });
+
+  it('Ngưỡng bùng nổ: quá READ_BURST_PAGES trong 20 phút thì 429, không cộng, có cảnh báo không lộ tên; tài liệu khác không ảnh hưởng', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const who = await person(a);
+      const object = await guarded();
+      const reader = await read(a, object, who);
+      for (let i = 0; i < BURST; i++) expect((await reader.page(1 + (i % 3))).status, `trang thứ ${i + 1}`).toBe(200);
+      const refused = await reader.page(1);
+      expect(refused).toMatchObject({ status: 429, reason: 'too_fast', headers: { 'retry-after': '600' } });
+      expect(await used(object)).toBe(BURST);
+      expect(await reader.page(2)).toMatchObject({ status: 429 });
+      expect(await used(object)).toBe(BURST);
+      expect(warn).toHaveBeenCalled();
+      const line = String(warn.mock.calls[0]![0]);
+      expect(JSON.parse(line)).toMatchObject({ event: 'read_burst', object, reader: `BD-${who.id.slice(-8).toUpperCase()}` });
+      expect(line).not.toMatch(/Bí Mật/);
+      const other = await read(a, await guarded(), who);
+      expect((await other.page(1)).status).toBe(200);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('Ngưỡng bùng nổ tính hai khe 10 phút gần nhất, không tính khe cũ hơn', async () => {
+    const who = await person(a);
+    const [fresh, old] = [await guarded(), await guarded()];
+    const prefill = (object: string, ago: number, pages: number) => admin.query(
+      `INSERT INTO access.read_usage (tenant_id, person_id, digital_object_id, slot, pages) VALUES ($1, $2, $3, ${slot(ago)}, $4)`, [a.id, who.id, object, pages]);
+    await prefill(fresh, 10, BURST);
+    await prefill(old, 30, 500);
+    expect((await (await read(a, old, who)).page(1)).status).toBe(200);
+    expect(await (await read(a, fresh, who)).page(1)).toMatchObject({ status: 429, reason: 'too_fast' });
+  });
+
+  it('Khối trong kho bị sửa 1 byte, hoặc đổi chỗ trang: 502, không lộ gì', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const object = await guarded();
+      const { storageKey } = seeded.get(object)!;
+      const stored = async (page: number) => {
+        const { body } = await worker.get(a.slug, 'serving', `${storageKey}/${page}`);
+        const chunks: Buffer[] = [];
+        for await (const chunk of body) chunks.push(chunk as Buffer);
+        return Buffer.concat(chunks);
+      };
+      const reader = await read(a, object, await person(a));
+      expect((await reader.page(1)).status).toBe(200);
+      const [one, two] = [await stored(1), await stored(2)];
+
+      const bad = Buffer.from(one);
+      bad[bad.length >> 1] = bad[bad.length >> 1]! ^ 1;
+      await worker.put(a.slug, 'serving', `${storageKey}/1`, bad, bad.length, 'application/octet-stream');
+      const reply = await reader.page(1);
+      expect(reply.status).toBe(502);
+      expect(reply.body.toString()).toBe('{"reason":"unavailable"}');
+      expect(JSON.stringify(reply.headers)).not.toMatch(/image\/webp/);
+
+      await worker.put(a.slug, 'serving', `${storageKey}/1`, two, two.length, 'application/octet-stream'); // khối trang 2 ở chỗ trang 1
+      expect((await reader.page(1)).status).toBe(502);
+      await worker.put(a.slug, 'serving', `${storageKey}/1`, one, one.length, 'application/octet-stream');
+      expect((await reader.page(1)).status).toBe(200);
+
+      await worker.delete(a.slug, 'serving', `${storageKey}/3`);
+      expect((await reader.page(3))).toMatchObject({ status: 502 });
+      expect(error.mock.calls.flat().join(' ')).not.toMatch(/RIFF|WEBP/);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('API trả cho cổng khoá đã bọc và chữ đóng dấu, không trả khoá trần', async () => {
+    const who = await person(a);
+    const reader = await read(a, await guarded(), who);
+    const device = reader.cookie.split('=')[1]!;
+    const asGateway = { authorization: `Bearer ${KEY}` };
+    const grant = await api(a, '/v1/media/grant', { ticket: reader.ticket, device, purpose: 'page', bytes: 0, page: 2 }, undefined, asGateway);
+    expect(grant.status).toBe(200);
+    expect(grant.body).toMatchObject({
+      ok: true, protected: true, slug: a.slug, tenantId: a.id, width: 620, height: 802, kekVersion: 1, delayMs: 0,
+    });
+    expect(grant.body.key).toMatch(/^[0-9a-f-]{36}\/1\/pages\/2$/);
+    expect(Buffer.from(grant.body.nonce, 'base64')).toHaveLength(12);
+    expect(Buffer.from(grant.body.wrapped, 'base64')).toHaveLength(48);
+    expect(grant.body.watermark).toMatch(new RegExp(`^BD-${who.id.slice(-8).toUpperCase()} · \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d · [0-9a-f]{6}$`));
+    const bad = (extra: object) => api(a, '/v1/media/grant', { ticket: reader.ticket, device, purpose: 'page', bytes: 0, ...extra }, undefined, asGateway);
+    expect((await bad({})).status).toBe(400);
+    expect((await bad({ page: 0 })).status).toBe(400);
+    expect((await bad({ page: 1.5 })).status).toBe(400);
+  });
+
+  describe('Chữ của trang cho trợ năng', () => {
+    const text = (who: Person | undefined, body: object) => api(a, '/v1/read-sessions/text', body, who);
+    const withText = async (object: string) => {
+      const [{ id }] = (await admin.query(`SELECT id FROM repository.file WHERE digital_object_id = $1 AND role = 'reading'`, [object])).rows;
+      for (let page = 1; page <= 3; page++)
+        await admin.query(`INSERT INTO repository.page_text (tenant_id, file_id, page, body) VALUES ($1, $2, $3, $4)`, [a.id, id, page, `Nội dung trang ${page}`]);
+    };
+
+    it('Đúng người, đúng vé: trả chữ và tính một trang vào hạn mức', async () => {
+      const who = await person(a);
+      const object = await guarded();
+      await withText(object);
+      const reader = await read(a, object, who);
+      expect(await text(who, { ticket: reader.ticket, page: 2 })).toEqual({ status: 200, body: { text: 'Nội dung trang 2' } });
+      expect(await used(object)).toBe(1);
+      await reader.page(1);
+      await text(who, { ticket: reader.ticket, page: 3 });
+      expect(await used(object)).toBe(3);
+    });
+
+    it('Người khác, khách, trang ngoài khoảng, tài liệu không được bảo vệ, tham số xấu', async () => {
+      const who = await person(a);
+      const object = await guarded();
+      await withText(object);
+      const reader = await read(a, object, who);
+      expect((await text(await person(a), { ticket: reader.ticket, page: 1 })).status).toBe(404);
+      expect((await text(undefined, { ticket: reader.ticket, page: 1 })).status).toBe(404);
+      expect((await text(who, { ticket: reader.ticket, page: 4 })).status).toBe(404);
+      expect((await api(b, '/v1/read-sessions/text', { ticket: reader.ticket, page: 1 })).status).toBe(404);
+      for (const body of [{ ticket: reader.ticket }, { ticket: reader.ticket, page: 0 }, { ticket: reader.ticket, page: '1' }, { ticket: reader.ticket, page: 1.5 }, { ticket: 'x', page: 1 }, {}])
+        expect((await text(who, body)).status, JSON.stringify(body)).toBe(400);
+      expect(await used(object)).toBe(0);
+      const open = await read(a, await document(a, { level: 'open' }));
+      expect((await text(undefined, { ticket: open.ticket, page: 1 })).status).toBe(404);
+      const downloadable = await read(a, await document(a, { level: 'authenticated', download: true }), who);
+      expect((await text(who, { ticket: downloadable.ticket, page: 1 })).status).toBe(404);
+    });
+
+    it('Dùng chung ngưỡng bùng nổ với ảnh trang; mất quyền thì 404 ngay', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const who = await person(a);
+        const object = await guarded();
+        await withText(object);
+        const reader = await read(a, object, who);
+        for (let i = 0; i < BURST / 2; i++) expect((await text(who, { ticket: reader.ticket, page: 1 })).status).toBe(200);
+        for (let i = 0; i < BURST / 2; i++) expect((await reader.page(1)).status).toBe(200);
+        expect(await text(who, { ticket: reader.ticket, page: 1 })).toEqual({ status: 429, body: expect.objectContaining({ reason: 'too_fast' }) });
+        expect((await reader.page(1)).status).toBe(429);
+        expect(await used(object)).toBe(BURST);
+        await admin.query(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = (SELECT instance_id FROM repository.digital_object WHERE id = $1)`, [object]);
+        expect((await text(who, { ticket: reader.ticket, page: 1 })).status).toBe(404);
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });

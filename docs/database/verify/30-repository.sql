@@ -45,3 +45,25 @@ SELECT pg_temp.must_fail('Lịch sử duyệt không xoá được', $q$
 UPDATE repository.submission SET state = 'rejected' WHERE id = '00000000-0000-0000-0000-000000000e01';
 SELECT pg_temp.must_fail('Đã từ chối thì không quay lại trạng thái khác', $q$
   UPDATE repository.submission SET state = 'library_review' WHERE id = '00000000-0000-0000-0000-000000000e01' $q$, 'P0001');
+
+-- Bản dựng trang và khoá của nó (docs/dac-ta/bao-ve-noi-dung.md)
+INSERT INTO repository.digital_object (id, instance_id, label) VALUES
+  ('00000000-0000-0000-0000-0000000000d8', '00000000-0000-0000-0000-0000000000b1', 'Bản dựng trang');
+INSERT INTO repository.file (id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status, page_count)
+VALUES ('00000000-0000-0000-0000-0000000000e8', '00000000-0000-0000-0000-0000000000d8', 1, 'page_images', 'trang-1', 'image/webp', 1,
+        sha256('t'), 'clean', 2);
+INSERT INTO repository.page_image (file_id, page, width, height, byte_size) VALUES ('00000000-0000-0000-0000-0000000000e8', 1, 1240, 1754, 90000);
+INSERT INTO repository.file_key (file_id, kek_version, nonce, wrapped)
+VALUES ('00000000-0000-0000-0000-0000000000e8', 1, '\x000102030405060708090a0b', decode(repeat('ab', 48), 'hex'));
+SELECT pg_temp.must_fail('Khoá đã bọc phải đúng 48 byte', $q$
+  UPDATE repository.file_key SET wrapped = '\x00' WHERE file_id = '00000000-0000-0000-0000-0000000000e8' $q$, '23514');
+SELECT pg_temp.must_fail('Mỗi tệp chỉ có một khoá', $q$
+  INSERT INTO repository.file_key (file_id, kek_version, nonce, wrapped)
+  VALUES ('00000000-0000-0000-0000-0000000000e8', 1, '\x000102030405060708090a0b', decode(repeat('cd', 48), 'hex')) $q$, '23505');
+SELECT pg_temp.must_fail('Trang ảnh có kích thước dương', $q$
+  INSERT INTO repository.page_image (file_id, page, width, height, byte_size) VALUES ('00000000-0000-0000-0000-0000000000e8', 2, 0, 10, 10) $q$, '23514');
+SELECT pg_temp.must_fail('Không có ảnh trang cho tệp không tồn tại', $q$
+  INSERT INTO repository.page_image (file_id, page, width, height, byte_size) VALUES (uuidv7(), 1, 10, 10, 10) $q$, '23503');
+DELETE FROM repository.file WHERE id = '00000000-0000-0000-0000-0000000000e8';
+SELECT pg_temp.must_be('Xoá tệp dựng trang thì khoá và ảnh trang đi theo',
+  NOT EXISTS (SELECT FROM repository.file_key) AND NOT EXISTS (SELECT FROM repository.page_image));
