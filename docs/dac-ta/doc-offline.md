@@ -30,7 +30,7 @@ Mỗi bạn đọc có tối đa **3 thiết bị đệm** (laptop, máy bàn, �
 - Thiết bị là một trình duyệt đã tạo **cặp khoá ECDSA P-256 không xuất được** (WebCrypto, non-extractable, lưu IndexedDB). Khoá công khai gửi lên máy chủ. Mất khoá riêng (xoá dữ liệu trình duyệt, iOS tự xoá) thì máy đó thành máy lạ.
 - **Máy đầu tiên đăng ký tự là máy chính**, không cần duyệt.
 - **Máy thứ 2 và 3:** bạn đọc đăng nhập trên máy mới, bấm "Dùng đệm trên máy này", đặt tên máy. Máy mới hiện **mã 6 chữ số**; trong lúc đó máy chính (đang mở app) hiện yêu cầu kèm tên máy, giờ, mã để so khớp rồi bấm Duyệt. Yêu cầu sống 15 phút. Số lần thử mã tối đa 5.
-- Máy chính **gỡ** máy khác, **chuyển vai trò** chính sang máy khác (máy kia xác nhận lại bằng mã). Máy thường chỉ tự gỡ chính nó. Không gỡ được máy chính; muốn gỡ thì chuyển vai trò trước.
+- Máy chính **gỡ** máy khác, **chuyển vai trò** chính sang một máy đang hoạt động khác (không cần mã vì máy chính đã chứng minh bằng chữ ký). Máy thường chỉ tự gỡ chính nó. Không gỡ được máy chính; muốn gỡ thì chuyển vai trò trước.
 - **Máy chính không ở gần** (mất, hỏng, đã xoá dữ liệu): bấm "Tôi không còn máy chính". Hệ thống ghi một yêu cầu `reset` **có thời gian chờ 24 giờ** và báo vào email của bạn đọc. Máy chính cũ còn dùng được thì huỷ yêu cầu bằng một lần bấm. Hết 24 giờ thì mọi thiết bị cũ bị thu hồi, máy đang yêu cầu thành máy chính. Thủ thư xác minh người ngay (thẻ, giấy tờ) rồi bấm "Đặt lại thiết bị" để bỏ qua thời gian chờ.
 - Sau này có TOTP (mục 7) thì xác thực xong **bỏ qua** 24 giờ chờ, không cần thủ thư.
 - **Chống đổi máy liên tục:** gỡ hoặc thu hồi tối đa **3 lần mỗi 30 ngày** (Giả định; tính theo bản ghi `revoked_at`). Đặt lại do thủ thư không tính vào hạn mức. Thiết bị không mở 90 ngày thì **gỡ đăng ký** (trả chỗ trong 3 máy, `revoked_by='idle'`); việc này khác với xoá nội dung đệm, xảy ra sớm hơn ở 30 ngày (mục 4).
@@ -54,13 +54,13 @@ sequenceDiagram
   B->>B: lưu bản mã vào Cache Storage
 ```
 
-- **Khoá đệm** = `HKDF-SHA256(khoá chính đệm, "cache" || tenant || person || device || loan || file)`, 32 byte. **Tính ra, không lưu CSDL.** Khoá chính đệm `content-cache-<v>.key` nằm ở thư mục bí mật của gateway (cùng cách KEK trong bảo-ve-noi-dung); API không có. Có phiên bản để xoay.
-- **Cấp khoá chỉ cho người giữ khoá riêng của thiết bị:** máy chủ gửi thử thách ngẫu nhiên, máy ký `thử thách|seq` bằng khoá thiết bị; `seq` lệch thì coi là bản chép, thu hồi thiết bị. Chép cookie sang máy khác không đủ.
-- Khối đệm: `[1 byte phiên bản][12 byte nonce][AES-256-GCM, tag 16 byte]`; AAD = `"cache:" + file + ":" + loan + ":" + trang + ":" + device`. Ghép nhầm trang, nhầm lượt mượn, nhầm máy thì giải mã thất bại.
+- **Khoá đệm** = `HKDF-SHA256(khoá chính đệm, info = "unilib-cache|<tenant>|<person>|<device>|<file>")`, 32 byte, với `file` là tệp `page_images` (một bản dựng của một tài liệu). Không gắn với `digital_loan`: lượt mượn số của UniLib chỉ sống vài phút theo phiên đọc (`LOAN_MINUTES` trong `read-sessions.ts`), nên gắn khoá theo lượt sẽ xoá đệm sau mỗi lần mở. Quyền được kiểm ở **mỗi lần mở khoá**: phải có phiên đọc còn sống (giữ chỗ `controlled_loan` như đọc online) và `decide(read)` còn cho phép. **Tính ra, không lưu CSDL.** Khoá chính đệm `content-cache-<v>.key` nằm ở thư mục bí mật của gateway (cùng cách KEK trong bảo-ve-noi-dung); API không có. Có phiên bản để xoay.
+- **Cấp khoá chỉ cho người giữ khoá riêng của thiết bị:** gateway phát thử thách không trạng thái (`<giờ>.<HMAC>`, sống 60 giây), máy ký `unlock|<thử thách>|<seq>` bằng khoá thiết bị; `seq` lệch thì coi là bản chép, thu hồi thiết bị. Chép cookie sang máy khác không đủ.
+- Khối đệm: `[1 byte phiên bản][12 byte nonce][AES-256-GCM, tag 16 byte]`; AAD = `"cache:" + file + ":" + trang + ":" + device`. Ghép nhầm trang, nhầm tệp, nhầm máy thì giải mã thất bại. Khoá chính đệm có phiên bản (`content-cache-<v>.key`); xoay khoá thì bản mã cũ giải mã hỏng, trình đọc coi là chưa có trang và tải lại.
 - `GET /v1/page/:n?cache=1` đi qua đủ kiểm tra quyền, đếm trang và ngưỡng bùng nổ như trang thường, chỉ khác bước cuối: đóng dấu xong thì mã hoá bằng khoá đệm thay vì trả ảnh trần. Máy chưa đăng ký không dùng được `cache=1`.
 - Trình đọc: có trong đệm thì giải mã trong RAM, vẽ ra `blob:`, **không gọi máy chủ**; chưa có thì tải, hiện, đồng thời lưu bản mã. Đệm theo khoá `(file, loan, trang)`.
-- **Hết hạn mượn, trả sớm, gỡ thiết bị, lượt mượn bị thu hồi:** `unlock` trả 403; app xoá mọi đệm của lượt mượn đó. Vì mỗi lần mở đều kiểm nên **không có độ trễ thu hồi**.
-- Mượn lại: `loan` khác nên khoá và đệm khác; đệm cũ bị xoá, tải lại với watermark mới.
+- **Hết quyền đọc (hết hạn giấy phép, embargo, gỡ tài liệu, khoá tài khoản), gỡ thiết bị, thu hồi khoá tệp:** `unlock` trả 403; app xoá đệm của tài liệu đó. Vì mỗi lần mở đều kiểm nên **không có độ trễ thu hồi**. Trả sớm một lượt `controlled_loan` chỉ nhả chỗ; đọc lại thì phải mượn lại, và đệm dùng tiếp được khi mượn được.
+- Bản dựng mới (`file` khác) thì khoá khác, đệm cũ vô dụng và bị xoá.
 - Đệm trên máy quá **30 ngày không gặp mạng** thì xoá. PWA đã đóng không tự chạy để xoá đúng ngày, nên việc xoá xảy ra **ở lần mở sau**; an toàn đến từ chỗ máy chủ **không cấp khoá** khi hết hạn mượn, trả sớm hay gỡ thiết bị, còn bản mã nằm lại máy chỉ là dữ liệu vô dụng. 30 ngày theo mức của Spotify (30) và YouTube (29); không có chuẩn nào quy định con số này (tìm DRM/thư viện chỉ thấy hạn do bên cấp phép tự đặt cho từng lượt thuê), nên đây là chính sách, đổi được. Hết hạn mượn thì xoá sớm hơn, ở lần mở sau.
 - Bản chép profile: khoá thiết bị không xuất được nhưng **nằm trong profile**, nên chép profile sang máy khác là dùng được. Chống bằng **bộ đếm `seq`**: mỗi lần mở khoá, máy chủ kỳ vọng đúng `seq` hiện tại rồi tăng lên. Hai bản cùng `seq` thì bản đến sau bị phát hiện, thiết bị bị thu hồi và đệm bị xoá. Chỉ *phát hiện* chứ không *ngăn* (xem mục 9).
 - Đệm tính bằng **độ lớn thật của bản mã**, không dựa vào `navigator.storage.estimate()` (mục 4.1).
@@ -124,9 +124,30 @@ Hai bảng mới có RLS theo `tenant_id` như mọi bảng nghiệp vụ. Thố
 
 ## 6. API và gateway
 
-- API (`access/devices.ts`, `devices.controller.ts`, cổng `access/public/devices.ts`): `GET /v1/devices`, `POST /v1/devices/requests` (thêm), `POST /v1/devices/requests/:id/approve|cancel`, `DELETE /v1/devices/:id`, `POST /v1/devices/:id/make-primary`, `POST /v1/devices/reset`. Mọi endpoint khai `@Access`; thủ thư có `POST /v1/admin/readers/:person/devices/reset` kèm nhật ký kiểm toán.
-- Gateway: `POST /v1/cache/challenge`, `POST /v1/cache/unlock`, tham số `cache=1` của `/v1/page/:n`, `POST /v1/read/events`.
-- Mã dùng chung mã hoá ở `packages/storage/src/cache-crypto.ts` (cạnh `content-crypto.ts`).
+Cờ tính năng `offline_reading` (khai ở module access, mặc định tắt) cộng `access.policy.offline_allowed` của từng tài liệu. Cả hai bật thì `read-sessions/open` trả thêm `session.offline = true` và `session.fileId` cho tài liệu được bảo vệ; trình đọc chỉ dùng đệm khi `offline` đúng.
+
+**API** (`access/devices.ts`, `devices.controller.ts`, cổng `access/public/devices.ts`). Người gọi là bạn đọc đã nối hồ sơ (`@Access('member')`); thiết bị chứng minh bằng chữ ký:
+
+- **Bằng chứng thiết bị** (`X-Device-Proof: <deviceId>.<giờ ms>.<chữ ký base64>`): ECDSA P-256 SHA-256, định dạng P1363, trên chuỗi `<METHOD> <đường dẫn>|<giờ ms>`; giờ lệch quá 2 phút thì bỏ. Máy phải là máy còn hiệu lực của chính người gọi.
+- `GET /v1/devices` → `{ enabled, limit: 3, devices: [{id, name, primary, createdAt, lastSeenAt}], requests: [{id, name, createdAt}], reset: {effectiveAt} | null }`. Lần gọi này cũng áp đặt lại đã hết thời gian chờ.
+- `POST /v1/devices` `{name, publicKey}` → `{status: 'active', id, seq: 1, primary: true}` (máy đầu tiên) hoặc `{status: 'pending', requestId, code}` (máy thứ 2, 3, mã 6 số hiện trên máy mới); 409 `too_many` khi đủ 3 máy; 403 `disabled` khi cờ tắt.
+- `GET /v1/devices/requests/:id` → `{status: 'pending'|'active'|'cancelled'|'expired'|'locked', id?, seq?}`; `active` là máy đã được duyệt.
+- `POST /v1/devices/requests/:id/approve` `{code}` kèm bằng chứng của **máy chính**; sai mã 400 `bad_code`, quá 5 lần khoá yêu cầu (429 `locked`).
+- `DELETE /v1/devices/:id` kèm bằng chứng của máy chính, hoặc của chính máy đó (tự gỡ). Máy chính chỉ gỡ được khi còn là máy duy nhất. Quá 3 lần gỡ trong 30 ngày: 429 `too_many_changes`.
+- `POST /v1/devices/:id/make-primary` kèm bằng chứng của máy chính hiện tại.
+- `POST /v1/devices/reset` (không cần bằng chứng, vì máy chính đã mất) → `{effectiveAt}` sau 24 giờ, gửi thông báo; `POST /v1/devices/reset/cancel` kèm bằng chứng của một máy còn hiệu lực. Khi hết thời gian chờ, mọi máy cũ bị thu hồi (`revoked_by = 'reset'`); máy đầu tiên đăng ký sau đó là máy chính.
+- Thủ thư: `POST /v1/admin/readers/:person/devices/reset` thu hồi ngay (`revoked_by = 'librarian'`), ghi nhật ký kiểm toán.
+- Việc nền hằng giờ: thu hồi máy không mở 90 ngày (`'idle'`), đánh dấu yêu cầu hết hạn.
+- `POST /v1/media/grant` (chỉ gateway) thêm `purpose: 'cache_unlock'` với `deviceId, nonce, seq, sig`; trả `{ok: true, cache: true, tenantId, personId, fileId, deviceId, nextSeq, maxMb}` hoặc từ chối `device_unknown | device_revoked | bad_signature | fork_detected (409) | offline_off`. `PageGrant` thêm `personId`.
+- `POST /v1/read-sessions/cache-events` `{ticket, events: [{page, at, key}]}` ghi lượt đọc từ đệm vào thống kê, nguồn `cache`; `key` là khoá idempotency.
+
+**Gateway:**
+
+- `POST /v1/cache/challenge` (Bearer vé) → `{nonce}`.
+- `POST /v1/cache/unlock` `{deviceId, nonce, seq, sig}` (Bearer vé, cookie thiết bị) → `{key: base64, keyVersion, fileId, nextSeq, maxMb}`.
+- `GET /v1/page/:n?cache=1&device=<uuid>` trả `application/octet-stream`: khối `[1][nonce 12][AES-256-GCM + tag]` của ảnh đã đóng dấu; vẫn qua đủ kiểm quyền, đếm trang và ngưỡng bùng nổ. Không có `cache=1` thì như cũ.
+- Khoá chính đệm `content-cache-<v>.key` (32 byte) ở thư mục bí mật của gateway; API không có. Không có tệp thì `cache/unlock` trả 503 `no_cache_key` và trình đọc đọc online bình thường.
+- Mã dùng chung ở `packages/storage/src/cache-crypto.ts` (cạnh `content-crypto.ts`).
 
 ## 7. TOTP: để WSO2 lo
 
