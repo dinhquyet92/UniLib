@@ -166,11 +166,14 @@ Hai sản phẩm có tính cách riêng (UniLib trang trọng, LMS hiện đại
 - Rà giao diện hiện có và thu thập màu, cỡ chữ cứng.
 - Đặc tả này và mẫu bấm được `docs/thiet-ke/mau-giao-dien.html` (11 màn hình, đổi màu trường, Việt/Anh).
 
+- G2 (nhánh `claude/giao-dien-g2-mau-trang`): `@unilib/ui` có TypeScript (build ra `dist`): `PageHead`, `Breadcrumb`, `Tabs`, `Tag`, `Notice`, `Tile(s)`, `FilterBar`, `EmptyState`, `DescriptionList`, `Stepper`, `Pager` và bốn mẫu trang `ListPage`, `DetailPage`, `FormPage`, `ReportPage`. Lớp CSS tiền tố `ul-`. Dùng thử ở trang "Tài khoản chưa khớp". Cách dùng: `import { ListPage, Tabs } from '@unilib/ui'` ở trang máy chủ.
+
 ## Chưa làm
 
 - Nhớ trạng thái gập nhóm menu, số việc chờ (`badge`), ô lệnh nhanh `Ctrl K`.
 
-- `packages/ui` và mọi mã ở mục 9.
+- Mẫu "hàng loạt", "hàng chờ có hạn", "quyền cá nhân", "trạng thái hệ thống" (mục 5.2 mẫu 5 đến 8) và component cần trình duyệt: `Dialog`, `Toast`, `BulkBar`, `Facet`, bảng chọn hàng. Làm khi đợt A đến F cần.
+- G1 (tiếng Anh).
 - Đo tương phản của bộ màu trường khác ngoài đỏ rượu.
 - Thử trạm tự mượn trên màn hình cảm ứng thật.
 - Danh sách màn hình cuối cùng chờ thread rà soát chốt (tên màn hình trong mục 5.1 lấy từ danh sách tạm của thread đó, 2026-12-28).
