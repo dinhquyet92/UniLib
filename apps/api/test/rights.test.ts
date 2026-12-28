@@ -176,7 +176,9 @@ describe('GET /v1/instances/{id}/rights', () => {
     const gone = await add(a, 'Đã gỡ', [{ level: 'open' }], 'withdrawn');
     const mine = await add(a, 'Của trường A', [{ level: 'open' }]);
     const replies = [await rights(a, draft), await rights(a, gone), await rights(a, randomUUID()), await rights(b, mine)];
-    for (const reply of replies) expect([reply.statusCode, reply.body]).toEqual([404, replies[0]!.body]);
+    // Thân lỗi có traceId riêng mỗi lần gọi: bỏ đi rồi mới so.
+    const body = (reply: { body: string }) => reply.body.replace(/"traceId":"[0-9a-f]+"/, '"traceId":""');
+    for (const reply of replies) expect([reply.statusCode, body(reply)]).toEqual([404, body(replies[0]!)]);
   });
 });
 
