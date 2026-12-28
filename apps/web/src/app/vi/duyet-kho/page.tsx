@@ -1,10 +1,19 @@
 import type { Metadata } from 'next';
+import { origin } from '../../../features/seo/serve';
 import { browse, type CollectionNode, type YearEntry } from '../../../features/duyet-kho/api';
 import { BUSY, Head } from '../../../features/duyet-kho/parts';
 
 export const dynamic = 'force-dynamic'; // nội dung theo trường của tên miền
 
-export const metadata: Metadata = { title: 'Duyệt kho', description: 'Duyệt tài liệu công khai theo bộ sưu tập, tác giả, nhan đề, năm và chủ đề.' };
+/** Feed tài liệu mới của cả kho, khai ở <link rel="alternate">. */
+export async function generateMetadata(): Promise<Metadata> {
+  const base = await origin();
+  return {
+    title: 'Duyệt kho',
+    description: 'Duyệt tài liệu công khai theo bộ sưu tập, tác giả, nhan đề, năm và chủ đề.',
+    alternates: { types: { 'application/rss+xml': `${base}/feeds/moi-nhat.xml`, 'application/atom+xml': `${base}/feeds/moi-nhat.atom` } },
+  };
+}
 
 export default async function BrowseHome() {
   const [years, collections] = await Promise.all([

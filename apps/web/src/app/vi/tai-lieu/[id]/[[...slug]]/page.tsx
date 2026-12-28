@@ -4,6 +4,7 @@ import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
 import { HoldButton } from '../../../../../components/hold-button';
 import { LicenceBlock } from '../../../../../components/licence-block';
+import { pdfUrlOf } from '../../../../../features/seo/pdf';
 import { SaveToShelf } from '../../../../../features/ghi-chu/save-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
@@ -31,17 +32,28 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = await instance((await params).id);
   if (!item) return {};
   const names = authors(item);
+  const identifier = (scheme: string) => item.identifiers.find((one) => one.scheme === scheme)?.value;
+  const [doi, isbn, issn] = [identifier('doi'), identifier('isbn'), identifier('issn')];
+  const canonical = await address(documentPath(item.id, item.title));
+  const pdf = await pdfUrlOf(item.id);
   return {
     title: item.title,
     description: item.abstract?.vi?.slice(0, 300),
-    alternates: { canonical: await address(documentPath(item.id, item.title)) },
-    // Google Scholar đọc các thẻ này.
+    alternates: { canonical },
+    // Google Scholar đọc các thẻ này (Highwire). citation_pdf_url chỉ khi PDF mở cho mọi người; trang vẫn có tóm tắt cho các trường hợp còn lại.
     other: {
       citation_title: item.title,
       citation_author: names,
       ...(item.publishedYear && { citation_publication_date: String(item.publishedYear) }),
       ...(item.publisher && { citation_publisher: item.publisher }),
       citation_language: item.language,
+      citation_abstract_html_url: canonical,
+      ...(doi && { citation_doi: doi }),
+      ...(item.subjects.length > 0 && { citation_keywords: item.subjects.join('; ') }),
+      ...(isbn && { citation_isbn: isbn }),
+      ...(issn && { citation_issn: issn }),
+      ...(item.kind === 'thesis' && { citation_dissertation_institution: (await brand()).schoolName.vi }),
+      ...(pdf && { citation_pdf_url: pdf }),
     },
   };
 }

@@ -14,3 +14,18 @@ export function xmllint(text: string, schema = 'validar.xsd'): string[] {
   const lines = `${run.stderr}${run.stdout}`.split('\n').filter((line) => line.trim() !== '' && !/ validates$/.test(line));
   return run.status === 0 ? [] : lines;
 }
+
+/** Giá trị XPath của một chuỗi XML (xmllint --xpath): dùng cho kiểm cấu trúc RSS và Atom, vì chưa có XSD để tải về. */
+export function xpath(text: string, expression: string): string {
+  const run = spawnSync('xmllint', ['--xpath', expression, '-'], { input: text, encoding: 'utf8' });
+  if (run.error) throw new Error(`Cần cài xmllint (libxml2-utils): ${run.error.message}`);
+  if (run.status !== 0) throw new Error(`xmllint --xpath ${expression}: ${run.stderr}`);
+  return run.stdout;
+}
+
+/** Chuỗi có phải XML đúng cú pháp không (không kiểm lược đồ). */
+export function wellFormed(text: string): boolean {
+  const run = spawnSync('xmllint', ['--noout', '-'], { input: text, encoding: 'utf8' });
+  if (run.error) throw new Error(`Cần cài xmllint (libxml2-utils): ${run.error.message}`);
+  return run.status === 0;
+}
