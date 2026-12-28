@@ -17,12 +17,16 @@
   --surface-3: #ece7e5;
   --paper: var(--surface-2);
   --ink: #23181a;
+  --ink-2: #54464a;
+  --on-primary: #fff;
   --muted: #665659;
   --line: #e2d9d6;
   --edge: #8f7d80;
   --p-text: var(--primary);
   --p-soft: color-mix(in srgb, var(--primary) 8%, var(--surface));
-  --focus: #9a6b1f;
+  --warn-edge: #9a6b1f;
+  --bad-edge: #e9b9aa;
+  --focus: var(--warn-edge);
 
   /* Trạng thái: cố định, trường không đổi được. Mỗi cặp đạt tương phản 4,5:1 trở lên. */
   --ok-bg: #dcebe4;

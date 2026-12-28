@@ -1,6 +1,7 @@
 import '@fontsource-variable/source-sans-3';
 import '@fontsource-variable/source-serif-4';
 import '@unilib/ui/tokens.css';
+import '@unilib/ui/components.css';
 import './globals.css';
 import type { Metadata } from 'next';
 import type { CSSProperties, ReactNode } from 'react';

@@ -5,12 +5,12 @@
 .my-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 16px 0 16px 16px; border-top: 1px solid var(--line); border-left: 5px solid transparent; }
 .my-list li > div { flex: 1 1 320px; min-width: 0; }
 .my-list li > div > * { display: block; overflow-wrap: anywhere; }
-.my-list li.late { border-left-color: #7a1f06; background: #fdf0ec; }
-.my-list li.ready { border-left-color: #1f5140; background: #eef6f2; }
+.my-list li.late { border-left-color: var(--bad-fg); background: var(--bad-bg); }
+.my-list li.ready { border-left-color: var(--ok-fg); background: var(--ok-bg); }
 .my-list form { flex: none; }
-.bad { color: #7a1f06; font-weight: 600; }
-.good { color: #1f5140; font-weight: 600; }
-.good-notice { background: #dcebe4 !important; color: #1f5140 !important; }
+.bad { color: var(--bad-fg); font-weight: 600; }
+.good { color: var(--ok-fg); font-weight: 600; }
+.good-notice { background: var(--ok-bg) !important; color: var(--ok-fg) !important; }
 .way > .hold { flex: 1 0 100%; }
 .hold .notice { margin: 0 0 12px; }
 .hold-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
