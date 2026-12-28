@@ -35,17 +35,11 @@ class RightsController {
       embargoUntil: rest.embargoUntil,
       /** Ngày hôm nay theo máy chủ (giờ Việt Nam), để trang tính số ngày còn lại mà không cần đồng hồ trình duyệt. */
       today: today(),
-<<<<<<< HEAD
       files: rest.files.map(({ objectId: __, mediaType: ___, ...file }) => file),
-      // Yêu cầu bản sao chưa có (docs/dac-ta/repo-chuan.md, PR 5).
-      requestable: false,
-=======
-      files: rest.files.map(({ objectId: __, ...file }) => file),
       /** Có tệp mà chính người đang xem xin được bản sao (docs/dac-ta/repo-chuan-yeu-cau-ban-sao.md). Khách: luôn false. */
       requestable: asks.includes('request'),
       /** Khách chưa đăng nhập: đăng nhập rồi có thể xin bản sao. */
       requestableAfterSignIn: asks.includes('sign_in'),
->>>>>>> a-pr5
     };
   }
 }
