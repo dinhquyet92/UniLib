@@ -48,7 +48,11 @@ export async function loadObjects(
                            AND EXISTS (SELECT FROM iam.role_grant r
                                         WHERE r.tenant_id = s.tenant_id AND r.person_id = ${personId}::uuid
                                           AND r.role = 'repository_manager' AND (r.expires_at IS NULL OR r.expires_at > now())))
-                    )) AS reviewing
+                    )) AS reviewing,
+           -- Yêu cầu bản sao đã duyệt của chính người này. RLS chỉ cho thấy khi app.person_id là người đó (hoặc thủ thư kho số).
+           EXISTS (SELECT FROM access.copy_request c
+                    WHERE (c.tenant_id, c.digital_object_id) = (o.tenant_id, o.id) AND c.person_id = ${personId}::uuid
+                      AND c.status = 'approved' AND c.valid_until > now() AND c.downloads_left > 0) AS exception
       FROM repository.digital_object o
       JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
       LEFT JOIN access.policy  p ON (p.tenant_id, p.digital_object_id) = (o.tenant_id, o.id)
