@@ -1,0 +1,5 @@
+/* Hộp thư yêu cầu bản sao (docs/dac-ta/repo-chuan-yeu-cau-ban-sao.md). */
+.decide { flex: 1 0 100%; }
+.form { max-width: 640px; margin-top: 16px; }
+.form :global(.notice) { margin: 0 0 16px; }
+.reason { white-space: pre-line; }

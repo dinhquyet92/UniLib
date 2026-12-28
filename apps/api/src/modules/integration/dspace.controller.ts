@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { BadRequestException, Controller, Get, Header, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import { Access } from '../../auth/public.js';
 import { type PublicFile, PublicFiles } from '../access/public.js';
+import { AccessStatus, type InstanceRights } from '../access/public/rights.js';
 import { type PublicRecord, PublicRecords, type Scope } from '../catalog/public.js';
 import { SearchService, words } from '../discovery/public.js';
 import { dublinCore, fullTitle } from './dublin-core.js';
@@ -62,6 +63,7 @@ export class DspaceController {
     @Inject(PublicRecords) private readonly records: PublicRecords,
     @Inject(PublicFiles) private readonly files: PublicFiles,
     @Inject(SearchService) private readonly search: SearchService,
+    @Inject(AccessStatus) private readonly status: AccessStatus,
   ) {}
 
   @Get()
@@ -89,6 +91,8 @@ export class DspaceController {
           digital: first(raw['f.has_content_in_original_bundle']).split(',')[0] === 'true',
         })
       : { ids: [], total: 0 }; // UniLib không đưa ra Community hay Collection
+    const found = await this.records.of(ids);
+    const rights = await this.status.of(found.map(({ id }) => id));
     const self = `${site.server}/api/discover/search/objects`;
     return {
       type: 'discover', query: first(raw.query) || null, scope: scope || null,
@@ -98,8 +102,8 @@ export class DspaceController {
           page: pageInfo(page, size, total, Math.min(total, Math.floor(MAX_RESULTS / size) * size)),
           _links: { self: { href: self } },
           _embedded: {
-            objects: (await this.records.of(ids)).map((record) => {
-              const item = itemOf(record, site);
+            objects: found.map((record) => {
+              const item = itemOf(record, site, rights.get(record.id));
               return { type: 'discover', hitHighlights: {}, _links: { indexableObject: item._links.self }, _embedded: { indexableObject: item } };
             }),
           },
@@ -121,7 +125,7 @@ export class DspaceController {
     const site = await this.sites.require();
     const [record] = UUID.test(id) ? await this.records.of([id]) : [];
     if (!record) throw new NotFoundException();
-    const item = itemOf(record, site);
+    const item = itemOf(record, site, (await this.status.of([record.id])).get(record.id));
     if (![raw.embed ?? []].flat().some((name) => name.split('/')[0] === 'bundles')) return item;
 
     const files = await this.files.of(record.id);
@@ -159,9 +163,9 @@ export class DspaceController {
   }
 }
 
-function itemOf(record: PublicRecord, { server, web }: Site) {
+function itemOf(record: PublicRecord, { server, web }: Site, rights?: InstanceRights) {
   const metadata: Record<string, { value: string; language: string | null; authority: null; confidence: -1; place: number }[]> = {};
-  for (const { field, value, language } of dublinCore(record, web)) {
+  for (const { field, value, language } of dublinCore(record, web, rights)) {
     const values = (metadata[field] ??= []);
     values.push({ value, language, authority: null, confidence: -1, place: values.length });
   }

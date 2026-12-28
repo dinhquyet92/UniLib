@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bản TỰ VIẾT, chưa kiểm với XSD chính thức của OpenAIRE (https://www.openaire.eu/schema/repo-lit/4.0/openaire.xsd):
+     mạng bị chặn lúc viết, không tải được. Chỉ gồm phần tử mà oai_openaire của UniLib phát ra, theo OpenAIRE Guidelines for
+     Literature Repositories 4.1. Thứ tự ở đây chặt hơn bản chính thức (cố định), để bắt lỗi thiếu trường bắt buộc: Title,
+     Creator, Resource Identifier, Access Rights, Resource Type. Khi có bản chính thức thì thay tệp này và chạy lại. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:oaire="http://namespace.openaire.eu/schema/oaire/"
+           xmlns:datacite="http://datacite.org/schema/kernel-4" xmlns:dc="http://purl.org/dc/elements/1.1/"
+           targetNamespace="http://namespace.openaire.eu/schema/oaire/" elementFormDefault="qualified">
+  <xs:import namespace="http://datacite.org/schema/kernel-4" schemaLocation="datacite.xsd"/>
+  <xs:import namespace="http://purl.org/dc/elements/1.1/" schemaLocation="dc.xsd"/>
+  <xs:element name="resource">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element ref="datacite:titles"/>
+        <xs:element ref="datacite:creators"/>
+        <xs:element ref="datacite:identifier"/>
+        <xs:element ref="datacite:alternateIdentifiers" minOccurs="0"/>
+        <xs:element ref="datacite:dates" minOccurs="0"/>
+        <xs:element ref="datacite:rights"/>
+        <xs:element ref="datacite:subjects" minOccurs="0"/>
+        <xs:element ref="oaire:resourceType"/>
+        <xs:element ref="oaire:licenseCondition" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element ref="dc:language" minOccurs="0"/>
+        <xs:element ref="dc:description" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element ref="dc:publisher" minOccurs="0"/>
+        <xs:element ref="oaire:file" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="resourceType">
+    <xs:complexType><xs:simpleContent><xs:extension base="xs:string">
+      <xs:attribute name="resourceTypeGeneral" use="required">
+        <xs:simpleType><xs:restriction base="xs:string">
+          <xs:enumeration value="literature"/><xs:enumeration value="dataset"/><xs:enumeration value="software"/><xs:enumeration value="other research product"/>
+        </xs:restriction></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="uri" type="xs:anyURI" use="required"/>
+    </xs:extension></xs:simpleContent></xs:complexType>
+  </xs:element>
+  <xs:element name="licenseCondition">
+    <xs:complexType><xs:simpleContent><xs:extension base="xs:string">
+      <xs:attribute name="uri" type="xs:anyURI" use="optional"/>
+      <xs:attribute name="startDate" type="xs:date" use="optional"/>
+    </xs:extension></xs:simpleContent></xs:complexType>
+  </xs:element>
+  <xs:element name="file">
+    <xs:complexType><xs:simpleContent><xs:extension base="xs:anyURI">
+      <xs:attribute name="accessRightsURI" type="xs:anyURI" use="optional"/>
+      <xs:attribute name="mimeType" type="xs:string" use="optional"/>
+      <xs:attribute name="objectType" type="xs:string" use="optional"/>
+    </xs:extension></xs:simpleContent></xs:complexType>
+  </xs:element>
+</xs:schema>

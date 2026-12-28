@@ -20,6 +20,8 @@ export interface PublicRecord {
   /** Kiểu tệp của các bản số, kể cả bản hạn chế. */
   readonly mediaTypes: string[];
   readonly updatedAt: Date;
+  /** Ngày công bố đầu tiên (YYYY-MM-DD, giờ UTC), dùng làm ngày bắt đầu embargo ở oai_openaire. */
+  readonly publicSince: string;
 }
 
 export interface Scope {
@@ -57,6 +59,7 @@ export class PublicRecords {
     const rows = await this.db.transaction((tx) =>
       tx.query<PublicRecord>(sql`
         SELECT id, kind, title, subtitle, language, publisher, published_year AS "publishedYear", abstract, updated_at AS "updatedAt",
+               to_char(first_public_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS "publicSince",
                (SELECT value FROM catalog.identifier d
                  WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id AND scheme = 'handle') AS handle,
                ARRAY(SELECT display_name FROM catalog.contribution c
