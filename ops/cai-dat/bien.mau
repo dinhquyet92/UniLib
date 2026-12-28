@@ -3,11 +3,12 @@ UNILIB_IMAGE_PREFIX=unilib
 UNILIB_TAG=dev
 SECRETS_DIR=./bi-mat
 
-# PostgreSQL ở MÁY KHÁC: kiểm trước bằng ops/cai-dat/kiem-postgres.sh. Dùng TLS có xác thực máy chủ:
-# sslmode=verify-full và sslrootcert trỏ vào tệp CA đã gắn trong thư mục bí mật (ví dụ /run/secrets/unilib/pg-ca.pem).
-APP_DATABASE_URL=postgres://unilib_api_login:DOI_MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
-WORKER_DATABASE_URL=postgres://unilib_worker_login:DOI_MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
-MEDIA_GATEWAY_KEY=DOI_CHUOI_NGAU_NHIEN_TU_32_KY_TU_TRO_LEN
+# PostgreSQL ở MÁY KHÁC: kiểm trước bằng ops/cai-dat/kiem-postgres.sh. Chuỗi kết nối KHÔNG để ở đây mà ở hai tệp
+# trong SECRETS_DIR (chmod 600), mỗi tệp một dòng, dùng TLS có xác thực máy chủ:
+#   db-app-url     postgres://tai_khoan_api:MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
+#   db-worker-url  postgres://tai_khoan_worker:MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
+# và media-gateway-key (chuỗi ngẫu nhiên từ 32 ký tự, `head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'`).
+# Tệp CA của PostgreSQL đặt cùng thư mục: pg-ca.pem.
 
 # Kho tệp trên máy này (SeaweedFS một nút). Đặt DATA_DIR vào ổ có nhiều dung lượng.
 DATA_DIR=/srv/unilib

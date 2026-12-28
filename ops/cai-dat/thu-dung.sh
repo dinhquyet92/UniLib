@@ -24,19 +24,20 @@ if [ "${1:-}" != "--bo-qua-dung" ]; then
   done
 fi
 
+s3k=$(rand 8); s3s=$(rand 16)
 mkdir -p "$tmp/bi-mat"; chmod 700 "$tmp/bi-mat"
 for f in content-kek-1.key content-cache-1.key; do head -c 32 /dev/urandom > "$tmp/bi-mat/$f"; done
-pgpw=$(rand 12); apw=$(rand 12); wpw=$(rand 12)
+pgpw=$(rand 12); apw=$(rand 12); wpw=$(rand 12); ppw=$(rand 12)
+printf 'postgres://thu_app:%s@postgres:5432/unilib' "$apw" > "$tmp/bi-mat/db-app-url"
+printf 'postgres://thu_worker:%s@postgres:5432/unilib' "$wpw" > "$tmp/bi-mat/db-worker-url"
+rand 24 > "$tmp/bi-mat/media-gateway-key"
 cat > "$tmp/bien.env" <<ENV
 UNILIB_TAG=dev
 DATA_DIR=$tmp/du-lieu
 SECRETS_DIR=$tmp/bi-mat
-APP_DATABASE_URL=postgres://thu_app:$apw@postgres:5432/unilib
-WORKER_DATABASE_URL=postgres://thu_worker:$wpw@postgres:5432/unilib
-MEDIA_GATEWAY_KEY=$(rand 24)
 POSTGRES_PASSWORD=$pgpw
-S3_ADMIN_KEY=$(rand 8)
-S3_ADMIN_SECRET=$(rand 16)
+S3_ADMIN_KEY=$s3k
+S3_ADMIN_SECRET=$s3s
 ENV
 chmod 600 "$tmp/bien.env"
 dc() { docker compose -p $p --env-file "$tmp/bien.env" -f $dir/compose.prod.yaml -f $dir/compose.thu.yaml "$@"; }
@@ -61,6 +62,21 @@ tools psql -X -q -d unilib -v ON_ERROR_STOP=1 \
   -c "CREATE ROLE thu_worker LOGIN PASSWORD '$wpw' IN ROLE unilib_worker"
 ok "CSDL cài từ baseline.sql, migrate chạy hết"
 
+echo "== unilib-admin: tạo trường bằng lệnh (kho tệp thật: SeaweedFS của compose.thu)"
+tools psql -X -q -d unilib -v ON_ERROR_STOP=1 -c "CREATE ROLE thu_platform LOGIN PASSWORD '$ppw' IN ROLE unilib_platform"
+admin_cmd() {
+  docker run --rm --network "$net" -v "$tmp/bi-mat:/run/secrets/unilib" -u 0:0 \
+    -e PLATFORM_DATABASE_URL="postgres://thu_platform:$ppw@postgres:5432/unilib" \
+    -e DATABASE_URL="postgres://thu_worker:$wpw@postgres:5432/unilib" -e S3_ENDPOINT=http://seaweedfs:8333 \
+    -e S3_ADMIN_KEY="$s3k" -e S3_ADMIN_SECRET="$s3s" unilib/api:dev node dist/unilib-admin.js "$@"
+}
+printf 'client-secret-thu' > "$tmp/oidc-web.txt"
+cmd=(tenant create --truong thu --ten "Trường thử" --ten-mien lib.thu.example --oidc-issuer https://idp.thu.example --oidc-web-client web --oidc-code-claim ma_sv --admin-ma QT01 --admin-ten "Quản trị")
+admin_cmd "${cmd[@]}" >/dev/null && ok "tenant create lần 1" || bad "tenant create lần 1"
+admin_cmd "${cmd[@]}" | grep -q "đã hoạt động từ trước" && ok "tenant create chạy lại không đổi gì" || bad "tenant create chạy lại"
+admin_cmd tenant check --truong thu | grep -v oidc-web | grep -q THIẾU && bad "tenant check còn thiếu" || ok "tenant check (trừ oidc-web, chưa đưa)"
+admin_cmd proxy-config | grep -q "kho.lib.thu.example" && ok "proxy-config có tên miền của trường" || bad "proxy-config"
+
 echo "== dịch vụ"
 dc up -d --no-deps api worker web admin media-gateway
 for i in $(seq 1 60); do
@@ -73,6 +89,23 @@ for sv in api media-gateway web admin; do
 done
 sleep 5
 if dc logs worker 2>&1 | grep -q "đang chạy"; then ok "worker đang chạy việc nền"; else bad "worker chưa chạy"; dc logs --tail 20 worker; fi
+
+echo "== API nhận ra trường mới qua tên miền"
+code=$(docker run --rm --network "$net" curlimages/curl -s -o /dev/null -w '%{http_code}' -H 'Host: kho.lib.thu.example' http://api:3000/.well-known/unilib 2>/dev/null || echo 000)
+[ "$code" = 200 ] && ok "GET /.well-known/unilib với Host của trường mới: 200" || bad "API chưa nhận ra trường mới (mã $code)"
+code=$(docker run --rm --network "$net" curlimages/curl -s -o /dev/null -w '%{http_code}' -H 'Host: la.example' http://api:3000/.well-known/unilib 2>/dev/null || echo 000)
+[ "$code" = 404 ] && ok "tên miền lạ: 404" || bad "tên miền lạ trả $code"
+
+echo "== cổng ops, log, metrics"
+for sv in api worker web admin media-gateway; do
+  c=$(dc ps -q $sv)
+  code=$(docker exec "$c" node -e "fetch('http://127.0.0.1:9100/readyz').then(async r=>{console.log(r.status+' '+await r.text());process.exit(0)})")
+  case "$code" in 200*) ok "$sv /readyz 200";; *) bad "$sv /readyz: $code";; esac
+  if docker logs "$c" 2>&1 | grep -v '^{' | grep -q .; then bad "$sv còn dòng log không phải JSON"; else ok "$sv log toàn JSON"; fi
+done
+docker exec "$(dc ps -q api)" node -e "fetch('http://127.0.0.1:9100/metrics').then(r=>r.text()).then(t=>{process.exit(/unilib_dependency_up/.test(t)&&/unilib_process_heap_bytes/.test(t)?0:1)})" \
+  && ok "api /metrics có số đo" || bad "api /metrics thiếu số đo"
+if docker inspect "$(dc ps -q api)" | grep -q "postgres://"; then bad "docker inspect lộ chuỗi kết nối"; else ok "docker inspect không có chuỗi kết nối"; fi
 
 echo "== bảo đảm ảnh"
 for sv in api worker web admin media-gateway; do

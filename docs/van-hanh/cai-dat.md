@@ -1,6 +1,6 @@
 # Cài đặt UniLib trên một máy ảo
 
-Đặc tả: [`cai-dat-van-hanh.md`](../dac-ta/cai-dat-van-hanh.md). Tài liệu này là phần chạy được của PR 1 (đóng gói và compose). Lệnh `unilib-admin`, cổng `/readyz`, runbook đầy đủ nằm ở các PR sau; trong lúc chờ, tạo trường bằng [`seed-truong-dau-tien.sql`](../database/seed-truong-dau-tien.sql).
+Đặc tả: [`cai-dat-van-hanh.md`](../dac-ta/cai-dat-van-hanh.md). Tài liệu này là phần chạy được của PR 1 (đóng gói và compose). Runbook đầy đủ nằm ở PR sau. Tạo trường bằng lệnh `unilib-admin` (mục 6); [`seed-truong-dau-tien.sql`](../database/seed-truong-dau-tien.sql) vẫn dùng được nhưng không chạy lại được.
 
 Máy mục tiêu: **một máy ảo 2 đến 4 vCPU, 8 GB RAM, ổ HDD**, chạy Docker Compose. PostgreSQL ở **máy khác**. Chưa dùng Kubernetes.
 
@@ -33,7 +33,7 @@ Không dựng ảnh trên máy ảo chạy thật: bước dựng cần vài GB 
 
 Việc nhờ quản trị máy PostgreSQL: tạo CSDL `unilib` (chủ là tài khoản cài đặt), cho phép địa chỉ máy ảo trong `pg_hba.conf` bằng `hostssl`, đưa tệp CA cho UniLib, mở cổng 5432 từ máy ảo.
 
-Đường kết nối có TLS ghi trong `bien.env` (`APP_DATABASE_URL`, `WORKER_DATABASE_URL`, xem `bien.mau`); tệp CA đặt trong `SECRETS_DIR` rồi gắn vào ảnh chỉ đọc. Mật khẩu còn nằm trong `bien.env` (chmod 600); việc đọc từ tệp (`*_FILE`) làm ở PR 2.
+Chuỗi kết nối có TLS nằm ở hai tệp trong `SECRETS_DIR`: `db-app-url` (tài khoản thuộc `unilib_app`) và `db-worker-url` (thuộc `unilib_worker`), kèm tệp CA `pg-ca.pem`; xem `bien.mau`. Ứng dụng đọc qua `DATABASE_URL_FILE`, nên mật khẩu không nằm trong `bien.env` hay `docker inspect`.
 
 Sao lưu và migrate qua mạng: chạy ảnh `tools` trên máy ảo, đặt `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`; xem [`ops/backup`](../../ops/backup/README.md) và [migration](../database/migrations/README.md). Bản sao lưu chạy ở máy PostgreSQL (pgBackRest hoặc tương đương) là việc của nơi quản trị máy đó; ngoài ra phải sao lưu `SECRETS_DIR` và `DATA_DIR` của máy ảo (không có khoá bọc thì ảnh trang đã mã hoá không đọc lại được).
 
@@ -83,8 +83,10 @@ ops/cai-dat/dung-anh.sh ghcr.io/truong/unilib v1 --day     # hoặc docker save,
 
 # 2. Trên máy ảo
 cp ops/cai-dat/bien.mau bien.env && chmod 600 bien.env     # rồi sửa
-mkdir -m 700 bi-mat                                        # khoá bọc nội dung, khoá S3, OIDC, chứng chỉ CA của PostgreSQL
+mkdir -m 700 bi-mat                                        # khoá bọc nội dung, khoá S3, OIDC, chuỗi kết nối, CA của PostgreSQL
 for f in content-kek-1.key content-cache-1.key; do head -c 32 /dev/urandom > bi-mat/$f; done
+head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/media-gateway-key
+# rồi tạo bi-mat/db-app-url, db-worker-url, pg-ca.pem (xem bien.mau); chmod 600
 cp ops/cai-dat/Caddyfile.mau Caddyfile                     # sửa tên miền
 
 # 3. Kiểm PostgreSQL ngoài
@@ -98,16 +100,50 @@ docker run --rm --env-file pg.env unilib/tools:dev sh -c '
 
 # 5. Khởi động
 docker compose --env-file bien.env -f ops/cai-dat/compose.prod.yaml up -d
+
+# 6. Tạo trường đầu tiên (mục 6)
 ```
 
 Thử toàn bộ quy trình trên một máy, có PostgreSQL cục bộ: `ops/cai-dat/thu-dung.sh` (dựng ảnh, cài CSDL, kiểm sức khoẻ, in RAM). Bản đã chạy được trên máy phát triển; **chưa thử** TLS thật của caddy, đăng nhập, tìm kiếm, bộ xử lý tệp (OCR).
 
-## 6. Bộ xử lý tệp (OCR, làm sạch PDF)
+## 6. Tạo và quản lý trường: `unilib-admin`
+
+Chạy trong ảnh `api` (`docker compose run --rm --no-deps api node dist/unilib-admin.js ...`, thêm `--entrypoint` nếu cần), cần hai tài khoản PostgreSQL và khoá quản trị kho tệp:
+
+| Biến | Là gì |
+|---|---|
+| `PLATFORM_DATABASE_URL` | tài khoản `LOGIN` thuộc `unilib_platform`: chỉ đọc, ghi danh bạ trường và tên miền, **không** đọc được dữ liệu nghiệp vụ |
+| `DATABASE_URL` | tài khoản thuộc `unilib_worker` (ghi nhận diện, quản trị trường, nhật ký) |
+| `S3_ENDPOINT`, `S3_ADMIN_KEY`, `S3_ADMIN_SECRET` | chỉ cho `tenant create` (tạo bucket và khoá S3); mỗi biến đọc được từ tệp qua `<TÊN>_FILE` |
+
+```bash
+unilib-admin init-secrets                    # khoá chủ, KHÔNG ghi đè tệp đã có
+unilib-admin tenant create --truong hust --ten "Đại học ..." --ten-mien lib.hust.edu.vn \
+  --oidc-issuer https://idp... --oidc-web-client web --oidc-code-claim ma_sv --tep-oidc-web /tmp/secret-web \
+  --admin-ma QT01 --admin-ten "Họ tên"      # --thu chỉ in việc sẽ làm
+unilib-admin proxy-config > Caddyfile        # rồi reload caddy
+```
+
+`tenant create` chạy lại được (mỗi bước kiểm "đã có"). Trường ở `provisioning` tới bước cuối nên hỏng giữa chừng không lộ ra Internet. **Chỉ tự kích hoạt khi đã có cấu hình đăng nhập và một `tenant_admin`**: kích hoạt xong thì không đặt cấu hình đăng nhập lần đầu bằng lệnh được nữa (quản trị trường tự sửa trên màn hình), nên thiếu thì lệnh dừng ở `provisioning` và in cách bổ sung (`tenant login-init`, `tenant admin-add`, rồi `tenant activate`). Các lệnh khác: `tenant list`, `tenant check`, `tenant suspend|resume` (hiệu lực sau tối đa một phút), `tenant close` (sang `closing`; xuất dữ liệu bằng `dist/export.js`). Hàm `tenancy.seed_login_config` (migration `0003`) là lối hẹp duy nhất cho `unilib_worker` ghi cấu hình đăng nhập lần đầu.
+
+## 7. Sức khoẻ, đo và log
+
+Mỗi dịch vụ (api, worker, web, admin, media-gateway) mở một **cổng ops** `OPS_PORT` (mặc định 9100), chỉ trong mạng nội bộ, không xác thực, không publish ra ngoài:
+
+| Đường | Ý nghĩa |
+|---|---|
+| `/healthz` | Còn sống (luôn 200). Không kiểm phụ thuộc |
+| `/readyz` | 200 hoặc 503 kèm trạng thái từng thành phần. api: PostgreSQL, S3, OpenSearch (chỉ cảnh báo, vì API tìm được bằng PostgreSQL); worker: PostgreSQL, S3, OpenSearch, ClamAV và việc nền (quá 3 chu kỳ chưa thành công thì 503); web, admin: API, Valkey; media-gateway: API, S3. Lưu 5 giây |
+| `/metrics` | Prometheus: `unilib_http_requests_total`, `unilib_http_request_duration_seconds` (nhãn là mẫu đường dẫn, không có người dùng hay chuỗi tìm kiếm), `unilib_job_runs_total`, `unilib_job_last_success_timestamp_seconds`, `unilib_dependency_up` |
+
+Log ra stdout, mỗi dòng một JSON (`ts`, `level`, `service`, `msg`; dòng chữ thường được gói lại), cắt 2 KB và che email, token, mật khẩu trong chuỗi kết nối. Ảnh còn **từ chối khởi động** khi `S3_ENDPOINT`, `CLAMD_HOST`, `API_URL`, `VALKEY_URL` thiếu hoặc trỏ về máy này (trừ `ALLOW_HTTP=1`, hoặc `OPS_ALLOW_LOOPBACK=<tên biến,...>`), liệt kê hết biến sai một lượt. Lệnh vận hành chạy bằng `node dist/<lệnh>.js` không nạp phần này.
+
+## 8. Bộ xử lý tệp (OCR, làm sạch PDF)
 
 Worker chạy mỗi tệp trong một container dùng một lần bằng `docker run`. Gắn `docker.sock` vào container worker tương đương cấp quyền root trên máy, nên **mặc định tắt** (`FILE_PROCESSOR_IMAGE` trống): tệp có mã chạy bị từ chối, tệp quét không có lớp chữ. Muốn bật: chạy worker ngoài container trên máy ảo (Node 22 và `pnpm deploy`), hoặc tách một máy xử lý riêng. Quyết định này cần anh Quyết chốt trước khi bật.
 
 ## Đã làm và chưa làm
 
-**Đã làm:** `Dockerfile` (api, web, admin, media-gateway, sip-bridge, tools), `.dockerignore`, `compose.prod.yaml`, `compose.thu.yaml`, `Caddyfile.mau`, `bien.mau`, `thu-dung.sh`, `dung-anh.sh`, `kiem-postgres.sh` (thử với PostgreSQL 17 và 18, tài khoản đủ và thiếu quyền).
+**Đã làm:** `unilib-admin` (init-secrets, tenant create/list/check/suspend/resume/close/activate/login-init/admin-add, proxy-config; 11 bài thử, thử với SeaweedFS thật và qua `thu-dung.sh`), migration `0003-seed-login-config`; `Dockerfile` (api, web, admin, media-gateway, sip-bridge, tools), `.dockerignore`, `compose.prod.yaml`, `compose.thu.yaml`, `Caddyfile.mau`, `bien.mau`, `thu-dung.sh`, `dung-anh.sh`, `kiem-postgres.sh` (thử với PostgreSQL 17 và 18, tài khoản đủ và thiếu quyền), `packages/ops` (cổng ops, log JSON, `*_FILE`, chặn cấu hình localhost; 14 bài thử; ngắt Valkey, OpenSearch, ClamAV trong compose cho `/readyz` đúng).
 
-**Chưa làm:** cổng `/readyz`, `/metrics`, log JSON, `*_FILE` (PR 2); `unilib-admin` (PR 3); bảng biến môi trường, `--day-du`, runbook (PR 4); TLS theo yêu cầu; đo trên tải thật; hiệu năng HDD; bộ xử lý tệp trong compose.
+**Chưa làm:** mẫu alert và dashboard Grafana, `trace_id` trong log, nhãn `tenant` của việc nền; `tenant delete` đủ các bước (xuất, `purge_tenant` hai người, dọn ngoài CSDL: hiện chỉ `tenant close`), `tenant rotate-s3`, dựng chỉ mục trống lúc tạo trường (chạy `node dist/worker.js --reindex <mã>`); bảng biến môi trường, `--day-du`, runbook (PR 4); TLS theo yêu cầu; đo trên tải thật; hiệu năng HDD; bộ xử lý tệp trong compose.
