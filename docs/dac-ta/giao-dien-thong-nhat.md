@@ -126,7 +126,7 @@ Chuyển động: chỉ làm mờ và trượt ≤ 150ms; `prefers-reduced-motio
 ## 8. Cách thực thi (để nhiều nhánh vẫn khớp)
 
 - `packages/ui` là gói mới, **mọi ứng dụng Next.js (web, admin, và platform nếu đợt C tạo) cùng dùng, không chép lại**; **do một nhánh G0 làm trước** (mục 9). Các nhánh tính năng khác không sửa gói này; thiếu component thì xin G0 hoặc thêm tệp mới `packages/ui/src/<tên>.tsx` + `.css` (tệp mới, không đụng tệp có sẵn) và báo người điều phối.
-- `scripts/kiem-giao-dien.mjs` (chạy trong `pnpm kiem-tra`): (1) chặn mã màu `#rgb` trong `apps/**/*.css|tsx` ngoài `packages/ui`; (2) chặn `font-size` ngoài thang; (3) mục menu thiếu `group`; (4) trang thiếu `loading.tsx`/`error.tsx` ở thư mục tuyến chính; (5) khoá i18n thiếu.
+- `scripts/kiem-giao-dien.mjs` (bước "Quy tắc giao diện" trong `pnpm kiem-tra`). **Lỗi:** mã màu `#rgb` trong CSS của web và admin; `loading.tsx` đặt ở tuyến có `redirect()` hay `notFound()` (làm 307 và 404 thành 200); ứng dụng thiếu `error.tsx` gốc. **Cảnh báo:** `font-size` ngoài thang (hiện 25 chỗ cũ, sửa khi chạm tới màn hình đó). Thiếu `group` ở menu thì `pnpm typecheck` báo. Khoá i18n thiếu: làm ở G1.
 - Bài thử axe chạy trên các màn hình mới; ảnh chụp 4 màn hình chuẩn (duyệt kho, tài liệu, danh sách admin, quầy) để người duyệt xem lại.
 - CSS tính năng cũ **không viết lại một lượt**: đổi màu cứng thành token ngay (cơ học, ít rủi ro), đổi cấu trúc khi chạm đến màn hình đó.
 
