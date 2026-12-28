@@ -46,7 +46,7 @@ export function RightsFields({ objectId, prefix }: { objectId: string; prefix: s
   const dirty = saved !== null && (uri.trim() !== saved.rightsUri || statement.trim() !== saved.statement);
 
   return (
-    <fieldset className="series">
+    <fieldset className="rights">
       <legend>Giấy phép công bố</legend>
       <Field id={`${prefix}-gp-dia-chi`} label="Địa chỉ giấy phép (Creative Commons…)" error={errors.rightsUri}
         hint="Ví dụ https://creativecommons.org/licenses/by/4.0/. Để trống nếu chưa có.">
