@@ -34,8 +34,8 @@ function record(name, state, note = '') {
   else {
     const mount = ['--rm', '-v', `${process.cwd()}:/repo:ro`, '-w', '/repo'];
     // Cờ đã thử với v8.30.1: `git` quét lịch sử, `dir` quét cây làm việc; --redact không in giá trị bí mật ra màn hình.
-    const history = run('docker', ['run', ...mount, GITLEAKS, 'git', '--no-banner', '--redact', '--exit-code', '1', '/repo']);
-    const tree = run('docker', ['run', ...mount, GITLEAKS, 'dir', '--no-banner', '--redact', '--exit-code', '1', '/repo']);
+    const history = run('docker', ['run', ...mount, GITLEAKS, 'git', '--no-banner', '--redact', '--config', '/repo/.gitleaks.toml', '--exit-code', '1', '/repo']);
+    const tree = run('docker', ['run', ...mount, GITLEAKS, 'dir', '--no-banner', '--redact', '--config', '/repo/.gitleaks.toml', '--exit-code', '1', '/repo']);
     for (const [name, r] of [['gitleaks (lịch sử git)', history], ['gitleaks (cây làm việc)', tree]]) {
       if (r.status === 0) record(name, 'đạt', 'không thấy bí mật');
       else { console.log(r.stdout || r.stderr); record(name, 'HỎNG'); }
