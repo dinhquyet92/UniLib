@@ -13,23 +13,23 @@
 .scan input { font-size: 20px; letter-spacing: .04em; }
 .scans { margin: 0 0 12px; padding: 0; list-style: none; }
 .scans li { padding: 10px 14px; border-left: 5px solid; margin-top: 6px; overflow-wrap: anywhere; }
-.scans li.ok { border-color: #1f5140; background: #eef6f2; }
-.scans li.no { border-color: #7a1f06; background: #fdf0ec; color: #7a1f06; }
-.scans li.late { border-color: #9a6b1f; background: #fbf3e3; }
-.scans li.hold { border-color: var(--primary); background: #f6eef0; }
+.scans li.ok { border-color: var(--ok-fg); background: var(--ok-bg); }
+.scans li.no { border-color: var(--bad-fg); background: var(--bad-bg); color: var(--bad-fg); }
+.scans li.late { border-color: var(--warn-edge); background: var(--warn-bg); }
+.scans li.hold { border-color: var(--primary); background: var(--p-soft); }
 .slip { display: block; margin-top: 6px; padding: 8px 12px; border: 2px dashed var(--primary); font-weight: 700; color: var(--primary); }
-tr.late td, tr.late th { background: #fdf0ec; }
+tr.late td, tr.late th { background: var(--bad-bg); }
 table.rules { min-width: 1400px; }
 table.rules input { min-width: 84px; padding: 6px 8px; }
 table.rules select { min-width: 160px; padding: 6px 8px; }
 .verdict-line { margin: 12px 0 0; font-weight: 600; }
-.ready-list .expired { color: #7a1f06; font-weight: 600; }
+.ready-list .expired { color: var(--bad-fg); font-weight: 600; }
 /* Mất mạng (docs/dac-ta/offline-desk.md) */
 .queue p { margin: 0; }
-.queue.waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 18px; padding: 14px 22px; background: #fbf3e3; border-left: 6px solid #9a6b1f; }
+.queue.waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-bottom: 18px; padding: 14px 22px; background: var(--warn-bg); border-left: 6px solid var(--warn-edge); }
 .queue.waiting p { flex: 1 1 320px; }
 .queue > .good { margin-bottom: 18px; }
-.attention { margin-bottom: 24px; padding: 18px 22px; border: 2px solid #7a1f06; border-radius: var(--radius); }
+.attention { margin-bottom: 24px; padding: 18px 22px; border: 2px solid var(--bad-fg); border-radius: var(--radius); }
 .attention .records { margin-top: 10px; }
 .work { margin-bottom: 18px; }
 .offline { max-width: 900px; margin: 0 auto; padding: 28px 24px 56px; }

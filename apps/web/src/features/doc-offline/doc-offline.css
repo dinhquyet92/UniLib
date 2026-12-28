@@ -10,9 +10,9 @@
 .offline-panel .code { font: 600 36px/1.2 var(--mono, ui-monospace, monospace); letter-spacing: .25em; padding: 12px 20px; border: 2px dashed var(--primary); border-radius: var(--radius); display: inline-block; }
 .offline-panel form, .offline-panel .inline { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .offline-panel label { display: grid; gap: 6px; font-weight: 600; }
-.offline-panel input[type=text], .offline-panel select { min-height: 46px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: #fff; }
+.offline-panel input[type=text], .offline-panel select { min-height: 46px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
 .offline-panel .check { display: flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 600; }
 .offline-panel .check input { width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
 .offline-panel .meter { width: 100%; height: 12px; accent-color: var(--primary); }
-.offline-panel .danger { border-color: #8f1d1d; color: #8f1d1d; }
-.offline-panel .bad { color: #8f1d1d; font-weight: 600; }
+.offline-panel .danger { border-color: var(--bad-fg); color: var(--bad-fg); }
+.offline-panel .bad { color: var(--bad-fg); font-weight: 600; }

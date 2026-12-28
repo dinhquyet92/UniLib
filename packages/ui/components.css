@@ -1,0 +1,18 @@
+/* Thành phần dùng chung, chỉ gồm những thứ mọi ứng dụng cần giống nhau (docs/dac-ta/giao-dien-thong-nhat.md, mục 4 và 6). */
+
+/* Đang tải: khung xương theo bố cục trang đích. */
+.skel { display: block; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface-3), var(--surface-2), var(--surface-3)); background-size: 200% 100%; animation: skel-move 1.4s linear infinite; }
+@keyframes skel-move { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+.skel-lines { display: flex; flex-direction: column; gap: 12px; }
+.skel-lines.grow { flex: 1; min-width: 0; }
+/* Danh sách khung xương không dùng lớp của danh sách thật, để bài thử đếm kết quả không đếm nhầm. */
+.skel-list { margin: 0; padding: 0; list-style: none; }
+.skel-list > li { display: flex; gap: 16px 22px; padding: 26px 0; border-top: 1px solid var(--line); }
+
+/* Trang lỗi, không thấy, rỗng. */
+.state { max-width: 640px; margin: 0 auto; padding: 56px 24px; }
+.state h1 { margin: 0 0 12px; }
+.state p { margin: 0 0 12px; }
+.state .code { color: var(--muted); font-size: var(--t-sm); }
+.state .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }

@@ -108,7 +108,7 @@ Mỗi mục `nav` ở `features/<tên>/feature.ts` khai `group` (đúng một m�
 
 | Trạng thái | Cách làm |
 |---|---|
-| Đang tải | `loading.tsx` cho mỗi nhóm đường dẫn, `Skeleton` **đúng bố cục trang đích**, `aria-busy`; không quay vòng tròn trơ |
+| Đang tải | `loading.tsx` + `Skeleton` **đúng bố cục trang đích**, `aria-busy`; không quay vòng tròn trơ. **Chỉ đặt ở tuyến không chuyển hướng và không trả 404/403 trước khi hiện nội dung** (tìm kiếm, danh sách, báo cáo). `loading.tsx` làm Next gửi mã 200 trước khi trang chạy, nên trang cần `redirect()` (chưa đăng nhập) hay `notFound()` (tài liệu không có, quan trọng với SEO) không được có: thử bằng `thu-cong-web.mjs` thấy ngay (307 thành 200). Với những trang đó dùng `Suspense` bên trong phần nội dung chậm |
 | Rỗng | `EmptyState`: một câu nói vì sao rỗng và một hành động kế tiếp |
 | Lỗi | `error.tsx` (`role="alert"`): câu không đổ lỗi, nút Tải lại, **mã lỗi** khớp nhật ký máy chủ; `not-found.tsx` có ô tìm; hết phiên giữ lại phần đang nhập |
 | Không có quyền | Giải thích thiếu vai trò nào và hỏi ai (không tiết lộ dữ liệu); không tự chuyển trang lặng lẽ |
