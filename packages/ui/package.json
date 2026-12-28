@@ -4,7 +4,11 @@
   "type": "module",
   "description": "Token và kiểu chung của mọi ứng dụng giao diện (docs/dac-ta/giao-dien-thong-nhat.md). Chỉ có CSS, không cần build.",
   "exports": {
-    "./tokens.css": "./tokens.css"
+    "./tokens.css": "./tokens.css",
+    "./components.css": "./components.css"
   },
-  "files": ["tokens.css"]
+  "files": [
+    "tokens.css",
+    "components.css"
+  ]
 }
