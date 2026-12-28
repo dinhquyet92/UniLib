@@ -27,13 +27,13 @@ fi
 mkdir -p "$tmp/bi-mat"; chmod 700 "$tmp/bi-mat"
 for f in content-kek-1.key content-cache-1.key; do head -c 32 /dev/urandom > "$tmp/bi-mat/$f"; done
 pgpw=$(rand 12); apw=$(rand 12); wpw=$(rand 12)
+printf 'postgres://thu_app:%s@postgres:5432/unilib' "$apw" > "$tmp/bi-mat/db-app-url"
+printf 'postgres://thu_worker:%s@postgres:5432/unilib' "$wpw" > "$tmp/bi-mat/db-worker-url"
+rand 24 > "$tmp/bi-mat/media-gateway-key"
 cat > "$tmp/bien.env" <<ENV
 UNILIB_TAG=dev
 DATA_DIR=$tmp/du-lieu
 SECRETS_DIR=$tmp/bi-mat
-APP_DATABASE_URL=postgres://thu_app:$apw@postgres:5432/unilib
-WORKER_DATABASE_URL=postgres://thu_worker:$wpw@postgres:5432/unilib
-MEDIA_GATEWAY_KEY=$(rand 24)
 POSTGRES_PASSWORD=$pgpw
 S3_ADMIN_KEY=$(rand 8)
 S3_ADMIN_SECRET=$(rand 16)
@@ -73,6 +73,17 @@ for sv in api media-gateway web admin; do
 done
 sleep 5
 if dc logs worker 2>&1 | grep -q "đang chạy"; then ok "worker đang chạy việc nền"; else bad "worker chưa chạy"; dc logs --tail 20 worker; fi
+
+echo "== cổng ops, log, metrics"
+for sv in api worker web admin media-gateway; do
+  c=$(dc ps -q $sv)
+  code=$(docker exec "$c" node -e "fetch('http://127.0.0.1:9100/readyz').then(async r=>{console.log(r.status+' '+await r.text());process.exit(0)})")
+  case "$code" in 200*) ok "$sv /readyz 200";; *) bad "$sv /readyz: $code";; esac
+  if docker logs "$c" 2>&1 | grep -v '^{' | grep -q .; then bad "$sv còn dòng log không phải JSON"; else ok "$sv log toàn JSON"; fi
+done
+docker exec "$(dc ps -q api)" node -e "fetch('http://127.0.0.1:9100/metrics').then(r=>r.text()).then(t=>{process.exit(/unilib_dependency_up/.test(t)&&/unilib_process_heap_bytes/.test(t)?0:1)})" \
+  && ok "api /metrics có số đo" || bad "api /metrics thiếu số đo"
+if docker inspect "$(dc ps -q api)" | grep -q "postgres://"; then bad "docker inspect lộ chuỗi kết nối"; else ok "docker inspect không có chuỗi kết nối"; fi
 
 echo "== bảo đảm ảnh"
 for sv in api worker web admin media-gateway; do

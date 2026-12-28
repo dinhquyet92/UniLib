@@ -52,19 +52,23 @@ RUN pnpm --filter @unilib/sip-bridge deploy --prod --legacy /out
 # Ảnh chạy: không root (UID cố định), không công cụ dựng.
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps
+# Nạp trước: log JSON, cổng ops (/healthz /readyz /metrics ở OPS_PORT, mặc định 9100), đọc bí mật từ *_FILE, từ chối cấu hình trỏ về máy này.
+ENV OPS_PORT=9100
 RUN groupadd --gid 10001 unilib && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin unilib
 WORKDIR /app
 USER 10001:10001
 
 FROM runtime AS api
+ENV OPS_SERVICE=api
 COPY --from=deploy-api --chown=0:0 /out/ /app/
-# Worker: node dist/worker.js. Lệnh vận hành: node dist/export.js, dist/ingest.js, dist/rewrap-keys.js.
+# Worker: node --import @unilib/ops/register dist/worker.js (OPS_SERVICE=worker, đặt ở compose). Lệnh vận hành: node dist/export.js, dist/ingest.js, dist/rewrap-keys.js.
 EXPOSE 3000
-CMD ["node", "dist/main.js"]
+CMD ["node", "--import", "@unilib/ops/register", "--import", "@unilib/telemetry/register", "dist/main.js"]
 
 FROM runtime AS media-gateway
+ENV OPS_SERVICE=media-gateway
 COPY --from=deploy-gateway --chown=0:0 /out/ /app/
-CMD ["node", "dist/main.js"]
+CMD ["node", "--import", "@unilib/ops/register", "--import", "@unilib/telemetry/register", "dist/main.js"]
 
 FROM runtime AS sip-bridge
 COPY --from=deploy-sip --chown=0:0 /out/ /app/
@@ -72,12 +76,14 @@ CMD ["node", "dist/main.js"]
 
 # Next.js cần ghi cache vào .next/cache: compose gắn tmpfs ở đó (hệ tệp gốc vẫn chỉ đọc).
 FROM runtime AS web
+ENV OPS_SERVICE=web
 COPY --from=deploy-web --chown=0:0 /out/ /app/
-CMD ["node_modules/.bin/next", "start"]
+CMD ["node", "--import", "@unilib/ops/register", "--import", "@unilib/telemetry/register", "node_modules/next/dist/bin/next", "start"]
 
 FROM runtime AS admin
+ENV OPS_SERVICE=admin
 COPY --from=deploy-admin --chown=0:0 /out/ /app/
-CMD ["node_modules/.bin/next", "start"]
+CMD ["node", "--import", "@unilib/ops/register", "--import", "@unilib/telemetry/register", "node_modules/next/dist/bin/next", "start"]
 
 # Công cụ vận hành: migrate, sao lưu (cần psql, pg_dump bản 18). Lấy từ ảnh PostgreSQL chính thức
 # thay vì apt (không phụ thuộc kho gói ngoài); chép Node từ ảnh Node.
