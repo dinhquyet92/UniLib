@@ -22,7 +22,7 @@ class RightsController {
       embargoUntil: rest.embargoUntil,
       /** Ngày hôm nay theo máy chủ (giờ Việt Nam), để trang tính số ngày còn lại mà không cần đồng hồ trình duyệt. */
       today: today(),
-      files: rest.files.map(({ objectId: __, ...file }) => file),
+      files: rest.files.map(({ objectId: __, mediaType: ___, ...file }) => file),
       // Yêu cầu bản sao chưa có (docs/dac-ta/repo-chuan.md, PR 5).
       requestable: false,
     };

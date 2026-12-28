@@ -53,7 +53,11 @@ export interface Listing {
   readonly after: { readonly at: string; readonly id: string } | null;
   /** Số bản ghi đã trả ở các trang trước. */
   readonly cursor: number;
+  /** Định dạng của cả danh sách: trang sau phải cùng định dạng với trang đầu. Thiếu là oai_dc. */
+  readonly prefix?: string;
 }
+
+export const DC_PREFIX = 'oai_dc';
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
 const SECOND = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
@@ -74,25 +78,29 @@ function moment(text: string | undefined, end: boolean): string | null {
   return new Date(new Date(text).getTime() + (end ? (DAY.test(text) ? 86_400_000 : 1_000) : 0)).toISOString();
 }
 
-export function newListing({ from, until, set }: Readonly<Record<string, string>>): Listing {
+export function newListing({ from, until, set, metadataPrefix }: Readonly<Record<string, string>>): Listing {
   if (from && until && from.length !== until.length) throw new OaiError('badArgument', 'from và until phải cùng dạng');
-  const listing = { from: moment(from, false), until: moment(until, true), set: set ?? null, after: null, cursor: 0 };
+  const listing = { from: moment(from, false), until: moment(until, true), set: set ?? null, after: null, cursor: 0, prefix: metadataPrefix ?? DC_PREFIX };
   if (listing.from && listing.until && listing.from >= listing.until) throw new OaiError('badArgument', 'from phải trước until');
   return listing;
 }
 
-/** Vị trí cuối cùng nằm ngay trong token: máy chủ không nhớ gì, nên token không bao giờ hết hạn. */
-export const tokenOf = ({ from, until, set, after, cursor }: Listing) =>
-  Buffer.from(JSON.stringify([from, until, set, after?.at, after?.id, cursor])).toString('base64url');
+/**
+ * Vị trí cuối cùng nằm ngay trong token: máy chủ không nhớ gì, nên token không bao giờ hết hạn. Định dạng oai_dc không có
+ * phần tử thứ bảy, nên token của oai_dc vẫn y như trước và token cũ vẫn đọc được (mặc định oai_dc).
+ */
+export const tokenOf = ({ from, until, set, after, cursor, prefix }: Listing) =>
+  Buffer.from(JSON.stringify([from, until, set, after?.at, after?.id, cursor, ...(prefix === undefined || prefix === DC_PREFIX ? [] : [prefix])])).toString('base64url');
 
 export function readToken(token: string): Listing {
   const time = (value: unknown) => value === null || (typeof value === 'string' && real(value) && value.length === 24);
   try {
     const [from, until, set, at, id, cursor, ...more] = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    const prefix = more.length === 0 ? DC_PREFIX : more[0]; // token cũ không có phần tử này: oai_dc
     if (
-      more.length === 0 && time(from) && time(until) && (set === null || typeof set === 'string') && typeof at === 'string' && MICRO.test(at)
+      more.length <= 1 && typeof prefix === 'string' && /^[\w.-]{1,40}$/.test(prefix) && time(from) && time(until) && (set === null || typeof set === 'string') && typeof at === 'string' && MICRO.test(at)
       && real(at) && typeof id === 'string' && UUID.test(id) && Number.isSafeInteger(cursor) && cursor > 0
-    ) return { from, until, set, after: { at, id }, cursor };
+    ) return { from, until, set, after: { at, id }, cursor, ...(more.length === 0 ? {} : { prefix }) };
   } catch { /* không phải token của mình */ }
   throw new OaiError('badResumptionToken', 'resumptionToken không đúng');
 }

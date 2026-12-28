@@ -34,7 +34,7 @@ class WellKnownController {
         // Hai giao diện này ở tên miền kho, nên kèm địa chỉ đầy đủ.
         ...(site && {
           dspace: { version: '7', path: '/server/api', url: `${site.server}/api` },
-          oai: { version: '2.0', path: '/server/oai/request', url: `${site.server}/oai/request`, metadataPrefixes: ['oai_dc'] },
+          oai: { version: '2.0', path: '/server/oai/request', url: `${site.server}/oai/request`, metadataPrefixes: ['oai_dc', 'oai_openaire'] },
         }),
       },
     };

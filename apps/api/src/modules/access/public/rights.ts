@@ -58,6 +58,8 @@ export interface LicenceView {
 export interface FileRights {
   readonly objectId: string;
   readonly label: string;
+  /** Kiểu của bản đọc đã quét sạch; null: chưa có tệp nào dùng được. */
+  readonly mediaType: string | null;
   readonly status: AccessState;
   /** Chỉ khi status = 'embargoed'. */
   readonly embargoUntil: string | null;
@@ -104,9 +106,15 @@ export class AccessStatus {
           LEFT JOIN access.licence_rights r ON (r.tenant_id, r.licence_id) = (l.tenant_id, l.id)
          WHERE p.digital_object_id = ANY (${objects.map(({ object }) => object.id)}::uuid[])`)).map(({ objectId, ...licence }) => [objectId, licence]));
 
+      const media = new Map((objects.length === 0 ? [] : await tx.query<{ objectId: string; mediaType: string }>(sql`
+        SELECT DISTINCT ON (digital_object_id) digital_object_id AS "objectId", media_type AS "mediaType"
+          FROM repository.file
+         WHERE digital_object_id = ANY (${objects.map(({ object }) => object.id)}::uuid[]) AND role = 'reading' AND scan_status = 'clean'
+         ORDER BY digital_object_id, version DESC`)).map(({ objectId, mediaType }) => [objectId, mediaType]));
+
       return new Map(ids.map((instanceId) => {
         const files = objects.filter(({ object }) => object.instanceId === instanceId).map(({ object, state }): FileRights => ({
-          objectId: object.id, label: object.label, status: state,
+          objectId: object.id, label: object.label, mediaType: media.get(object.id) ?? null, status: state,
           embargoUntil: state === 'embargoed' ? object.embargoUntil : null, licence: licences.get(object.id) ?? null,
         }));
         const best = [...files].sort((a, b) => OPENNESS.indexOf(a.status) - OPENNESS.indexOf(b.status)
