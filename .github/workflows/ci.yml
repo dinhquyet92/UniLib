@@ -54,7 +54,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20 # chạy bình thường 8 đến 8,5 phút; 10 phút từng bị huỷ khi runner chậm
     services:
       postgres:
         image: postgres:18
