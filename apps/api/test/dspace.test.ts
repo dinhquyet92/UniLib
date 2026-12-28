@@ -563,5 +563,5 @@ it('/.well-known/unilib giới thiệu hai giao diện, chỉ khi trường đã
   expect((await get(a, interfaces.dspace.path)).statusCode).toBe(200);
   expect((await get(a, `${interfaces.oai.path}?verb=Identify`)).statusCode).toBe(200);
   const none = (await app.inject({ url: '/.well-known/unilib', headers: { host: empty.host } })).json();
-  expect(Object.keys(none.interfaces)).toEqual(['api', 'search']);
+  expect(Object.keys(none.interfaces)).toEqual(['api', 'search', 'openapi', 'webhook']); // openapi và webhook chỉ thêm (đợt D); dspace và oai vẫn không có
 });

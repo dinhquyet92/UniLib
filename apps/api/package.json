@@ -1,5 +1,6 @@
 {
   "name": "@unilib/api",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -32,6 +33,7 @@
     "@types/pg": "^8.23.1",
     "@types/smtp-server": "^3.5.13",
     "@unilib/ai-eval": "workspace:*",
+    "@unilib/sdk": "workspace:*",
     "@unilib/test-idp": "workspace:*",
     "smtp-server": "^3.22.0",
     "typescript": "^7.0.2",
