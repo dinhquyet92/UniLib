@@ -1,0 +1,17 @@
+# CHỈ ĐỂ THỬ trên một máy: thêm PostgreSQL một nút, không HA, không sao lưu. Thật thì PostgreSQL ở máy khác.
+#   docker compose --env-file bien.env -f compose.prod.yaml -f compose.thu.yaml up -d
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?khai POSTGRES_PASSWORD}
+    volumes: ["pg-data:/var/lib/postgresql"]
+    networks: [noi-bo]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 30
+volumes:
+  pg-data:
