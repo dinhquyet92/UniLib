@@ -33,6 +33,7 @@ printf 'postgres://thu_worker:%s@postgres:5432/unilib' "$wpw" > "$tmp/bi-mat/db-
 rand 24 > "$tmp/bi-mat/media-gateway-key"
 cat > "$tmp/bien.env" <<ENV
 UNILIB_TAG=dev
+DATABASE_TLS=off
 DATA_DIR=$tmp/du-lieu
 SECRETS_DIR=$tmp/bi-mat
 POSTGRES_PASSWORD=$pgpw

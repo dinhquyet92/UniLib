@@ -33,7 +33,7 @@ Không dựng ảnh trên máy ảo chạy thật: bước dựng cần vài GB 
 
 Việc nhờ quản trị máy PostgreSQL: tạo CSDL `unilib` (chủ là tài khoản cài đặt), cho phép địa chỉ máy ảo trong `pg_hba.conf` bằng `hostssl`, đưa tệp CA cho UniLib, mở cổng 5432 từ máy ảo.
 
-Chuỗi kết nối có TLS nằm ở hai tệp trong `SECRETS_DIR`: `db-app-url` (tài khoản thuộc `unilib_app`) và `db-worker-url` (thuộc `unilib_worker`), kèm tệp CA `pg-ca.pem`; xem `bien.mau`. Ứng dụng đọc qua `DATABASE_URL_FILE`, nên mật khẩu không nằm trong `bien.env` hay `docker inspect`.
+Chuỗi kết nối nằm ở hai tệp trong `SECRETS_DIR`: `db-app-url` (tài khoản thuộc `unilib_app`) và `db-worker-url` (thuộc `unilib_worker`); ứng dụng đọc qua `DATABASE_URL_FILE`, nên mật khẩu không nằm trong `bien.env` hay `docker inspect`. TLS đặt bằng `DATABASE_TLS=verify` (mặc định của compose; tham số `sslmode` trong chuỗi bị bỏ qua) và tệp CA `pg-ca.pem` ở cùng thư mục (`DATABASE_CA_FILE`); `off` chỉ để thử. `PLATFORM_DATABASE_URL` của `unilib-admin` thì dùng `?sslmode=verify-full&sslrootcert=<tệp>` trong chuỗi.
 
 Sao lưu và migrate qua mạng: chạy ảnh `tools` trên máy ảo, đặt `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`; xem [`ops/backup`](../../ops/backup/README.md) và [migration](../database/migrations/README.md). Bản sao lưu chạy ở máy PostgreSQL (pgBackRest hoặc tương đương) là việc của nơi quản trị máy đó; ngoài ra phải sao lưu `SECRETS_DIR` và `DATA_DIR` của máy ảo (không có khoá bọc thì ảnh trang đã mã hoá không đọc lại được).
 

@@ -47,6 +47,8 @@ services:
       PORT: "3000"
       # Chuỗi kết nối nằm ở SECRETS_DIR/db-app-url (tài khoản thuộc unilib_app), không ở biến môi trường.
       DATABASE_URL_FILE: /run/secrets/unilib/db-app-url
+      DATABASE_TLS: ${DATABASE_TLS:-verify}                    # verify: mã hoá và kiểm chứng chỉ lẫn tên máy; off chỉ để thử
+      DATABASE_CA_FILE: /run/secrets/unilib/pg-ca.pem
       DATABASE_POOL_MAX: ${API_POOL_MAX:-10}
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
@@ -71,6 +73,8 @@ services:
     environment:
       <<: *chung
       DATABASE_URL_FILE: /run/secrets/unilib/db-worker-url   # tài khoản thuộc unilib_worker
+      DATABASE_TLS: ${DATABASE_TLS:-verify}
+      DATABASE_CA_FILE: /run/secrets/unilib/pg-ca.pem
       OPS_SERVICE: worker
       DATABASE_POOL_MAX: ${WORKER_POOL_MAX:-5}
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
