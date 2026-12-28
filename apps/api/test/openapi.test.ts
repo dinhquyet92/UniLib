@@ -51,8 +51,8 @@ describe('/v1/openapi.json', () => {
     const spec = (await get('/v1/openapi.json')).json();
     const routes = Object.entries<Record<string, unknown>>(spec.paths).flatMap(([path, verbs]) => Object.keys(verbs).map((verb) => `${verb.toUpperCase()} ${path}`));
     expect(routes.sort()).toEqual([
-      'GET /.well-known/unilib', 'GET /v1/instances', 'GET /v1/instances/{id}', 'GET /v1/instances/{id}/cite',
-      'GET /v1/search', 'GET /v1/search/suggest',
+      'GET /.well-known/unilib', 'GET /v1/bookings', 'GET /v1/instances', 'GET /v1/instances/changes', 'GET /v1/instances/{id}',
+      'GET /v1/instances/{id}/cite', 'GET /v1/patrons/{code}/holds', 'GET /v1/patrons/{code}/loans', 'GET /v1/search', 'GET /v1/search/suggest',
     ]);
     for (const path of Object.keys(spec.paths)) expect(path).not.toMatch(/cataloging|circulation|settings|admin|machine/);
   });
