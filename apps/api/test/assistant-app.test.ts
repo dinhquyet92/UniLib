@@ -199,4 +199,23 @@ describe('Cờ cho phép AI trên giấy phép', () => {
     expect(await allowed()).toBe(false);
     expect((await save({ allowAi: 'co' })).status).toBe(422);
   }, 30_000);
+
+  it('Cờ đọc offline: không gửi thì là không, lưu được, gửi sai thì báo lỗi', async () => {
+    const cataloger = await grant(await world.person(school, []), 'cataloger');
+    const doc = await world.doc(school, [], 'Đặt đọc offline', ['Nội dung.'], { allowAi: false });
+    const policy = { level: 'read_online', licenceName: 'HĐ 02', basis: 'publisher_contract', validFrom: '2020-01-01' };
+    const save = async (extra: object) => {
+      const [{ version }] = (await admin.query('SELECT version FROM access.policy WHERE digital_object_id = $1', [doc.objectId])).rows;
+      return call(cataloger, 'PUT', `/v1/cataloging/digital-objects/${doc.objectId}/policy`, { version, label: 'Toàn văn', policy: { ...policy, ...extra } }, school, 'admin');
+    };
+    const stored = () => world.one<boolean>(`SELECT offline_allowed FROM access.policy WHERE digital_object_id = $1`, doc.objectId);
+
+    const on = await save({ offlineAllowed: true });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.body.documents[0].policy.settings.offlineAllowed).toBe(true);
+    expect(await stored()).toBe(true);
+    await save({});
+    expect(await stored()).toBe(false);
+    expect((await save({ offlineAllowed: 'co' })).status).toBe(422);
+  }, 30_000);
 });

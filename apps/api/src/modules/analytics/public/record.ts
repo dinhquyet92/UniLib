@@ -16,9 +16,9 @@ export interface UsageEvent {
 export class Analytics {
   constructor(@Inject(Database) private readonly db: Database) {}
 
-  async record({ name }: UsageEvent): Promise<void> {
+  async record({ name }: UsageEvent, count = 1): Promise<void> {
     await this.db.transaction((tx) => tx.query(sql`
-      INSERT INTO analytics.usage_daily AS u (day, name, count) VALUES (${today()}, ${name}, 1)
-      ON CONFLICT (tenant_id, day, name) DO UPDATE SET count = u.count + 1`));
+      INSERT INTO analytics.usage_daily AS u (day, name, count) VALUES (${today()}, ${name}, ${count})
+      ON CONFLICT (tenant_id, day, name) DO UPDATE SET count = u.count + EXCLUDED.count`));
   }
 }

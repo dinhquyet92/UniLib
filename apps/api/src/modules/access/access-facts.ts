@@ -8,6 +8,8 @@ export interface DigitalObject extends Resource {
   readonly label: string;
   readonly title: string;
   readonly visibility: 'public' | 'staff' | 'withdrawn';
+  /** Cho phép lưu đệm mã hoá trên máy bạn đọc (docs/dac-ta/doc-offline.md). */
+  readonly offlineAllowed: boolean;
 }
 
 interface Row extends Omit<DigitalObject, 'published' | 'copies'> {
@@ -32,7 +34,7 @@ export async function loadObjects(
            lower(l.valid)::text AS "licenceFrom", upper(l.valid)::text AS "licenceUntil",
            p.embargo_until::text AS "embargoUntil",
            p.affiliations, p.course_ids AS "courseIds",
-           coalesce(p.onsite_only, false) AS "onsiteOnly", coalesce(l.allow_download, false) AS "allowDownload",
+           coalesce(p.onsite_only, false) AS "onsiteOnly", coalesce(p.offline_allowed, false) AS "offlineAllowed", coalesce(l.allow_download, false) AS "allowDownload",
            l.concurrent_limit AS "limit", loans."inUse", loans.mine,
            -- Đọc thử khi duyệt: người hướng dẫn lúc chờ họ; thủ thư kho số lúc chờ thư viện, sau khi bấm "Đọc thử".
            EXISTS (SELECT FROM repository.submission s

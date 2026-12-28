@@ -35,3 +35,23 @@ SELECT person_id, o.instance_id, now() + interval '1 hour'
  CROSS JOIN (SELECT instance_id FROM repository.digital_object WHERE id = '00000000-0000-0000-0000-0000000000d1') o;
 SELECT pg_temp.must_fail('Mỗi người một giấy phép đọc thử cho một biểu ghi', $q$
   INSERT INTO access.review_grant SELECT * FROM access.review_grant $q$, '23505');
+
+-- Đọc offline: sổ thiết bị
+INSERT INTO access.reader_device (id, person_id, name, public_key, is_primary) VALUES
+  ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000001', 'laptop', '{"kty":"EC"}', true);
+SELECT pg_temp.must_fail('Mỗi người chỉ có một máy chính còn hiệu lực', $q$
+  INSERT INTO access.reader_device (person_id, name, public_key, is_primary)
+  VALUES ('00000000-0000-0000-0000-000000000001', 'may2', '{"kty":"EC"}', true) $q$, '23505');
+UPDATE access.reader_device SET revoked_at = now(), revoked_by = 'self' WHERE id = '00000000-0000-0000-0000-0000000000e1';
+INSERT INTO access.reader_device (person_id, name, public_key, is_primary)
+VALUES ('00000000-0000-0000-0000-000000000001', 'may2', '{"kty":"EC"}', true);
+SELECT pg_temp.must_be('Máy chính đã thu hồi thì máy mới lên được máy chính',
+  (SELECT count(*) FROM access.reader_device WHERE person_id = '00000000-0000-0000-0000-000000000001' AND is_primary AND revoked_at IS NULL) = 1);
+SELECT pg_temp.must_fail('Thu hồi phải kèm lý do', $q$
+  UPDATE access.reader_device SET revoked_at = now() WHERE name = 'may2' $q$, '23514');
+SELECT pg_temp.must_fail('Yêu cầu thêm máy phải có mã duyệt', $q$
+  INSERT INTO access.device_request (person_id, kind, device_name, public_key, expires_at)
+  VALUES ('00000000-0000-0000-0000-000000000001', 'add', 'x', '{}', now()) $q$, '23514');
+SELECT pg_temp.must_fail('Yêu cầu đặt lại phải có thời điểm hiệu lực', $q$
+  INSERT INTO access.device_request (person_id, kind, device_name, public_key, expires_at)
+  VALUES ('00000000-0000-0000-0000-000000000001', 'reset', 'x', '{}', now()) $q$, '23514');

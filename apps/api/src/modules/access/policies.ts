@@ -48,8 +48,8 @@ export class Policies {
     await this.db.transaction(async (tx) => {
       const licence = await insertLicence(tx, settings);
       await tx.query(sql`
-        INSERT INTO access.policy (digital_object_id, licence_id, level, affiliations, onsite_only, embargo_until)
-        VALUES (${objectId}, ${licence}, ${settings.level}, ${settings.affiliations}, ${settings.onsiteOnly}, ${settings.embargoUntil})`);
+        INSERT INTO access.policy (digital_object_id, licence_id, level, affiliations, onsite_only, embargo_until, offline_allowed)
+        VALUES (${objectId}, ${licence}, ${settings.level}, ${settings.affiliations}, ${settings.onsiteOnly}, ${settings.embargoUntil}, ${settings.offlineAllowed})`);
     });
   }
 
@@ -80,7 +80,8 @@ export class Policies {
       await tx.query(sql`
         UPDATE access.policy
            SET licence_id = ${licence}, level = ${settings.level}, affiliations = ${settings.affiliations},
-               onsite_only = ${settings.onsiteOnly}, embargo_until = ${settings.embargoUntil}, version = version + 1
+               onsite_only = ${settings.onsiteOnly}, embargo_until = ${settings.embargoUntil}, offline_allowed = ${settings.offlineAllowed},
+               version = version + 1
          WHERE digital_object_id = ${objectId}`);
       return changes;
     });
@@ -121,7 +122,7 @@ async function load(tx: Tx, by: { instanceId: string } | { objectId: string }, l
     SELECT p.digital_object_id AS "objectId", p.licence_id AS "licenceId", p.version, cardinality(p.course_ids) AS courses,
            p.level, l.name AS "licenceName", l.basis, l.allow_download AS "allowDownload", l.concurrent_limit AS "concurrentLimit",
            lower(l.valid)::text AS "validFrom", upper(l.valid)::text AS "validUntil", p.affiliations,
-           p.onsite_only AS "onsiteOnly", p.embargo_until::text AS "embargoUntil", l.allow_ai AS "allowAi"
+           p.onsite_only AS "onsiteOnly", p.embargo_until::text AS "embargoUntil", l.allow_ai AS "allowAi", p.offline_allowed AS "offlineAllowed"
       FROM access.policy p
       JOIN access.licence l ON (l.tenant_id, l.id) = (p.tenant_id, p.licence_id)
       JOIN repository.digital_object o ON (o.tenant_id, o.id) = (p.tenant_id, p.digital_object_id)

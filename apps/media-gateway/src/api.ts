@@ -20,6 +20,8 @@ export interface PageGrant {
   readonly protected: true;
   readonly slug: string;
   readonly tenantId: string;
+  /** null: khách đọc tài liệu mở; tài liệu được bảo vệ luôn có người đọc, nhưng kiểu này chung cho mọi trang. */
+  readonly personId: string | null;
   readonly fileId: string;
   readonly key: string;
   readonly width: number;
@@ -31,13 +33,29 @@ export interface PageGrant {
   readonly delayMs: number;
 }
 
+/** Mở khoá đệm: API đã kiểm quyền đọc, thiết bị đã đăng ký và chữ ký trên thử thách. */
+export type CacheGrant =
+  | {
+      readonly ok: true;
+      readonly cache: true;
+      readonly tenantId: string;
+      readonly personId: string;
+      readonly fileId: string;
+      readonly deviceId: string;
+      readonly nextSeq: number;
+      readonly maxMb: number;
+    }
+  | { readonly ok: false; readonly status: number; readonly reason: string; readonly retryAfter?: number };
+
 export interface GrantRequest {
   readonly ticket: string;
   readonly device: string;
-  readonly purpose: 'open' | 'content' | 'download' | 'page';
+  readonly purpose: 'open' | 'content' | 'download' | 'page' | 'cache_unlock';
   readonly bytes: number;
   /** Số trang (từ 1), chỉ khi purpose là 'page'. */
   readonly page?: number;
+  /** Chỉ khi purpose là 'cache_unlock'. */
+  readonly unlock?: { readonly deviceId: string; readonly nonce: string; readonly seq: number; readonly sig: string };
 }
 
 const ORIGINS_MS = 60_000;
@@ -51,10 +69,10 @@ export class Api {
     this.base = new URL(url);
   }
 
-  async grant(host: string, request: GrantRequest): Promise<Grant | PageGrant> {
+  async grant(host: string, request: GrantRequest): Promise<Grant | PageGrant | CacheGrant> {
     const reply = await this.call(host, '/v1/media/grant', request);
     if (reply.status !== 200) throw new Error(`API trả về ${reply.status} khi hỏi quyền`);
-    return reply.body as Grant | PageGrant;
+    return reply.body as Grant | PageGrant | CacheGrant;
   }
 
   /** Tệp mở, không cần vé. */

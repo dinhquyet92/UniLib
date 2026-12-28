@@ -21,6 +21,8 @@ export interface PolicySettings {
   readonly embargoUntil: string | null;
   /** Giấy phép cho đưa nội dung vào trợ lý AI (access.licence.allow_ai). Không ghi là không. */
   readonly allowAi: boolean;
+  /** Cho bạn đọc lưu đệm mã hoá trên máy để đọc lại nhanh (docs/dac-ta/doc-offline.md). Chỉ có tác dụng với tài liệu không cho tải. */
+  readonly offlineAllowed: boolean;
 }
 export type PolicyErrors = Partial<Record<keyof PolicySettings, string>>;
 
@@ -69,7 +71,7 @@ export function parsePolicy(raw: unknown, today: string): { settings: PolicySett
     // Danh sách rỗng không được lặng lẽ thành "mọi nhóm" hay "không ai".
     if (!affiliations.length || chosen.some((item) => !GROUPS.includes(item as never))) errors.affiliations = 'Hãy chọn ít nhất một nhóm trong danh sách';
   }
-  for (const key of ['allowDownload', 'onsiteOnly', 'allowAi'] as const) {
+  for (const key of ['allowDownload', 'onsiteOnly', 'allowAi', 'offlineAllowed'] as const) {
     if (input[key] !== undefined && typeof input[key] !== 'boolean') errors[key] = 'Hãy chọn có hoặc không';
   }
   if (Object.keys(errors).length) return { errors };
@@ -77,7 +79,7 @@ export function parsePolicy(raw: unknown, today: string): { settings: PolicySett
     settings: {
       level, licenceName, basis: input.basis as string, allowDownload: input.allowDownload === true,
       concurrentLimit: limit as number | null, validFrom, validUntil, affiliations, onsiteOnly: input.onsiteOnly === true, embargoUntil,
-      allowAi: input.allowAi === true,
+      allowAi: input.allowAi === true, offlineAllowed: input.offlineAllowed === true,
     },
   };
 }

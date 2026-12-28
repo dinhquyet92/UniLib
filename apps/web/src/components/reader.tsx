@@ -105,7 +105,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
       setNotice(null);
       setStop(reason);
     };
-    const session = new ReadingSession(id, {
+    const session = new ReadingSession(id, title, {
       stop: fail,
       notice: (text) => !signal.aborted && setNotice(text),
       renewed: () => session.reading?.watermark && setMark(watermark(session.watermarkCode)),
