@@ -2,6 +2,8 @@
 
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ReaderNotes } from '../features/ghi-chu/reader-notes';
+import { area, type Lang } from '../i18n';
+import { docText } from '../i18n/areas/doc';
 import { usage } from '../lib/reading';
 import { beacon, type OutlineItem, type ReadingSession, Stopped, TextUnavailable } from '../lib/reading-session';
 import { Icon, type InText, TextHits } from './reader-parts';
@@ -12,6 +14,7 @@ import { Icon, type InText, TextHits } from './reader-parts';
  * thả và menu chuột phải) chỉ là lớp phụ; chỗ chặn thật nằm ở cổng media.
  */
 interface Props {
+  readonly lang: Lang;
   /** Phiên do `Reader` đã mở; vòng đời (đóng, gia hạn, dừng) vẫn do `Reader` giữ. */
   readonly session: ReadingSession;
   readonly id: string;
@@ -33,7 +36,10 @@ const MAX_TEXTS = 6;
 type Panel = 'contents' | 'find' | 'notes' | null;
 type Words = { page: number; state: 'loading' | 'ok' | 'busy' | 'failed'; text: string };
 
-export function PageReader({ session, id, title, label, back, page: savedPage, notes = false, notice, lookFor = null }: Props) {
+export function PageReader({ lang, session, id, title, label, back, page: savedPage, notes = false, notice, lookFor = null }: Props) {
+  const text = area(lang, docText);
+  const t = text.bar;
+  const p = text.paged;
   const total = session.pages;
   const start = Math.min(Math.max(savedPage ?? 1, 1), total);
   const box = useRef<HTMLDivElement>(null);
@@ -74,8 +80,8 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
     // Nhảy tức thì, không cuộn mượt: cuộn mượt lướt qua các trang giữa và khiến chúng bị tải.
     cells.current[n - 1]?.scrollIntoView({ block: 'start', behavior: 'auto' });
     setPage(n);
-    setSaid(`Trang ${n} trên ${total}`);
-  }, [total]);
+    setSaid(t.pageOf(n, total));
+  }, [total, t]);
 
   // Bố cục dựng sẵn từ kích thước trang nên chiều cao đúng ngay từ đầu, kể cả khi ảnh chưa tới.
   useEffect(() => {
@@ -139,14 +145,14 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
       if (mine.urls.has(n) || mine.pending.has(n)) continue;
       const request = new AbortController();
       mine.pending.set(n, request);
-      if (n === mine.current) setSaid(`Đang tải trang ${n}`);
+      if (n === mine.current) setSaid(p.loadingPage(n));
       session.page(n, request.signal).then(
         (blob) => {
           if (request.signal.aborted) return;
           mine.pending.delete(n);
           mine.urls.set(n, URL.createObjectURL(blob));
           setUrls(new Map(mine.urls));
-          if (n === mine.current) setSaid(`Đã tải trang ${n}`);
+          if (n === mine.current) setSaid(p.loadedPage(n));
         },
         (error: unknown) => {
           mine.pending.delete(n);
@@ -154,7 +160,7 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
         },
       );
     }
-  }, [center, total, session]);
+  }, [center, total, session, p]);
 
   // Huỷ trình đọc: dừng mọi lần tải và nhả mọi ảnh.
   useEffect(() => {
@@ -236,7 +242,7 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
     const at = ZOOMS.indexOf(zoom);
     const next = direction === 0 ? 100 : ZOOMS[Math.min(Math.max(at + direction, 0), ZOOMS.length - 1)] ?? 100;
     setZoom(next);
-    setSaid(`Cỡ ${next} phần trăm`);
+    setSaid(t.zoomSaid(next));
   };
   const pageKeys = (event: KeyboardEvent) => {
     if (event.altKey || (event.shiftKey && event.key !== '+')) return;
@@ -268,19 +274,19 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
   return (
     <div className={night ? 'reader night paged' : 'reader paged'}>
       <div className="reader-bar" role="banner">
-        <a className="tool" href={back} aria-label="Về trang tài liệu" title="Về trang tài liệu"><Icon name="back" /></a>
+        <a className="tool" href={back} aria-label={t.back} title={t.back}><Icon name="back" /></a>
         <div className="reader-title">
           <h1>{title}</h1>
-          <span>{label}{session.reading?.copies && ` · ${usage(session.reading.copies)}`}</span>
+          <span>{label}{session.reading?.copies && ` · ${usage(session.reading.copies, lang)}`}</span>
         </div>
-        <button ref={contentsButton} className="tool" type="button" onClick={() => toggle('contents')} aria-expanded={panel === 'contents'} aria-label="Mục lục" title="Mục lục"><Icon name="contents" /></button>
-        <button className="tool" type="button" onClick={() => toggle('find')} aria-expanded={panel === 'find'} aria-label="Tìm trong tài liệu" title="Tìm trong tài liệu (Ctrl+F)"><Icon name="find" /></button>
+        <button ref={contentsButton} className="tool" type="button" onClick={() => toggle('contents')} aria-expanded={panel === 'contents'} aria-label={t.contents} title={t.contents}><Icon name="contents" /></button>
+        <button className="tool" type="button" onClick={() => toggle('find')} aria-expanded={panel === 'find'} aria-label={t.find} title={t.findTitle}><Icon name="find" /></button>
         {notes && (
-          <button className="tool" type="button" onClick={() => toggle('notes')} aria-expanded={panel === 'notes'} aria-label="Ghi chú" title="Ghi chú"><Icon name="note" /></button>
+          <button className="tool" type="button" onClick={() => toggle('notes')} aria-expanded={panel === 'notes'} aria-label={t.notes} title={t.notes}><Icon name="note" /></button>
         )}
-        <button className="tool" type="button" aria-pressed={reading} onClick={() => setReading(!reading)} aria-label="Chế độ văn bản" title="Chế độ văn bản: đọc chữ của trang đang xem"><Icon name="text" /></button>
+        <button className="tool" type="button" aria-pressed={reading} onClick={() => setReading(!reading)} aria-label={p.textMode} title={p.textModeTitle}><Icon name="text" /></button>
         <button
-          className="tool" type="button" aria-pressed={night} aria-label="Nền tối" title="Nền tối"
+          className="tool" type="button" aria-pressed={night} aria-label={t.night} title={t.night}
           onClick={() => {
             localStorage.setItem('nen-toi', night ? '0' : '1');
             setNight(!night);
@@ -298,7 +304,7 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
           onKeyDown={(event) => event.key === 'Escape' && closePanel()}
         >
           <input
-            ref={findInput} type="search" value={query} aria-label="Tìm trong tài liệu" placeholder="Tìm trong tài liệu" autoComplete="off" enterKeyHint="search"
+            ref={findInput} type="search" value={query} aria-label={t.find} placeholder={t.find} autoComplete="off" enterKeyHint="search"
             onChange={(event) => {
               setQuery(event.target.value);
               clearTimeout(textTimer.current);
@@ -306,21 +312,21 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
               textTimer.current = setTimeout(() => void searchText(event.target.value), 600); // tìm trên máy chủ khi ngừng gõ
             }}
           />
-          <span role="status">{!inText ? '' : inText.result === 'searching' ? 'Đang tìm' : typeof inText.result === 'object' ? `${inText.result.total} trang` : ''}</span>
-          <button className="tool" type="submit" aria-label="Tìm"><Icon name="find" /></button>
-          <button className="tool" type="button" onClick={closePanel} aria-label="Đóng tìm kiếm"><Icon name="close" /></button>
+          <span role="status">{!inText ? '' : inText.result === 'searching' ? t.searching : typeof inText.result === 'object' ? p.pages(inText.result.total) : ''}</span>
+          <button className="tool" type="submit" aria-label={p.search}><Icon name="find" /></button>
+          <button className="tool" type="button" onClick={closePanel} aria-label={t.closeFind}><Icon name="close" /></button>
         </form>
       )}
       <div className="reader-body">
         {panel === 'find' && inText && (
-          <nav className="reader-contents reader-hits" aria-label="Kết quả trong toàn văn" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+          <nav className="reader-contents reader-hits" aria-label={t.inTextResults} onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
-              <h2>Trong toàn văn</h2>
-              <button className="tool" type="button" onClick={() => setInText(null)} aria-label="Đóng kết quả trong toàn văn"><Icon name="close" /></button>
+              <h2>{t.inText}</h2>
+              <button className="tool" type="button" onClick={() => setInText(null)} aria-label={t.closeInText}><Icon name="close" /></button>
             </div>
-            <p>Kết quả chỉ tới mức trang; trang chưa tô sáng được chữ tìm thấy.</p>
+            <p>{p.hitsNote}</p>
             <TextHits
-              result={inText.result}
+              lang={lang} result={inText.result}
               go={(to) => {
                 go(to);
                 if (narrow()) setInText(null);
@@ -330,12 +336,12 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
           </nav>
         )}
         {panel === 'contents' && (
-          <nav className="reader-contents" aria-label="Mục lục" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+          <nav className="reader-contents" aria-label={t.contents} onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
-              <h2>Mục lục</h2>
-              <button className="tool" type="button" onClick={closePanel} aria-label="Đóng mục lục"><Icon name="close" /></button>
+              <h2>{t.contents}</h2>
+              <button className="tool" type="button" onClick={closePanel} aria-label={t.closeContents}><Icon name="close" /></button>
             </div>
-            {session.outline.length === 0 ? <p>Tệp này không có mục lục.</p> : (
+            {session.outline.length === 0 ? <p>{t.noContents}</p> : (
               <Entries
                 items={session.outline}
                 go={(to) => {
@@ -348,13 +354,13 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
           </nav>
         )}
         {panel === 'notes' && (
-          <nav className="reader-contents" aria-label="Ghi chú" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+          <nav className="reader-contents" aria-label={t.notes} onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
-              <h2>Ghi chú</h2>
-              <button className="tool" type="button" onClick={closePanel} aria-label="Đóng ghi chú"><Icon name="close" /></button>
+              <h2>{t.notes}</h2>
+              <button className="tool" type="button" onClick={closePanel} aria-label={t.closeNotes}><Icon name="close" /></button>
             </div>
             <ReaderNotes
-              objectId={id} page={page}
+              lang={lang} objectId={id} page={page}
               go={(to) => {
                 go(to);
                 if (narrow()) setPanel(null);
@@ -364,7 +370,7 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
         )}
         <main className="reader-view">
           <div
-            ref={box} className="reader-pages" tabIndex={0} role="document" aria-label="Nội dung tài liệu, từng trang là một ảnh"
+            ref={box} className="reader-pages" tabIndex={0} role="document" aria-label={p.content}
             onKeyDown={pageKeys} onContextMenu={(event) => event.preventDefault()} onDragStart={(event) => event.preventDefault()}
           >
             {session.sizes.map(([w, h], i) => (
@@ -374,9 +380,9 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
               >
                 {urls.get(i + 1) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={urls.get(i + 1)} alt={`Trang ${i + 1} trên ${total}`} draggable={false} width={w} height={h} />
+                  <img src={urls.get(i + 1)} alt={p.imageAlt(i + 1, total)} draggable={false} width={w} height={h} />
                 ) : (
-                  <span className="paged-wait" aria-hidden="true">Trang {i + 1}</span>
+                  <span className="paged-wait" aria-hidden="true">{p.wait(i + 1)}</span>
                 )}
               </div>
             ))}
@@ -384,20 +390,20 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
           {notice && <p className="reader-notice" role="alert">{notice}</p>}
         </main>
         {/* Vùng này có mặt suốt để trình đọc màn hình nhận thông báo khi nội dung đổi. */}
-        <section className={reading ? 'reader-text' : 'visually-hidden'} aria-live="polite" lang="vi" aria-label="Văn bản của trang đang xem">
+        <section className={reading ? 'reader-text' : 'visually-hidden'} aria-live="polite" lang="vi" aria-label={p.textRegion}>
           {reading && words && (
             <>
-              <h2>Trang {words.page} trên {total}</h2>
-              {words.state === 'loading' && <p>Đang lấy chữ của trang.</p>}
-              {words.state === 'busy' && <p>Bạn đang lấy chữ hơi nhanh. Chờ một chút rồi chuyển trang lại.</p>}
-              {words.state === 'failed' && <p>Chưa lấy được chữ của trang này lúc này.</p>}
-              {words.state === 'ok' && (words.text.trim() ? <p className="reader-text-body">{words.text}</p> : <p>Trang này không có chữ nhận ra được.</p>)}
+              <h2>{p.textHeading(words.page, total)}</h2>
+              {words.state === 'loading' && <p>{p.textLoading}</p>}
+              {words.state === 'busy' && <p>{p.textBusy}</p>}
+              {words.state === 'failed' && <p>{p.textFailed}</p>}
+              {words.state === 'ok' && (words.text.trim() ? <p className="reader-text-body">{words.text}</p> : <p>{p.textEmpty}</p>)}
             </>
           )}
         </section>
       </div>
-      <div className="reader-bar" role="toolbar" aria-label="Chuyển trang và cỡ hiển thị">
-        <button className="tool" type="button" onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Trang trước"><Icon name="up" /></button>
+      <div className="reader-bar" role="toolbar" aria-label={t.toolbar}>
+        <button className="tool" type="button" onClick={() => go(page - 1)} disabled={page <= 1} aria-label={t.prev}><Icon name="up" /></button>
         <form
           className="reader-page"
           onSubmit={(event) => {
@@ -408,22 +414,22 @@ export function PageReader({ session, id, title, label, back, page: savedPage, n
           }}
         >
           <label>
-            <span>Trang</span>
+            <span>{t.page}</span>
             <input
-              value={typed ?? String(page)} inputMode="numeric" autoComplete="off" aria-label="Số trang"
+              value={typed ?? String(page)} inputMode="numeric" autoComplete="off" aria-label={t.pageNumber}
               onChange={(event) => setTyped(event.target.value)} onFocus={(event) => event.target.select()} onBlur={() => setTyped(null)}
             />
           </label>
           <span>/ {total}</span>
         </form>
-        <button className="tool" type="button" onClick={() => go(page + 1)} disabled={page >= total} aria-label="Trang sau"><Icon name="down" /></button>
+        <button className="tool" type="button" onClick={() => go(page + 1)} disabled={page >= total} aria-label={t.next}><Icon name="down" /></button>
         <span className="reader-gap" />
-        <button className="tool" type="button" onClick={() => step(-1)} disabled={zoom <= MIN_ZOOM} aria-label="Thu nhỏ"><Icon name="minus" /></button>
-        <button className="tool" type="button" onClick={() => step(0)} aria-label={`Cỡ ${zoom} phần trăm, bấm để vừa khung`} title="Vừa khung">{zoom}%</button>
-        <button className="tool" type="button" onClick={() => step(1)} disabled={zoom >= MAX_ZOOM} aria-label="Phóng to"><Icon name="plus" /></button>
+        <button className="tool" type="button" onClick={() => step(-1)} disabled={zoom <= MIN_ZOOM} aria-label={t.zoomOut}><Icon name="minus" /></button>
+        <button className="tool" type="button" onClick={() => step(0)} aria-label={t.zoomLabel(zoom)} title={t.fit}>{zoom}%</button>
+        <button className="tool" type="button" onClick={() => step(1)} disabled={zoom >= MAX_ZOOM} aria-label={t.zoomIn}><Icon name="plus" /></button>
       </div>
       <p className="visually-hidden" role="status">{said}</p>
-      <p className="reader-print">Trình đọc không hỗ trợ in.</p>
+      <p className="reader-print">{t.noPrint}</p>
     </div>
   );
 }

@@ -5,12 +5,15 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import type { EventBus, PDFLinkService, PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ReaderNotes, useQuote } from '../features/ghi-chu/reader-notes';
+import { area, type Lang, locale } from '../i18n';
+import { docText } from '../i18n/areas/doc';
 import { type Reading, refusal, usage } from '../lib/reading';
 import { beacon, ReadingSession, type Stop } from '../lib/reading-session';
 import { PageReader } from './page-reader';
 import { Icon, type InText, TextHits } from './reader-parts';
 
 interface Props {
+  readonly lang: Lang;
   readonly id: string;
   readonly title: string;
   readonly label: string;
@@ -31,24 +34,17 @@ interface Open {
   readonly session: ReadingSession;
 }
 interface Found { readonly current: number; readonly total: number; readonly pending: boolean }
-const FAILED: Record<Extract<Stop, { kind: 'failed' }>['reason'], [title: string, help: string]> = {
-  gone: ['Không tìm thấy bản đọc online này', 'Có thể thư viện đã gỡ hoặc đổi sang bản khác.'],
-  changed: ['Thư viện vừa thay bản mới', 'Bạn mở lại để đọc bản mới.'],
-  cookie: ['Trình duyệt đang chặn cookie', 'Trình đọc cần cookie của trang thư viện để giữ phiên đọc. Bạn cho phép cookie rồi mở lại.'],
-  unsupported: ['Cổng chưa đọc được loại tệp này', 'Hiện trình đọc chỉ mở được PDF.'],
-  unavailable: ['Chưa mở được tài liệu', 'Bạn thử lại sau ít phút. Nếu vẫn lỗi, bạn báo thư viện.'],
-  preparing: ['Tài liệu đang được chuẩn bị', 'Tài liệu đang được chuẩn bị, thử lại sau ít phút.'],
-};
-const time = new Intl.DateTimeFormat('vi', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
+const time = (lang: Lang) => new Intl.DateTimeFormat(locale(lang), { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
 
 /** Dấu mờ lặp trên mỗi trang: mã bạn đọc rút gọn và thời gian, không có họ tên. */
-function watermark(code: string | null): string {
-  const text = `${code ?? 'Khách'} · ${time.format(new Date())}`;
+function watermark(code: string | null, lang: Lang): string {
+  const text = `${code ?? area(lang, docText).bar.guest} · ${time(lang).format(new Date())}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><text x="180" y="120" text-anchor="middle" transform="rotate(-28 180 120)" font-family="sans-serif" font-size="17" fill="#000" fill-opacity=".13">${text}</text></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
-export function Reader({ id, title, label, back, page: savedPage, find: lookFor = null, notes = false }: Props) {
+export function Reader({ lang, id, title, label, back, page: savedPage, find: lookFor = null, notes = false }: Props) {
+  const t = area(lang, docText).bar;
   const [quote, setQuote] = useQuote();
   const container = useRef<HTMLDivElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
@@ -108,7 +104,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
     const session = new ReadingSession(id, title, {
       stop: fail,
       notice: (text) => !signal.aborted && setNotice(text),
-      renewed: () => session.reading?.watermark && setMark(watermark(session.watermarkCode)),
+      renewed: () => session.reading?.watermark && setMark(watermark(session.watermarkCode, lang)),
     });
 
     void (async () => {
@@ -123,7 +119,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
       const ui = await import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
       if (signal.aborted) return;
       setReading(session.reading);
-      if (session.reading?.watermark) setMark(watermark(session.watermarkCode));
+      if (session.reading?.watermark) setMark(watermark(session.watermarkCode, lang));
 
       const assets = new URL(`/pdfjs/${pdfjs.version}/`, location.href).href;
       pdfjs.GlobalWorkerOptions.workerSrc = `${assets}pdf.worker.min.mjs`;
@@ -158,12 +154,12 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
             if (document.activeElement === box) event.source.textLayer.div.focus({ preventScroll: true });
           }, { signal: arrival.signal });
           view.scrollPageIntoView({ pageNumber: number, destArray: to as never });
-          setSaid(`Trang ${number} trên ${pdf.numPages}`);
+          setSaid(t.pageOf(number, pdf.numPages));
         }
       })({ eventBus: events, externalLinkTarget: ui.LinkTarget.BLANK, externalLinkRel: 'noopener noreferrer nofollow' });
       const findController = new ui.PDFFindController({ eventBus: events, linkService: links });
       const l10n = {
-        getLanguage: () => 'vi', getDirection: () => 'ltr', get: async (_ids: unknown, _args: unknown, fallback = '') => fallback,
+        getLanguage: () => lang, getDirection: () => 'ltr', get: async (_ids: unknown, _args: unknown, fallback = '') => fallback,
         translate: async () => {}, translateOnce: async () => {}, destroy: async () => {}, pause: () => {}, resume: () => {},
       };
       const view = new ui.PDFViewer({
@@ -175,13 +171,13 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
       links.setViewer(view);
 
       events.on('pagesinit', () => {
-        for (const div of box.querySelectorAll<HTMLElement>('.page')) div.setAttribute('aria-label', `Trang ${div.dataset.pageNumber}`);
+        for (const div of box.querySelectorAll<HTMLElement>('.page')) div.setAttribute('aria-label', t.pageLabel(Number(div.dataset.pageNumber)));
         view.currentScaleValue = 'auto';
         shown = Math.min(savedPage ?? 1, pdf.numPages);
         view.currentPageNumber = shown;
         setPages(pdf.numPages);
         setPage(shown);
-        if (shown > 1) setSaid(`Mở tiếp ở trang ${shown}`);
+        if (shown > 1) setSaid(t.resumed(shown));
         if (matchMedia('(hover: hover)').matches) box.focus({ preventScroll: true }); // có bàn phím thì dùng phím được ngay
       });
       events.on('pagechanging', ({ pageNumber }: { pageNumber: number }) => {
@@ -234,7 +230,8 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
       window.removeEventListener('pageshow', restored);
       finish();
     };
-  }, [id, savedPage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, savedPage, lang]);
 
   useEffect(() => setNight(localStorage.getItem('nen-toi') === '1'), []);
   const searchText = useCallback(async (text: string) => {
@@ -263,7 +260,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
     const view = open.current?.viewer;
     if (!view?.pagesCount) return;
     view.currentPageNumber = Math.min(Math.max(1, to), view.pagesCount);
-    setSaid(`Trang ${view.currentPageNumber} trên ${view.pagesCount}`);
+    setSaid(t.pageOf(view.currentPageNumber, view.pagesCount));
   }, []);
   const scale = useCallback((direction: 1 | -1 | 0) => {
     const view = open.current?.viewer;
@@ -271,7 +268,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
     if (direction === 0) view.currentScaleValue = 'auto';
     else if (direction === 1) view.increaseScale();
     else view.decreaseScale();
-    setSaid(`Cỡ ${Math.round(view.currentScale * 100)} phần trăm`);
+    setSaid(t.zoomSaid(Math.round(view.currentScale * 100)));
   }, []);
   const find = (text: string, type: '' | 'again' = '', previous = false) => {
     clearTimeout(textTimer.current);
@@ -345,34 +342,34 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
       form.action = `${session.mediaUrl}/v1/download`;
       (form.elements.namedItem('ticket') as HTMLInputElement).value = ticket;
       form.submit();
-      setSaid('Đang tải tệp về máy');
+      setSaid(t.downloading);
     } catch { /* phiên đã tự báo lý do */ }
   };
 
   if (stop) {
-    if (stop.kind === 'refused') return <Refused reading={stop} title={title} id={id} back={back} announce />;
-    const [heading, help] = FAILED[stop.reason];
-    return <Message heading={heading} help={help} title={title} back={back} retry announce />;
+    if (stop.kind === 'refused') return <Refused lang={lang} reading={stop} title={title} id={id} back={back} announce />;
+    const [heading, help] = t.failed[stop.reason];
+    return <Message lang={lang} heading={heading} help={help} title={title} back={back} retry announce />;
   }
   if (paged) {
-    return <PageReader session={paged} id={id} title={title} label={label} back={back} page={savedPage} notes={notes} notice={notice} lookFor={lookFor} />;
+    return <PageReader lang={lang} session={paged} id={id} title={title} label={label} back={back} page={savedPage} notes={notes} notice={notice} lookFor={lookFor} />;
   }
-  const count = !found ? '' : found.pending && !found.total ? 'Đang tìm' : found.total ? `${found.current}/${found.total}` : 'Không thấy';
+  const count = !found ? '' : found.pending && !found.total ? t.searching : found.total ? `${found.current}/${found.total}` : t.notFound;
   return (
     <div className={night ? 'reader night' : 'reader'} style={{ '--watermark': mark } as CSSProperties}>
       <div className="reader-bar" role="banner">
-        <a className="tool" href={back} aria-label="Về trang tài liệu" title="Về trang tài liệu"><Icon name="back" /></a>
+        <a className="tool" href={back} aria-label={t.back} title={t.back}><Icon name="back" /></a>
         <div className="reader-title">
           <h1>{title}</h1>
-          <span>{label}{reading?.copies && ` · ${usage(reading.copies)}`}</span>
+          <span>{label}{reading?.copies && ` · ${usage(reading.copies, lang)}`}</span>
         </div>
-        <button ref={contentsButton} className="tool" type="button" onClick={() => toggle('contents')} aria-expanded={panel === 'contents'} aria-label="Mục lục" title="Mục lục" disabled={!ready}><Icon name="contents" /></button>
-        <button className="tool" type="button" onClick={() => toggle('find')} aria-expanded={panel === 'find'} aria-label="Tìm trong tài liệu" title="Tìm trong tài liệu (Ctrl+F)" disabled={!ready}><Icon name="find" /></button>
+        <button ref={contentsButton} className="tool" type="button" onClick={() => toggle('contents')} aria-expanded={panel === 'contents'} aria-label={t.contents} title={t.contents} disabled={!ready}><Icon name="contents" /></button>
+        <button className="tool" type="button" onClick={() => toggle('find')} aria-expanded={panel === 'find'} aria-label={t.find} title={t.findTitle} disabled={!ready}><Icon name="find" /></button>
         {notes && (
-          <button className="tool" type="button" onClick={() => toggle('notes')} aria-expanded={panel === 'notes'} aria-label="Ghi chú" title="Ghi chú" disabled={!ready}><Icon name="note" /></button>
+          <button className="tool" type="button" onClick={() => toggle('notes')} aria-expanded={panel === 'notes'} aria-label={t.notes} title={t.notes} disabled={!ready}><Icon name="note" /></button>
         )}
         <button
-          className="tool" type="button" aria-pressed={night} aria-label="Nền tối" title="Nền tối"
+          className="tool" type="button" aria-pressed={night} aria-label={t.night} title={t.night}
           onClick={() => {
             localStorage.setItem('nen-toi', night ? '0' : '1');
             setNight(!night);
@@ -381,7 +378,7 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
         {reading?.download && (
           <form method="post" target="tai-ve" onSubmit={download}>
             <input type="hidden" name="ticket" />
-            <button className="tool" type="submit" aria-label="Tải về" title="Tải về" disabled={!ready}><Icon name="download" /></button>
+            <button className="tool" type="submit" aria-label={t.download} title={t.download} disabled={!ready}><Icon name="download" /></button>
           </form>
         )}
       </div>
@@ -401,27 +398,27 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
           }}
         >
           <input
-            ref={findInput} type="search" value={query} aria-label="Tìm trong tài liệu" placeholder="Tìm trong tài liệu" autoComplete="off" enterKeyHint="search"
+            ref={findInput} type="search" value={query}  aria-label={t.find} placeholder={t.find} autoComplete="off" enterKeyHint="search"
             onChange={(event) => {
               setQuery(event.target.value);
               find(event.target.value);
             }}
           />
           <span role="status">{count}</span>
-          <button className="tool" type="button" onClick={() => find(query, 'again', true)} aria-label="Kết quả trước"><Icon name="up" /></button>
-          <button className="tool" type="submit" aria-label="Kết quả sau"><Icon name="down" /></button>
-          <button className="tool" type="button" onClick={closePanel} aria-label="Đóng tìm kiếm"><Icon name="close" /></button>
+          <button className="tool" type="button" onClick={() => find(query, 'again', true)} aria-label={t.prevHit}><Icon name="up" /></button>
+          <button className="tool" type="submit" aria-label={t.nextHit}><Icon name="down" /></button>
+          <button className="tool" type="button" onClick={closePanel} aria-label={t.closeFind}><Icon name="close" /></button>
         </form>
       )}
       <div className="reader-body">
         {panel === 'find' && inText && (
-          <nav className="reader-contents reader-hits" aria-label="Kết quả trong toàn văn" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+          <nav className="reader-contents reader-hits" aria-label={t.inTextResults} onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
-              <h2>Trong toàn văn</h2>
-              <button className="tool" type="button" onClick={() => setInText(null)} aria-label="Đóng kết quả trong toàn văn"><Icon name="close" /></button>
+              <h2>{t.inText}</h2>
+              <button className="tool" type="button" onClick={() => setInText(null)} aria-label={t.closeInText}><Icon name="close" /></button>
             </div>
             <TextHits
-              result={inText.result}
+              lang={lang} result={inText.result}
               go={(to) => {
                 go(to);
                 if (matchMedia('(max-width: 880px)').matches) setInText(null);
@@ -431,12 +428,12 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
           </nav>
         )}
         {panel === 'contents' && (
-          <nav className="reader-contents" aria-label="Mục lục" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+          <nav className="reader-contents" aria-label={t.contents} onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
-              <h2>Mục lục</h2>
-              <button className="tool" type="button" onClick={closePanel} aria-label="Đóng mục lục"><Icon name="close" /></button>
+              <h2>{t.contents}</h2>
+              <button className="tool" type="button" onClick={closePanel} aria-label={t.closeContents}><Icon name="close" /></button>
             </div>
-            {outline === null ? <p>Đang tải mục lục.</p> : outline.length === 0 ? <p>Tệp này không có mục lục.</p> : (
+            {outline === null ? <p>{t.loadingContents}</p> : outline.length === 0 ? <p>{t.noContents}</p> : (
               <Entries
                 items={outline}
                 go={(dest) => {
@@ -449,13 +446,13 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
           </nav>
         )}
         {panel === 'notes' && (
-          <nav className="reader-contents" aria-label="Ghi chú" onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
+          <nav className="reader-contents" aria-label={t.notes} onKeyDown={(event) => event.key === 'Escape' && closePanel()}>
             <div>
-              <h2>Ghi chú</h2>
-              <button className="tool" type="button" onClick={closePanel} aria-label="Đóng ghi chú"><Icon name="close" /></button>
+              <h2>{t.notes}</h2>
+              <button className="tool" type="button" onClick={closePanel} aria-label={t.closeNotes}><Icon name="close" /></button>
             </div>
             <ReaderNotes
-              objectId={id} page={page} quote={quote} clearQuote={() => setQuote('')}
+              lang={lang} objectId={id} page={page} quote={quote} clearQuote={() => setQuote('')}
               go={(to) => {
                 go(to);
                 if (matchMedia('(max-width: 880px)').matches) setPanel(null);
@@ -465,15 +462,15 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
         )}
         <main className="reader-view">
           {/* PDF.js cần khung cuộn đặt vị trí tuyệt đối, và tự quản mọi thứ bên trong. */}
-          <div ref={container} className="reader-pages" tabIndex={0} role="group" aria-label="Nội dung tài liệu" onKeyDown={pageKeys}>
+          <div ref={container} className="reader-pages" tabIndex={0} role="group" aria-label={t.content} onKeyDown={pageKeys}>
             <div className="pdfViewer" />
           </div>
-          {!ready && <p className="reader-wait">Đang mở tài liệu.</p>}
+          {!ready && <p className="reader-wait">{t.opening}</p>}
           {notice && <p className="reader-notice" role="alert">{notice}</p>}
         </main>
       </div>
-      <div className="reader-bar" role="toolbar" aria-label="Chuyển trang và cỡ hiển thị">
-        <button className="tool" type="button" onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Trang trước"><Icon name="up" /></button>
+      <div className="reader-bar" role="toolbar" aria-label={t.toolbar}>
+        <button className="tool" type="button" onClick={() => go(page - 1)} disabled={page <= 1} aria-label={t.prev}><Icon name="up" /></button>
         <form
           className="reader-page"
           onSubmit={(event) => {
@@ -484,23 +481,23 @@ export function Reader({ id, title, label, back, page: savedPage, find: lookFor 
           }}
         >
           <label>
-            <span>Trang</span>
+            <span>{t.page}</span>
             <input
-              value={typed ?? String(page)} inputMode="numeric" autoComplete="off" disabled={!ready} aria-label="Số trang"
+              value={typed ?? String(page)} inputMode="numeric" autoComplete="off" disabled={!ready} aria-label={t.pageNumber}
               onChange={(event) => setTyped(event.target.value)} onFocus={(event) => event.target.select()} onBlur={() => setTyped(null)}
             />
           </label>
           <span>/ {pages || '…'}</span>
         </form>
-        <button className="tool" type="button" onClick={() => go(page + 1)} disabled={page >= pages} aria-label="Trang sau"><Icon name="down" /></button>
+        <button className="tool" type="button" onClick={() => go(page + 1)} disabled={page >= pages} aria-label={t.next}><Icon name="down" /></button>
         <span className="reader-gap" />
-        <button className="tool" type="button" onClick={() => scale(-1)} disabled={!ready} aria-label="Thu nhỏ"><Icon name="minus" /></button>
-        <button className="tool" type="button" onClick={() => scale(0)} disabled={!ready} aria-label={`Cỡ ${zoom} phần trăm, bấm để vừa khung`} title="Vừa khung">{zoom}%</button>
-        <button className="tool" type="button" onClick={() => scale(1)} disabled={!ready} aria-label="Phóng to"><Icon name="plus" /></button>
+        <button className="tool" type="button" onClick={() => scale(-1)} disabled={!ready} aria-label={t.zoomOut}><Icon name="minus" /></button>
+        <button className="tool" type="button" onClick={() => scale(0)} disabled={!ready} aria-label={t.zoomLabel(zoom)} title={t.fit}>{zoom}%</button>
+        <button className="tool" type="button" onClick={() => scale(1)} disabled={!ready} aria-label={t.zoomIn}><Icon name="plus" /></button>
       </div>
       <p className="visually-hidden" role="status">{said}</p>
-      <iframe name="tai-ve" title="Tải tệp về" hidden />
-      <p className="reader-print">Trình đọc không hỗ trợ in.</p>
+      <iframe name="tai-ve" title={t.downloadFrame} hidden />
+      <p className="reader-print">{t.noPrint}</p>
     </div>
   );
 }
@@ -518,16 +515,17 @@ function Entries({ items, go }: { items: Outline; go(dest: unknown): void }): Re
   );
 }
 
-export function Refused({ reading, title, id, back, announce }: {
-  reading: Pick<Reading, 'reason'> & Partial<Reading>; title: string; id: string; back: string; announce?: boolean;
+export function Refused({ lang, reading, title, id, back, announce }: {
+  lang: Lang; reading: Pick<Reading, 'reason'> & Partial<Reading>; title: string; id: string; back: string; announce?: boolean;
 }) {
-  const { title: heading, help, login, retry } = refusal(reading);
-  return <Message heading={heading} help={help} title={title} back={back} announce={announce} retry={retry} login={login && `/api/auth/login?ve=${encodeURIComponent(`/vi/doc/${id}`)}`} />;
+  const { title: heading, help, login, retry } = refusal(reading, lang);
+  return <Message lang={lang} heading={heading} help={help} title={title} back={back} announce={announce} retry={retry} login={login && `/api/auth/login?ve=${encodeURIComponent(`/${lang}/doc/${id}`)}`} />;
 }
 
-function Message({ heading, help, title, back, login, retry, announce }: {
-  heading: string; help: string; title: string; back: string; login?: string | false; retry?: boolean; announce?: boolean;
+function Message({ lang, heading, help, title, back, login, retry, announce }: {
+  lang: Lang; heading: string; help: string; title: string; back: string; login?: string | false; retry?: boolean; announce?: boolean;
 }) {
+  const t = area(lang, docText).bar;
   return (
     <main className="wide reader-message">
       <p className="muted">{title}</p>
@@ -535,9 +533,9 @@ function Message({ heading, help, title, back, login, retry, announce }: {
       <h1 tabIndex={-1} ref={(node) => { if (announce) node?.focus(); }}>{heading}</h1>
       <p>{help}</p>
       <div className="actions">
-        {login && <a className="button primary" href={login}>Đăng nhập để đọc</a>}
-        {retry && <button className="button primary" type="button" onClick={() => location.reload()}>Thử lại</button>}
-        <a className="button" href={back}>Về trang tài liệu</a>
+        {login && <a className="button primary" href={login}>{t.signIn}</a>}
+        {retry && <button className="button primary" type="button" onClick={() => location.reload()}>{t.retry}</button>}
+        <a className="button" href={back}>{t.back}</a>
       </div>
     </main>
   );
