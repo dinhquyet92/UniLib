@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./register": "./dist/register.js"
+    "./register": "./dist/register.js",
+    "./env": "./dist/env.js"
   },
   "scripts": {
     "build": "tsc",

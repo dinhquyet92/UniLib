@@ -9,6 +9,7 @@
     "start": "node dist/main.js",
     "render-pages": "node dist/render-pages.js",
     "rewrap-keys": "node dist/rewrap-keys.js",
+    "unilib-admin": "node dist/unilib-admin.js",
     "test": "vitest run"
   },
   "dependencies": {
