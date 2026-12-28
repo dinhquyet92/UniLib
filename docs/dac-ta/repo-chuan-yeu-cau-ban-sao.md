@@ -60,7 +60,7 @@ Lượt tải trừ lúc đổi vé, không phải lúc xin vé. Kho tệp hỏn
 
 `GET /v1/instances/{id}/rights` nay nhận người đăng nhập tuỳ chọn: `requestable` tính theo người gọi, `requestableAfterSignIn` cho khách biết có nên đăng nhập.
 
-Dữ liệu ở `docs/database/schema/38-copy-request.sql`, migration `0006-yeu-cau-ban-sao.sql`.
+Dữ liệu ở `docs/database/schema/38-copy-request.sql`, migration `0008-yeu-cau-ban-sao.sql`.
 
 ## Đã làm
 

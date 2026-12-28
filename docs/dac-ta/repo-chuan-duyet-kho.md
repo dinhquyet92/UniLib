@@ -25,7 +25,7 @@ Module riêng `apps/api/src/modules/repo-browse` (manifest riêng), truy cập d
 
 ## 2. Lược đồ
 
-`schema/21-browse.sql`: cột `catalog.contribution.name_key` (có thể NULL), trigger `name_key` (ghi bằng `catalog.title_key(display_name)`, không ghi tay lệch được), bốn chỉ mục `contribution_browse`, `instance_year`, `instance_title_browse`, `instance_subject_browse`. Kiểm tra ở `verify/21-browse.sql`. Hai migration: `0004-duyet-kho.sql` (mở rộng) và `0005-chep-name-key.sql` (`-- phase: contract`, chép `name_key` cho dòng cũ). Trong lúc chờ 0005, các dòng cũ chưa có `name_key` chưa hiện ở Duyệt theo tác giả (dòng mới đã có nhờ trigger).
+`schema/21-browse.sql`: cột `catalog.contribution.name_key` (có thể NULL), trigger `name_key` (ghi bằng `catalog.title_key(display_name)`, không ghi tay lệch được), bốn chỉ mục `contribution_browse`, `instance_year`, `instance_title_browse`, `instance_subject_browse`. Kiểm tra ở `verify/21-browse.sql`. Hai migration: `0006-duyet-kho.sql` (mở rộng) và `0007-chep-name-key.sql` (`-- phase: contract`, chép `name_key` cho dòng cũ). Trong lúc chờ 0007, các dòng cũ chưa có `name_key` chưa hiện ở Duyệt theo tác giả (dòng mới đã có nhờ trigger).
 
 ## 3. Giao diện (`apps/web`)
 

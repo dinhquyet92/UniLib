@@ -278,7 +278,7 @@ Commit trong mỗi PR: (1) lược đồ + migration + `verify`; (2) mã API + b
 
 **Đã làm (PR 1, nền giấy phép và trạng thái):**
 
-- Lược đồ `36-repo-chuan.sql` chỉ có `access.licence_rights`, kèm `verify/36-repo-chuan.sql` và migration `0003-giay-phep-cong-bo.sql` (mở rộng, chỉ thêm bảng). Số migration là "kế tiếp lúc gộp": nhánh gộp sau đổi số nếu trùng.
+- Lược đồ `36-repo-chuan.sql` chỉ có `access.licence_rights`, kèm `verify/36-repo-chuan.sql` và migration `0005-giay-phep-cong-bo.sql` (mở rộng, chỉ thêm bảng). Số migration là "kế tiếp lúc gộp": nhánh gộp sau đổi số nếu trùng.
 - `access/public/rights.ts`: `AccessStatus.of(instanceIds)` chỉ gọi `decide(ANONYMOUS, 'download')` qua `loadObjects` (thêm biến thể `instanceIds` để hỏi nhiều tài liệu một lần), `stateOf` theo bảng 3.1, `COAR_ACCESS` và `EU_REPO_ACCESS`. `AccessStatus` khai ở `AccessModule` và xuất ra cho module khác.
 - Module mới `modules/repo-public` (`manifest.ts` tự đăng ký): `GET /v1/instances/{id}/rights` (`@Access('public')`, `Cache-Control: no-store`, 404 giống hệt "không tồn tại" cho tài liệu không công khai). Trả thêm `today` (ngày theo máy chủ) để trang tính số ngày embargo còn lại; `requestable` luôn `false` cho tới PR 5. Không trả mã tài liệu số hay khoá lưu trữ.
 - `dc:rights` thêm cuối `oai_dc` và khoá `dc.rights` ở REST DSpace: một dòng địa chỉ giấy phép (nếu có), một dòng câu bản quyền (nếu có; ưu tiên ngôn ngữ của tài liệu rồi `vi`), một dòng `info:eu-repo/semantics/...`. **Dòng `info:eu-repo` chỉ có khi tài liệu có bản số**: sách chỉ có bản in không có quyền truy cập nào để khai, và nhờ vậy `dspace.test.ts` chạy nguyên văn.
