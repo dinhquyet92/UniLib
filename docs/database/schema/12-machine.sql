@@ -11,8 +11,14 @@ CREATE TABLE iam.machine_client (
   created_by   uuid,
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_used_at timestamptz,                  -- chỉ cập nhật mỗi giờ một lần
+  expires_at   timestamptz,                  -- quá hạn thì từ chối như đã tắt; NULL: không hết hạn
+  contact      text CHECK (length(contact) <= 200),   -- người phụ trách ở bên kia (docs/dac-ta/api-cong-khai.md, mục 3.6)
+  replaces_id  uuid,                         -- client mới thay client cũ: chạy song song tới khi cũ hết hạn
+  version      integer NOT NULL DEFAULT 1,   -- ETag của dòng này
   PRIMARY KEY (tenant_id, id),
   UNIQUE (tenant_id, client_id),
   FOREIGN KEY (tenant_id, library_id) REFERENCES iam.library,
-  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person
+  FOREIGN KEY (tenant_id, created_by) REFERENCES iam.person,
+  FOREIGN KEY (tenant_id, replaces_id) REFERENCES iam.machine_client,
+  CHECK (replaces_id IS DISTINCT FROM id)
 );
