@@ -1,6 +1,6 @@
 # Plan hoàn thiện UniLib thành thư viện số tiêu chuẩn
 
-Viết ngày 28/12/2026 trên `develop` (1f312f6). Gộp kết quả [rà soát chức năng](ra-soat-chuc-nang.md) thành một kế hoạch có thứ tự. Mỗi đợt có đặc tả kỹ thuật riêng; giao diện dùng chung do đặc tả giao diện thống nhất (nhánh khác) quy định. **Chưa có mã tính năng nào**; plan này và 7 đặc tả chỉ là tài liệu để người dùng duyệt trước khi làm.
+Viết ngày 28/12/2026 trên `develop` (1f312f6). Gộp kết quả [rà soát chức năng](ra-soat-chuc-nang.md) thành một kế hoạch có thứ tự. Mỗi đợt có đặc tả kỹ thuật riêng; giao diện dùng chung do đặc tả giao diện thống nhất (nhánh khác) quy định. **Chưa có mã tính năng nào**. Ngày 28/12/2026 người dùng đã duyệt plan, thứ tự làn và các lựa chọn mặc định ở mục 8; làn 1 (G0, A, C, D) được mở.
 
 Cách làm kế thừa [quy trình song song](../quy-trinh-song-song.md) và [chia thread](chia-thread.md): thêm tính năng là thêm tệp mới, mỗi nhánh một vùng tệp, PR vào `develop`, hỏi người dùng trước khi mở và gộp, gộp bằng merge commit.
 
@@ -92,9 +92,9 @@ LMS (repo `lms`) đọc: `/server/api` (root), `discover/search/objects`, `core/
 - Mỗi PR vào `develop` (đổi đích khỏi `main`), điền mẫu PR; hỏi người dùng trước khi mở và gộp; gộp bằng Create a merge commit; xoá nhánh việc sau khi gộp.
 - Cập nhật `docs/12-tien-do.md` và `README.md` do người điều phối làm khi gộp `develop` vào `main`.
 
-## 8. Quyết định cần người dùng duyệt
+## 8. Quyết định đã duyệt
 
-Mỗi mục có giả định mặc định trong đặc tả; không trả lời thì làm theo mặc định.
+Người dùng đã đồng ý theo khuyến nghị (28/12/2026). Mỗi mục dưới đây là mặc định trong đặc tả.
 
 1. Thứ tự làn như mục 2 (đề xuất). Phạm vi cả 6 đợt đã được người dùng yêu cầu.
 2. Nền chạy: máy ảo cộng compose trước (mặc định), Kubernetes khi trường có đội vận hành (C).
