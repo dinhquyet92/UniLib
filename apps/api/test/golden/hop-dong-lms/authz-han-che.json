@@ -1,0 +1,16 @@
+{
+  "_links": {
+    "self": {
+      "href": "http://{KHO}/server/api/authz/authorizations/search/object"
+    }
+  },
+  "_embedded": {
+    "authorizations": []
+  },
+  "page": {
+    "number": 0,
+    "size": 20,
+    "totalPages": 0,
+    "totalElements": 0
+  }
+}

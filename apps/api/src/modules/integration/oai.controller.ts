@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Post, Query } from '@nestjs/common';
 import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
+import { AccessStatus, type InstanceRights } from '../access/public/rights.js';
 import { type Harvested, type PublicRecord, PublicRecords } from '../catalog/public.js';
 import { dublinCore } from './dublin-core.js';
 import {
@@ -21,6 +22,7 @@ export class OaiController {
     @Inject(Database) private readonly db: Database,
     @Inject(SiteReader) private readonly sites: SiteReader,
     @Inject(PublicRecords) private readonly records: PublicRecords,
+    @Inject(AccessStatus) private readonly status: AccessStatus,
   ) {}
 
   @Get()
@@ -77,7 +79,7 @@ export class OaiController {
         format(args.metadataPrefix);
         const found = await this.one(args.identifier as string, site);
         const [record] = await this.records.of([found.id]);
-        return recordXml(found, record, site);
+        return recordXml(found, record, site, (await this.status.of([found.id])).get(found.id));
       }
       case 'ListIdentifiers':
       case 'ListRecords': {
@@ -97,11 +99,13 @@ export class OaiController {
         if (listing.cursor > 0) return `<resumptionToken cursor="${listing.cursor}"/>`;
         throw new OaiError('noRecordsMatch', 'Không có bản ghi nào khớp');
       }
-      const details = new Map((full ? await this.records.of(found.slice(0, PAGE).map(({ id }) => id)) : []).map((record) => [record.id, record]));
+      const wanted = found.slice(0, PAGE).map(({ id }) => id);
+      const details = new Map((full ? await this.records.of(wanted) : []).map((record) => [record.id, record]));
+      const rights = full ? await this.status.of([...details.keys()]) : new Map<string, InstanceRights>();
       const parts: string[] = [];
       let bytes = 0;
       for (const entry of found.slice(0, PAGE)) {
-        const part = full ? recordXml(entry, details.get(entry.id), site) : headerXml(header(entry, site));
+        const part = full ? recordXml(entry, details.get(entry.id), site, rights.get(entry.id)) : headerXml(header(entry, site));
         bytes += Buffer.byteLength(part);
         if (parts.length > 0 && bytes > MAX_BYTES) break;
         parts.push(part);
@@ -134,7 +138,7 @@ const header = ({ handle, at, live, collections, digital }: Harvested, site: Sit
 });
 
 /** record trống khi tài liệu vừa bị gỡ giữa hai câu truy vấn: báo là đã gỡ. */
-function recordXml(entry: Harvested, record: PublicRecord | undefined, site: Site): string {
+function recordXml(entry: Harvested, record: PublicRecord | undefined, site: Site, rights?: InstanceRights): string {
   const deleted = !entry.live || !record;
-  return element('record', headerXml(header(entry, site, deleted)) + (deleted ? '' : element('metadata', dcXml(dublinCore(record, site.web)))));
+  return element('record', headerXml(header(entry, site, deleted)) + (deleted ? '' : element('metadata', dcXml(dublinCore(record, site.web, rights)))));
 }

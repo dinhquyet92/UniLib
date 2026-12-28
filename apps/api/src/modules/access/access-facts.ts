@@ -21,11 +21,12 @@ interface Row extends Omit<DigitalObject, 'published' | 'copies'> {
 /** Mọi dữ kiện để quyết định, đọc lại từ CSDL mỗi lần nên thay đổi quyền có hiệu lực ngay. */
 export async function loadObjects(
   tx: Tx,
-  by: { readonly instanceId: string } | { readonly objectId: string },
+  by: { readonly instanceId: string } | { readonly objectId: string } | { readonly instanceIds: readonly string[] },
   personId: string | null,
 ): Promise<DigitalObject[]> {
   const instanceId = 'instanceId' in by ? by.instanceId : null;
   const objectId = 'objectId' in by ? by.objectId : null;
+  const instanceIds = 'instanceIds' in by ? by.instanceIds : null;
   const rows = await tx.query<Row>(sql`
     SELECT o.id, o.instance_id AS "instanceId", o.label, i.title, i.visibility, p.level,
            EXISTS (SELECT FROM repository.file f
@@ -57,7 +58,7 @@ export async function loadObjects(
           FROM access.digital_loan d
          WHERE (d.tenant_id, d.digital_object_id) = (o.tenant_id, o.id)
            AND d.ended_at IS NULL AND d.due_at > clock_timestamp()) loans
-     WHERE (o.instance_id = ${instanceId}::uuid OR o.id = ${objectId}::uuid)
+     WHERE (o.instance_id = ${instanceId}::uuid OR o.id = ${objectId}::uuid OR o.instance_id = ANY (${instanceIds}::uuid[]))
      ORDER BY o.id`);
   return rows.map(({ limit, inUse, mine, ...row }) => ({
     ...row,

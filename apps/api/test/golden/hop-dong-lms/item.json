@@ -1,0 +1,206 @@
+{
+  "id": "00000000-0000-7000-8000-000000000001",
+  "uuid": "00000000-0000-7000-8000-000000000001",
+  "name": "Giải tích 1: Hàm một biến",
+  "handle": "{PREFIX}/1",
+  "metadata": {
+    "dc.title": [
+      {
+        "value": "Giải tích 1: Hàm một biến",
+        "language": "vi",
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.contributor.author": [
+      {
+        "value": "Nguyễn Văn A",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      },
+      {
+        "value": "Trần Thị B",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 1
+      }
+    ],
+    "dc.subject": [
+      {
+        "value": "Giải tích",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.description.abstract": [
+      {
+        "value": "Giáo trình giải tích.",
+        "language": "vi",
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      },
+      {
+        "value": "A calculus text.",
+        "language": "en",
+        "authority": null,
+        "confidence": -1,
+        "place": 1
+      }
+    ],
+    "dc.publisher": [
+      {
+        "value": "Nhà xuất bản Đại học",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.date.issued": [
+      {
+        "value": "2024",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.type": [
+      {
+        "value": "Book",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.format.mimetype": [
+      {
+        "value": "application/pdf",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.identifier.uri": [
+      {
+        "value": "http://{WEB}/handle/{PREFIX}/1",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.identifier.doi": [
+      {
+        "value": "https://doi.org/10.1234/gt1",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.identifier.isbn": [
+      {
+        "value": "9786040000012",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ],
+    "dc.language.iso": [
+      {
+        "value": "vi",
+        "language": null,
+        "authority": null,
+        "confidence": -1,
+        "place": 0
+      }
+    ]
+  },
+  "inArchive": true,
+  "discoverable": true,
+  "withdrawn": false,
+  "lastModified": "2026-03-01T10:00:00.654Z",
+  "entityType": null,
+  "type": "item",
+  "_links": {
+    "self": {
+      "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000001"
+    },
+    "bundles": {
+      "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000001?embed=bundles/bitstreams"
+    }
+  },
+  "_embedded": {
+    "bundles": {
+      "_embedded": {
+        "bundles": [
+          {
+            "uuid": "84244498-eba4-8d5b-8d0f-bf79c1a6c598",
+            "name": "ORIGINAL",
+            "type": "bundle",
+            "_embedded": {
+              "bitstreams": {
+                "_embedded": {
+                  "bitstreams": [
+                    {
+                      "id": "00000000-0000-7000-8000-000000000101",
+                      "uuid": "00000000-0000-7000-8000-000000000101",
+                      "name": "Giải tích 1 - Toàn văn.pdf",
+                      "handle": null,
+                      "metadata": {
+                        "dc.title": [
+                          {
+                            "value": "Giải tích 1 - Toàn văn.pdf",
+                            "language": null,
+                            "authority": null,
+                            "confidence": -1,
+                            "place": 0
+                          }
+                        ]
+                      },
+                      "bundleName": "ORIGINAL",
+                      "sizeBytes": 100,
+                      "sequenceId": 1,
+                      "type": "bitstream",
+                      "_links": {
+                        "self": {
+                          "href": "http://{KHO}/server/api/core/bitstreams/00000000-0000-7000-8000-000000000101"
+                        },
+                        "content": {
+                          "href": "http://{KHO}/server/api/core/bitstreams/00000000-0000-7000-8000-000000000101/content"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "page": {
+                  "number": 0,
+                  "size": 20,
+                  "totalPages": 1,
+                  "totalElements": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "page": {
+        "number": 0,
+        "size": 20,
+        "totalPages": 1,
+        "totalElements": 1
+      }
+    }
+  }
+}

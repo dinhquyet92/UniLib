@@ -14,6 +14,7 @@ import { OnlineAccess } from './online-access.js';
 import { Policies } from './policies.js';
 import { PublicFiles } from './public-files.js';
 import { ReadSessions } from './read-sessions.js';
+import { AccessStatus } from './public/rights.js';
 import { ReadingController } from './reading.controller.js';
 
 const CHANGES: Record<string, { vi: string; en: string }> = {
@@ -53,6 +54,7 @@ const SILENT = { send: async () => undefined };
       useFactory: (db: Database, features: Features | null, notifier: Notifier | null) =>
         new ReaderDevices(db, features ?? OFF, notifier ?? (SILENT as unknown as Notifier), loadConfig().offline),
     },
+    AccessStatus,
     OnlineAccess,
     Policies,
     { provide: ClientIp, useFactory: () => new ClientIp(loadConfig().trustedProxies) },
@@ -68,6 +70,6 @@ const SILENT = { send: async () => undefined };
       useFactory: (db: Database, tenants: TenantContext) => new PublicFiles(db, tenants),
     },
   ],
-  exports: [OnlineAccess, Policies, PublicFiles, ReadSessions, ReaderDevices],
+  exports: [AccessStatus, OnlineAccess, Policies, PublicFiles, ReadSessions, ReaderDevices],
 })
 export class AccessModule {}
