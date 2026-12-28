@@ -4,6 +4,7 @@ import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
 import { HoldButton } from '../../../../../components/hold-button';
 import { LicenceBlock } from '../../../../../components/licence-block';
+import { CopyRequestBlock } from '../../../../../features/copy-request/request-block';
 import { SaveToShelf } from '../../../../../features/ghi-chu/save-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
@@ -141,6 +142,7 @@ export default async function DocumentPage({ params, searchParams }: Props & { s
               {online.length + item.copies.length === 0 && <p>Thư viện hiện chưa có bản in hay bản đọc online của tài liệu này.</p>}
             </section>
             {rights && <LicenceBlock rights={rights} language={item.language} />}
+            <CopyRequestBlock instanceId={item.id} back={path} outcome={typeof query['ban-sao'] === 'string' ? query['ban-sao'] : undefined} />
             {item.copies.length > 0 && (
               <section>
                 <h2>Bản in</h2>
