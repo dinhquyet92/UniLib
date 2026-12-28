@@ -3,6 +3,7 @@ import { Access, MaybeUser, type Principal } from '../../auth/public.js';
 import { KINDS, type KindGroup, MAX_PAGE, type Period, periods } from './query.js';
 import { SearchService } from './search.service.js';
 
+const UUID = (v: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 type Raw = Record<string, string | string[] | undefined>;
 
 @Controller('v1/search')
@@ -16,7 +17,7 @@ export class SearchController {
     return this.search.suggest(typeof q === 'string' ? q : '');
   }
 
-  /** ?q=&kind=thesis&period=recent&lang=vi&unit=CNTT&ready=1&sort=newest&page=2; kind, period, lang, unit lặp lại được. */
+  /** ?q=&kind=thesis&period=recent&lang=vi&unit=CNTT&ready=1&sort=newest&page=2; kind, period, lang, unit, author, subject, collection lặp lại được (tối đa 10). */
   @Get()
   @Access('anyone') // có token thì tìm thêm trong nội dung các tài liệu chỉ thành viên được đọc
   run(@Query() raw: Raw, @MaybeUser() viewer: Principal | null) {
@@ -42,6 +43,9 @@ export class SearchController {
       periods: many<Period>('period', (v) => Object.hasOwn(periods(), v)),
       languages: many('lang', (v) => /^[a-z]{2,3}$/.test(v)),
       units: many('unit', (v) => /^[A-Za-z0-9._-]{1,30}$/.test(v)),
+      authors: many('author', (v) => /^(?:a:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|n:.{1,200})$/.test(v)),
+      subjects: many('subject', UUID),
+      collections: many('collection', UUID),
       ready: one('ready') === '1',
       sort,
       page,

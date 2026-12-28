@@ -12,6 +12,9 @@ import type { SearchLog } from './search-log.js';
 import { buildSuggestQuery, SUGGEST_SIZE, type Suggestion, suggestable } from './suggest.js';
 import { accentedForm, highlight, identifierForms, snippet, words } from './text.js';
 
+type Bucket = { key: string; doc_count: number }[];
+interface Top { count: { buckets: Bucket }; chosen?: { buckets: Bucket } }
+
 interface Reply {
   hits: { total: { value: number }; hits: { fields: { id: [string] } }[] };
   aggregations: {
@@ -20,6 +23,9 @@ interface Reply {
     periods: { count: { buckets: Record<string, { doc_count: number }> } };
     languages: { count: { buckets: { key: string; doc_count: number }[] } };
     units?: { count: { buckets: { key: string; doc_count: number }[] } };
+    authors?: Top;
+    subjects?: Top;
+    shelves?: Top;
   };
 }
 
@@ -158,6 +164,33 @@ export class SearchService {
       .map(({ position: _, ...unit }) => unit);
   }
 
+  /**
+   * Ba nhóm lọc tác giả, chủ đề, bộ sưu tập: 20 mục đầu theo số lượng, cộng mục đang chọn dù số 0.
+   * Nhãn đọc lại từ PostgreSQL; khoá không có nhãn (đã gỡ, hoặc chỉ mục cũ) thì bỏ.
+   */
+  private async labelled(aggs: { authors?: Top; subjects?: Top; shelves?: Top }, request: SearchRequest) {
+    const chosen = { authors: request.authors ?? [], subjects: request.subjects ?? [], shelves: request.collections ?? [] };
+    const counted = (name: keyof typeof chosen) => {
+      const top = aggs[name];
+      const seen = new Map<string, number>();
+      for (const { key, doc_count } of [...(top?.count.buckets ?? []), ...(top?.chosen?.buckets ?? [])]) seen.set(key, doc_count);
+      for (const key of chosen[name]) if (!seen.has(key)) seen.set(key, 0);
+      return [...seen].map(([key, count]) => ({ key, count }));
+    };
+    const [authors, subjects, shelves] = [counted('authors'), counted('subjects'), counted('shelves')];
+    const names = await this.catalog.facetLabels(authors.map((x) => x.key), subjects.map((x) => x.key), shelves.map((x) => x.key));
+    const finish = (list: { key: string; count: number }[], labels: Map<string, string>, picked: readonly string[]) =>
+      list
+        .flatMap(({ key, count }) => (labels.has(key) && (count > 0 || picked.includes(key)) ? [{ key, label: labels.get(key) as string, count }] : []))
+        // Mục đang chọn lên đầu để thấy và bỏ chọn được; còn lại theo số lượng.
+        .sort((x, y) => Number(picked.includes(y.key)) - Number(picked.includes(x.key)) || y.count - x.count || x.label.localeCompare(y.label, 'vi'));
+    return {
+      authors: finish(authors, names.authors, chosen.authors),
+      subjects: finish(subjects, names.subjects, chosen.subjects),
+      collections: finish(shelves, names.collections, chosen.shelves),
+    };
+  }
+
   /** null: OpenSearch không dùng được lúc này. */
   private async indexed(request: SearchRequest, viewer: Principal | null): Promise<Found | null> {
     if (!this.search || Date.now() < this.brokenUntil) return null;
@@ -203,6 +236,7 @@ export class SearchService {
           })),
           languages: languages.count.buckets.map((b) => ({ key: b.key, count: b.doc_count })),
           units: await this.unitLabels((units?.count.buckets ?? []).map((b) => ({ key: b.key, count: b.doc_count })), request.units ?? []),
+          ...(await this.labelled(reply.aggregations, request)),
         },
       };
     } catch (error) {

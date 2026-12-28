@@ -2,7 +2,7 @@ import type { OnlineObject } from '../access/public.js';
 import type { CatalogReader } from '../catalog/public.js';
 
 /** Tăng khi đổi phần settings/mappings hay cách dựng tài liệu bên dưới: worker tự dựng lại chỉ mục. */
-export const INDEX_SCHEMA = 3;
+export const INDEX_SCHEMA = 4;
 
 /** slug chỉ gồm a-z và 0-9 (ràng buộc trong tenancy.tenant), nên hai trường không thể trùng tên chỉ mục. */
 export const aliasOf = (slug: string) => `${slug}-instance`;
@@ -58,7 +58,10 @@ export const INDEX_BODY = {
       kind: { type: 'keyword' },
       language: { type: 'keyword' },
       year: { type: 'short' },
-      collections: { type: 'keyword' },
+      collections: { type: 'keyword' }, // chỉ bộ sưu tập gán thẳng; `scope` của LMS dựa vào đây, đừng đổi nghĩa
+      authorKeys: { type: 'keyword' }, // "a:<authority>" hoặc "n:<name_key>", khớp khoá ở Duyệt kho
+      subjectKeys: { type: 'keyword' }, // mã authority của chủ đề
+      collectionPath: { type: 'keyword' }, // bộ sưu tập gán và mọi tổ tiên, để lọc gồm cả bộ con
       orgUnit: { type: 'keyword' }, // mã khoa (docs/17, mục 17.2); tên khoa đọc từ PostgreSQL
       digital: { type: 'boolean' }, // có bản số, kể cả bản hạn chế hay chưa tới ngày mở
       publicSince: { type: 'date', format: 'yyyy-MM-dd' },
@@ -83,6 +86,9 @@ export function toDocument(instance: Indexable, online: readonly OnlineObject[])
     language: instance.language,
     ...(instance.publishedYear !== null && { year: instance.publishedYear }),
     collections: instance.collections,
+    authorKeys: instance.authorKeys,
+    subjectKeys: instance.subjectKeys,
+    collectionPath: instance.collectionPath,
     ...(instance.orgUnit && { orgUnit: instance.orgUnit }),
     digital: online.length > 0,
     publicSince: instance.publicSince.slice(0, 10),

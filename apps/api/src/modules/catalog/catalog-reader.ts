@@ -23,6 +23,19 @@ export interface IndexableInstance extends InstanceCard {
   readonly publicSince: string;
   readonly collections: string[];
   readonly orgUnit: string | null;
+  /** Khoá tác giả cùng dạng với trang Duyệt kho: "a:<authority>" hoặc "n:<name_key>". */
+  readonly authorKeys: string[];
+  /** Mã authority của chủ đề. */
+  readonly subjectKeys: string[];
+  /** Bộ sưu tập chứa tài liệu và mọi tổ tiên của chúng. */
+  readonly collectionPath: string[];
+}
+
+/** Nhãn của các khoá facet; khoá không còn tài liệu công khai nào thì không có mặt. */
+export interface FacetLabels {
+  readonly authors: Map<string, string>;
+  readonly subjects: Map<string, string>;
+  readonly collections: Map<string, string>;
 }
 
 /** Đọc danh mục. Không câu nào nhắc tới tenant_id: RLS lọc theo trường của giao dịch. */
@@ -62,7 +75,20 @@ export class CatalogReader {
                ARRAY(SELECT value FROM catalog.identifier d
                       WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id) AS identifiers,
                ARRAY(SELECT collection_id::text FROM catalog.instance_collection m
-                      WHERE m.tenant_id = i.tenant_id AND m.instance_id = i.id) AS collections
+                      WHERE m.tenant_id = i.tenant_id AND m.instance_id = i.id) AS collections,
+               ARRAY(SELECT DISTINCT CASE WHEN c.authority_id IS NOT NULL THEN 'a:' || c.authority_id ELSE 'n:' || c.name_key END
+                       FROM catalog.contribution c
+                      WHERE c.tenant_id = i.tenant_id AND c.instance_id = i.id AND c.role = 'author'
+                        AND (c.authority_id IS NOT NULL OR c.name_key IS NOT NULL)) AS "authorKeys",
+               ARRAY(SELECT s.authority_id::text FROM catalog.instance_subject s
+                      WHERE s.tenant_id = i.tenant_id AND s.instance_id = i.id) AS "subjectKeys",
+               ARRAY(WITH RECURSIVE up(id) AS (
+                       SELECT m.collection_id FROM catalog.instance_collection m
+                        WHERE m.tenant_id = i.tenant_id AND m.instance_id = i.id
+                       UNION
+                       SELECT c.parent_id FROM catalog.collection c JOIN up ON (c.tenant_id, c.id) = (i.tenant_id, up.id)
+                        WHERE c.parent_id IS NOT NULL)
+                     SELECT id::text FROM up) AS "collectionPath"
           FROM catalog.instance i WHERE id = ANY(${ids}::uuid[]) AND visibility = 'public'`),
     );
   }
@@ -84,6 +110,38 @@ export class CatalogReader {
         ) x ORDER BY rank, size, id DESC LIMIT ${limit}`);
     });
     return [...new Set(rows.map(({ id }) => id))];
+  }
+
+  /**
+   * Nhãn cho các khoá facet, đọc lại từ PostgreSQL: chỉ mục chỉ trả khoá. Tác giả và chủ đề chỉ có nhãn khi còn
+   * tài liệu công khai (cùng luật với Browse.authorLabel/subjectLabel), nên khoá do người gọi tự gõ không lộ tên.
+   */
+  async facetLabels(authors: readonly string[], subjects: readonly string[], collections: readonly string[]): Promise<FacetLabels> {
+    const authorityIds = authors.filter((key) => key.startsWith('a:')).map((key) => key.slice(2));
+    const nameKeys = authors.filter((key) => key.startsWith('n:')).map((key) => key.slice(2));
+    return this.db.transaction(async (tx) => {
+      const named = authorityIds.length + nameKeys.length === 0 ? [] : await tx.query<{ key: string; label: string }>(sql`
+        SELECT 'a:' || a.id AS key, a.label FROM catalog.authority a
+         WHERE a.id = ANY (${authorityIds}::uuid[])
+           AND EXISTS (SELECT FROM catalog.contribution c
+                         JOIN catalog.instance i ON (i.tenant_id, i.id) = (c.tenant_id, c.instance_id) AND i.visibility = 'public'
+                        WHERE (c.tenant_id, c.authority_id) = (a.tenant_id, a.id) AND c.role = 'author')
+        UNION ALL
+        SELECT 'n:' || c.name_key, min(c.display_name) FROM catalog.contribution c
+          JOIN catalog.instance i ON (i.tenant_id, i.id) = (c.tenant_id, c.instance_id) AND i.visibility = 'public'
+         WHERE c.role = 'author' AND c.authority_id IS NULL AND c.name_key = ANY (${nameKeys}::text[])
+         GROUP BY c.name_key`);
+      const topics = subjects.length === 0 ? [] : await tx.query<{ key: string; label: string }>(sql`
+        SELECT a.id::text AS key, a.label FROM catalog.authority a
+         WHERE a.id = ANY (${subjects}::uuid[]) AND a.kind = 'subject'
+           AND EXISTS (SELECT FROM catalog.instance_subject s
+                         JOIN catalog.instance i ON (i.tenant_id, i.id) = (s.tenant_id, s.instance_id) AND i.visibility = 'public'
+                        WHERE (s.tenant_id, s.authority_id) = (a.tenant_id, a.id))`);
+      const shelves = collections.length === 0 ? [] : await tx.query<{ key: string; label: string }>(sql`
+        SELECT id::text AS key, coalesce(name->>'vi', code) AS label FROM catalog.collection WHERE id = ANY (${collections}::uuid[])`);
+      const map = (rows: { key: string; label: string }[]) => new Map(rows.map(({ key, label }) => [key, label]));
+      return { authors: map(named), subjects: map(topics), collections: map(shelves) };
+    });
   }
 
   /** Tên khoa theo mã, kể cả khoa đã ngừng dùng: tài liệu cũ vẫn lọc được theo khoa đó. */
