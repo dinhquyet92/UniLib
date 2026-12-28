@@ -2,7 +2,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   if (!env.DATABASE_URL) throw new Error('Thiếu biến môi trường DATABASE_URL');
   return {
     port: positive('PORT', env.PORT, 3000),
-    database: { url: env.DATABASE_URL, max: positive('DATABASE_POOL_MAX', env.DATABASE_POOL_MAX, 20) },
+    database: {
+      url: env.DATABASE_URL,
+      max: positive('DATABASE_POOL_MAX', env.DATABASE_POOL_MAX, 20),
+      /** off: không mã hoá. verify: mã hoá và luôn kiểm chứng chỉ lẫn tên máy; không có mức "mã hoá mà không kiểm". */
+      tls: databaseTls(env.DATABASE_TLS),
+      tlsCaFile: env.DATABASE_CA_FILE || null,
+    },
+    /** Bộ đếm giới hạn tốc độ dùng chung giữa các instance. Không đặt: mỗi instance đếm riêng (docs/dac-ta/api-cong-khai.md, mục 3.4). */
+    valkeyUrl: env.VALKEY_URL || null,
+    /** Khoá băm IP và mã người trước khi vào Valkey. Đặt giá trị riêng ở máy thật. */
+    rateLimitSalt: env.RATE_LIMIT_SALT || 'unilib-rate-limit',
+    /** Bật khi Caddy không đặt Strict-Transport-Security (docs/dac-ta/api-cong-khai.md, mục 3.8). */
+    hsts: env.HSTS === 'on',
     /** Không đặt: tìm kiếm chạy ở chế độ đơn giản trên PostgreSQL. */
     openSearchUrl: env.OPENSEARCH_URL || null,
     /** API chỉ ghi vào khu cách ly (khoá s3-upload); worker quét rồi cất vào kho (khoá s3-worker, clamd). */
@@ -56,6 +68,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
         }
       : null,
   };
+}
+
+function databaseTls(raw: string | undefined): 'off' | 'verify' {
+  if (raw === undefined || raw === '' || raw === 'off') return 'off';
+  if (raw === 'verify') return 'verify';
+  throw new Error('DATABASE_TLS phải là off hoặc verify');
 }
 
 const port = (name: string, raw: string | undefined) => (raw ? positive(name, raw, 0) : null);

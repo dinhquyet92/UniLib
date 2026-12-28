@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+**/*.log
+.env
+apps/web/public/pdfjs
+docs/*
+!docs/database
+tests

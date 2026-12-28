@@ -3,6 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 export interface Tenant {
   readonly id: string;
   readonly slug: string;
+  /** Trần số yêu cầu mỗi giây của cả trường, do người vận hành đặt. Chỉ có khi tra từ tên miền. */
+  readonly requestsPerSecond?: number;
 }
 
 interface Scope {

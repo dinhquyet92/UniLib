@@ -31,7 +31,7 @@ async function person(school: School, role: string | null) {
 }
 async function call(token: string, method: 'GET' | 'PUT', path: string, payload?: object, school = a) {
   const reply = await app.inject({ method, url: `/v1/analytics${path}`, headers: { host: school.host, authorization: `Bearer ${token}` }, ...(payload && { payload }) });
-  const json = String(reply.headers['content-type']).startsWith('application/json');
+  const json = String(reply.headers['content-type']).startsWith('application/') && String(reply.headers['content-type']).includes('json');
   return { status: reply.statusCode, body: json ? reply.json() : null, text: reply.body };
 }
 const collect = () => app.get(TenantContext).run(a, () => app.get(Readings, { strict: false }).collect());

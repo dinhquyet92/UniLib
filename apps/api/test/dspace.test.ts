@@ -268,11 +268,12 @@ describe('REST kiểu DSpace', () => {
     expect((await json(a, `/server/api/core/items/${id}`))._embedded).toBeUndefined();
   });
 
+  const untraced = (text: string) => text.replace(/,"traceId":"[0-9a-f]{32}"/, ''); // traceId khác nhau theo từng yêu cầu
   it('Không công khai, của trường khác, mã sai: đều 404 và giống hệt nhau', async () => {
     const staff = await add(a, 'Nháp bí mật', { visibility: 'staff' });
     const gone = await add(a, 'Đã gỡ', { visibility: 'withdrawn' });
     const replies = await Promise.all([staff, gone, b.instanceId, randomUUID(), 'khong-phai-uuid'].map((id) => item(a, id)));
-    for (const { statusCode, body } of replies) expect([statusCode, body.replace(/"path":"[^"]*"/, '')]).toEqual([404, replies[0]!.body.replace(/"path":"[^"]*"/, '')]);
+    for (const { statusCode, body } of replies) expect([statusCode, untraced(body).replace(/"path":"[^"]*"/, '')]).toEqual([404, untraced(replies[0]!.body).replace(/"path":"[^"]*"/, '')]);
     for (const id of [staff, gone]) {
       const file = await addFile(a, id, { level: 'open' });
       expect(await canDownload(a, `${server(a)}/api/core/bitstreams/${file}`)).toBe(0);
@@ -562,5 +563,5 @@ it('/.well-known/unilib giới thiệu hai giao diện, chỉ khi trường đã
   expect((await get(a, interfaces.dspace.path)).statusCode).toBe(200);
   expect((await get(a, `${interfaces.oai.path}?verb=Identify`)).statusCode).toBe(200);
   const none = (await app.inject({ url: '/.well-known/unilib', headers: { host: empty.host } })).json();
-  expect(Object.keys(none.interfaces)).toEqual(['api', 'search']);
+  expect(Object.keys(none.interfaces)).toEqual(['api', 'search', 'openapi', 'webhook']); // openapi và webhook chỉ thêm (đợt D); dspace và oai vẫn không có
 });

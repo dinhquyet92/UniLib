@@ -18,6 +18,7 @@ import { SheetImportController } from './sheet-import.controller.js';
 import { SheetImporter } from './sheet-importer.js';
 import { SruClient } from './sru-client.js';
 import { declareWebhookEvent } from '../events/public/webhooks.js';
+import { PublicApi } from '../openapi/public.js';
 
 @Controller('v1/instances')
 class InstanceController {
@@ -32,6 +33,12 @@ class InstanceController {
   /** APA 7, BibTeX, RIS. Chỉ tài liệu đã công bố; handle có trong detail() nên dùng được làm liên kết. */
   @Get(':id/cite')
   @Access('public')
+  @PublicApi({
+    summary: 'Trích dẫn APA, BibTeX, RIS', tag: 'Tài liệu',
+    params: { id: { description: 'Mã tài liệu', schema: { type: 'string', format: 'uuid' } } },
+    response: { description: 'Ba dạng trích dẫn', schema: { type: 'object', additionalProperties: true } },
+    errors: [404],
+  })
   cite(@Param('id', ParseUUIDPipe) id: string) {
     return this.db.transaction(async (tx) => {
       const instance = (await this.catalog.detail(id)) as Omit<CitationSource, 'school' | 'pageUrl'> | null;
@@ -45,6 +52,11 @@ class InstanceController {
 
   @Get()
   @Access('public')
+  @PublicApi({
+    summary: 'Danh sách tài liệu công khai mới nhất', tag: 'Tài liệu',
+    description: 'Hiện trả 50 bản ghi mới nhất. Phân trang bằng cursor sẽ thêm ở bản sau mà không đổi dạng mảng khi không có tham số.',
+    response: { description: 'Mảng bản ghi rút gọn', schema: { type: 'array', items: { type: 'object', required: ['id', 'kind', 'title'], properties: { id: { type: 'string', format: 'uuid' }, kind: { type: 'string' }, title: {} } } } },
+  })
   list() {
     return this.db.transaction((tx) =>
       tx.query(sql`
@@ -55,6 +67,13 @@ class InstanceController {
 
   @Get(':id')
   @Access('public')
+  @PublicApi({
+    summary: 'Chi tiết một tài liệu công khai', tag: 'Tài liệu',
+    description: 'Gồm thông tin mô tả, các bản in (kèm tình trạng) và các cách đọc trực tuyến.',
+    params: { id: { description: 'Mã tài liệu', schema: { type: 'string', format: 'uuid' } } },
+    response: { description: 'Tài liệu', schema: { type: 'object', required: ['id', 'online', 'copies'], properties: { id: { type: 'string', format: 'uuid' }, online: { type: 'array', items: { type: 'object', additionalProperties: true } }, copies: { type: 'array', items: { type: 'object', additionalProperties: true } } }, additionalProperties: true } },
+    errors: [404],
+  })
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.db.transaction(async () => {
       const instance = await this.catalog.detail(id);
