@@ -28,10 +28,11 @@ export const proxyTo = (prefix: string): Handler => async (request, { params }) 
   const reply = await forward(host, `${prefix}${path.join('/')}${new URL(request.url).search}`, {
     method: request.method,
     token: session.accessToken,
+    ...(request.headers.get('if-match') && { ifMatch: request.headers.get('if-match') as string }),
     ...(body?.length && { body, contentType: request.headers.get('content-type') ?? 'application/json' }),
   });
   const headers = new Headers({ 'cache-control': 'no-store' });
-  for (const name of ['content-type', 'content-disposition', 'retry-after']) {
+  for (const name of ['content-type', 'content-disposition', 'retry-after', 'etag']) {
     const value = reply.headers[name];
     if (typeof value === 'string') headers.set(name, value);
   }
