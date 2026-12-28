@@ -4,20 +4,30 @@ import '@unilib/ui/tokens.css';
 import '@unilib/ui/components.css';
 import './globals.css';
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import type { CSSProperties, ReactNode } from 'react';
+import { dict, otherLang, pick } from '../i18n';
+import { getLang } from '../i18n/server';
 import { me } from '../lib/auth';
 import { brand } from '../lib/brand';
 
+async function currentPath() {
+  return (await headers()).get('x-path') ?? '/';
+}
+
 export async function generateMetadata(): Promise<Metadata> {
-  const { schoolName, libraryName, favicon } = await brand();
+  const [{ schoolName, libraryName, favicon }, lang] = await Promise.all([brand(), getLang()]);
+  const [library, school] = [pick(libraryName, lang), pick(schoolName, lang)];
   return {
     ...(favicon && { icons: { icon: `/nhan-dien/${favicon}` } }),
-    title: { default: `${libraryName.vi} · ${schoolName.vi}`, template: `%s · ${libraryName.vi}` },
+    title: { default: `${library} · ${school}`, template: `%s · ${library}` },
   };
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [look, user] = await Promise.all([brand(), me()]);
+  const [look, user, lang, path] = await Promise.all([brand(), me(), getLang(), currentPath()]);
+  const t = dict(lang).nav;
+  const [library, school] = [pick(look.libraryName, lang), pick(look.schoolName, lang)];
   const theme = {
     '--primary': look.primaryColor,
     '--accent': look.accentColor,
@@ -25,7 +35,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     '--radius': look.corner === 'square' ? '0' : '8px',
   } as CSSProperties;
   return (
-    <html lang="vi" style={theme}>
+    <html lang={lang} style={theme}>
       <body>
         <header>
           <div className="wide">
@@ -40,22 +50,23 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 </svg>
               )}
               <span>
-                {look.libraryName.vi}
-                <small>{look.schoolName.vi}</small>
+                {library}
+                <small>{school}</small>
               </span>
             </a>
-            <nav aria-label="Chính">
-              <a href="/vi/tim-kiem">Tìm tài liệu</a>
+            <nav aria-label={t.main}>
+              <a href={`/${lang}/tim-kiem`}>{t.search}</a>
+              <a href={`/api/lang?to=${otherLang(lang)}&back=${encodeURIComponent(path)}`} lang={otherLang(lang)} hrefLang={otherLang(lang)} aria-label={t.switchLabel}>{t.switchTo}</a>
               {user ? (
               <>
-                <a href="/tai-khoan">{user.name ?? 'Khách'}</a>
+                <a href="/tai-khoan">{user.name ?? t.guest}</a>
                 <form action="/api/auth/logout" method="post">
-                  <button type="submit">Đăng xuất</button>
+                  <button type="submit">{t.logout}</button>
                 </form>
               </>
             ) : (
               <a className="button" href="/api/auth/login">
-                Đăng nhập
+                {t.login}
               </a>
             )}
             </nav>
@@ -63,7 +74,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </header>
         {children}
         <footer>
-          <div className="wide">{look.libraryName.vi}, {look.schoolName.vi}</div>
+          <div className="wide">{library}, {school}</div>
         </footer>
       </body>
     </html>

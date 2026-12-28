@@ -167,13 +167,14 @@ Hai sản phẩm có tính cách riêng (UniLib trang trọng, LMS hiện đại
 - Đặc tả này và mẫu bấm được `docs/thiet-ke/mau-giao-dien.html` (11 màn hình, đổi màu trường, Việt/Anh).
 
 - G2 (nhánh `claude/giao-dien-g2-mau-trang`): `@unilib/ui` có TypeScript (build ra `dist`): `PageHead`, `Breadcrumb`, `Tabs`, `Tag`, `Notice`, `Tile(s)`, `FilterBar`, `EmptyState`, `DescriptionList`, `Stepper`, `Pager` và bốn mẫu trang `ListPage`, `DetailPage`, `FormPage`, `ReportPage`. Lớp CSS tiền tố `ul-`. Dùng thử ở trang "Tài khoản chưa khớp". Cách dùng: `import { ListPage, Tabs } from '@unilib/ui'` ở trang máy chủ.
+- G1 (nhánh `claude/giao-dien-g1-tieng-anh`, xếp trên G2): cổng bạn đọc có `/en`. `apps/web/src/i18n/` (`vi.ts`, `en.ts` cùng khoá, TypeScript bắt thiếu), `proxy.ts` đặt header `x-lang` từ tiền tố `/vi` `/en`, rồi cookie `ul-lang`; `app/[lang]/` thay `app/vi/` cho Tìm kiếm và Trang tài liệu (địa chỉ `/vi/...` giữ nguyên); `[lang]/layout.tsx` trả 404 cho ngôn ngữ lạ; `/api/lang?to=&back=` đổi ngôn ngữ (chỉ chuyển hướng cùng miền); đầu và chân trang, trang chủ, ô tìm, gợi ý, 404, lỗi, nhãn loại tài liệu, lý do không đọc được có bản Anh; `hreflang` ở trang tài liệu. Thêm trang mới: đặt dưới `app/[lang]/` và lấy chuỗi từ `i18n/`.
 
 ## Chưa làm
 
 - Nhớ trạng thái gập nhóm menu, số việc chờ (`badge`), ô lệnh nhanh `Ctrl K`.
 
 - Mẫu "hàng loạt", "hàng chờ có hạn", "quyền cá nhân", "trạng thái hệ thống" (mục 5.2 mẫu 5 đến 8) và component cần trình duyệt: `Dialog`, `Toast`, `BulkBar`, `Facet`, bảng chọn hàng. Làm khi đợt A đến F cần.
-- G1 (tiếng Anh).
+- Bản Anh còn thiếu: trình đọc (`/vi/doc`), trang Tài khoản và mọi mục con, đặt phòng, trợ lý, phần thông báo, nút Giữ chỗ và Lưu vào tủ sách, khối trích dẫn; trạm tự mượn (chưa có trong mã). Chuỗi tiếng Anh của ứng dụng thủ thư không làm (quản trị chỉ tiếng Việt).
 - Đo tương phản của bộ màu trường khác ngoài đỏ rượu.
 - Thử trạm tự mượn trên màn hình cảm ứng thật.
 - Danh sách màn hình cuối cùng chờ thread rà soát chốt (tên màn hình trong mục 5.1 lấy từ danh sách tạm của thread đó, 2026-12-28).
