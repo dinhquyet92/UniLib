@@ -112,6 +112,8 @@ summary { min-height: 44px; padding: 8px 0; color: var(--primary); font-weight: 
 .series { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 0 0 18px; padding: 14px 18px 18px; border: 1px solid var(--line); }
 .series legend { padding: 0 6px; }
 .series label { flex: 1 1 140px; margin: 0; }
+.series { min-width: 0; }
+.series input[type=url], .series textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
 .scroll { overflow-x: auto; }
 table { width: 100%; min-width: 760px; border-collapse: collapse; text-align: left; }
 th, td { padding: 11px 14px 11px 0; border-top: 1px solid var(--line); vertical-align: middle; }
