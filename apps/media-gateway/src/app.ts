@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { CacheKeyRing, encryptCacheBlock, type KeyRing, ObjectMissingError, ObjectStorage } from '@unilib/storage';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { Api, type CacheGrant, type Grant, type GrantRequest, type PageGrant } from './api.js';
+import { registerCopy } from './copy.js';
 import { Keys, openPage } from './pages.js';
 import { parseRange } from './range.js';
 
@@ -236,6 +237,8 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
       return send(reply, grant, range, attachment(grant.fileName));
     },
   });
+
+  registerCopy(app, { api, cookieName, secure: !options.allowHttp, seconds: DEVICE_SECONDS, deviceOf, refuse, send, attachment });
 
   return app;
 
