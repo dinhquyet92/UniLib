@@ -169,7 +169,9 @@ describe('Trạm', () => {
     }
     const kRefused = await lend(viaKiosk.code, (await book()).barcode);
     const dRefused = await call('/v1/circulation/checkouts', desk, { personId: viaDesk.id, barcode: (await book()).barcode });
-    expect([kRefused.status, kRefused.body]).toEqual([dRefused.status, dRefused.body]);
+    const { traceId: _k, ...kBody } = kRefused.body; // traceId khác nhau theo từng yêu cầu
+    const { traceId: _d, ...dBody } = dRefused.body;
+    expect([kRefused.status, kBody]).toEqual([dRefused.status, dBody]);
     expect(kRefused.body.code).toBe('has_debt');
   });
 

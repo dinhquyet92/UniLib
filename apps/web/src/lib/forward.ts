@@ -1,6 +1,7 @@
 import 'server-only';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
+import { incomingForwardedFor } from './client-chain';
 
 export interface Reply {
   readonly status: number;
@@ -11,7 +12,8 @@ export interface Reply {
 const base = new URL(process.env.API_URL ?? 'http://127.0.0.1:3001');
 
 /** Chuyển nguyên một yêu cầu tới API, kể cả thân nhị phân và mã trạng thái lỗi. callApi chỉ dành cho JSON đọc được. */
-export function forward(host: string, path: string, options: { method: string; token?: string; body?: Buffer; contentType?: string; headers?: Readonly<Record<string, string>> }): Promise<Reply> {
+export async function forward(host: string, path: string, options: { method: string; token?: string; body?: Buffer; contentType?: string; headers?: Readonly<Record<string, string>> }): Promise<Reply> {
+  const forwardedFor = await incomingForwardedFor();
   const send = base.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     const request = send(
@@ -22,6 +24,7 @@ export function forward(host: string, path: string, options: { method: string; t
         headers: {
           host,
           accept: 'application/json',
+          ...(forwardedFor && { 'x-forwarded-for': forwardedFor }),
           ...options.headers,
           ...(options.token && { authorization: `Bearer ${options.token}` }),
           ...(options.body && { 'content-type': options.contentType ?? 'application/json', 'content-length': options.body.length }),
