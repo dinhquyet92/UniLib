@@ -2,6 +2,8 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { Seo } from '../src/modules/catalog/public/seo.js';
+import { TenantContext } from '../src/tenancy/tenant-context.js';
 import { createSchool, type School } from './schools.js';
 
 /**
@@ -91,16 +93,21 @@ describe('Sitemap', () => {
     expect(first.items[0].updatedAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   });
 
-  it('Tệp không có thì 404; tài liệu gỡ khỏi kho biến mất khỏi sitemap', async () => {
+  it('Tệp không có thì 404', async () => {
     expect((await get(a, '/v1/seo/sitemap/2')).statusCode).toBe(404);
     expect((await get(a, '/v1/seo/sitemap/abc')).statusCode).toBe(400);
     expect((await get(a, '/v1/seo/sitemap/-1')).statusCode).toBe(404);
-    expect((await get(a, '/v1/seo/sitemap/0')).json().items.map((item: { id: string }) => item.id)).toContain(id(1100));
-    await admin.query(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE id = $1`, [id(1100)]);
-    // Bộ nhớ đệm trong tiến trình giữ 60 giây: dùng trường khác để kiểm không lẫn dữ liệu, rồi kiểm trực tiếp ở CSDL.
-    const direct = await admin.query(`SELECT count(*)::int AS n FROM catalog.instance WHERE tenant_id = $1 AND visibility = 'public'`, [a.id]);
-    expect(direct.rows[0].n).toBe(BULK - 1);
-    await admin.query(`UPDATE catalog.instance SET visibility = 'public' WHERE id = $1`, [id(1100)]);
+  });
+
+  it('Tài liệu gỡ khỏi kho biến mất khỏi sitemap (đọc thẳng Seo, bỏ qua bộ nhớ đệm 60 giây của API)', async () => {
+    const sitemap = (n: number) => app.get(TenantContext).run(a, () => app.get(Seo, { strict: false }).sitemap(n));
+    expect((await sitemap(0)).map((item) => item.id)).toContain(id(1100));
+    await admin.query(`UPDATE catalog.instance SET visibility = 'withdrawn' WHERE tenant_id = $1 AND id = $2`, [a.id, id(1100)]);
+    const [first, second] = [await sitemap(0), await sitemap(1)];
+    expect([...first, ...second].map((item) => item.id)).not.toContain(id(1100));
+    expect(first).toHaveLength(10_000);
+    expect(second).toHaveLength(BULK - 10_000 - 1);
+    await admin.query(`UPDATE catalog.instance SET visibility = 'public' WHERE tenant_id = $1 AND id = $2`, [a.id, id(1100)]);
   });
 
   it('Không lẫn dữ liệu giữa hai trường', async () => {

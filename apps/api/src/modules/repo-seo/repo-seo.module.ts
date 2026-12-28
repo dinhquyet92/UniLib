@@ -9,6 +9,7 @@ import { AccessModule } from '../access/public.js';
 import { AccessStatus } from '../access/public/rights.js';
 import { CatalogModule, CatalogReader } from '../catalog/public.js';
 import { FEED_SIZE, Seo, SITEMAP_SIZE } from '../catalog/public/seo.js';
+import { EmbargoRelease } from './embargo-release.js';
 
 const CACHE = 'public, max-age=60';
 const TTL_MS = 60_000;
@@ -130,6 +131,6 @@ class SeoController {
 @Module({
   imports: [AccessModule, CatalogModule],
   controllers: [SeoController],
-  providers: [{ provide: Seo, inject: [Database], useFactory: (db: Database) => new Seo(db) }],
+  providers: [{ provide: Seo, inject: [Database], useFactory: (db: Database) => new Seo(db) }, EmbargoRelease],
 })
 export class RepoSeoModule {}

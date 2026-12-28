@@ -225,7 +225,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
       const { range: asked, 'if-range': version } = request.headers;
       // Thư viện vừa thay tệp, hoặc xin nhiều dải một lúc: gửi lại cả tệp, chuẩn HTTP cho phép.
       const range = asked?.includes(',') || (version && version !== etag) ? null : parseRange(asked, grant.size);
-      void reply.headers({ 'accept-ranges': 'bytes', etag });
+      void reply.headers({ 'accept-ranges': 'bytes', etag }).removeHeader('x-robots-tag'); // chỉ tệp mở được lập chỉ mục (Scholar), docs/dac-ta/repo-chuan.md R2
       if (range === 'invalid') return reply.code(416).header('content-range', `bytes */${grant.size}`).send({ reason: 'range' });
       if (range) void reply.code(206).header('content-range', `bytes ${range[0]}-${range[1]}/${grant.size}`);
       if (request.method === 'HEAD') {

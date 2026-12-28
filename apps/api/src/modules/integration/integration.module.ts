@@ -4,6 +4,9 @@ import { TenantContext } from '../../tenancy/tenant-context.js';
 import { AccessModule } from '../access/public.js';
 import { CatalogModule } from '../catalog/public.js';
 import { DiscoveryModule } from '../discovery/public.js';
+import { Database } from '../../database/database.js';
+import { Browse } from '../catalog/public/browse.js';
+import { DspaceCollectionsController } from './dspace-collections.controller.js';
 import { DspaceController } from './dspace.controller.js';
 import { OaiController } from './oai.controller.js';
 import { SiteReader } from './site.js';
@@ -43,7 +46,7 @@ class WellKnownController {
 
 @Module({
   imports: [AccessModule, CatalogModule, DiscoveryModule],
-  controllers: [WellKnownController, DspaceController, OaiController],
-  providers: [SiteReader],
+  controllers: [WellKnownController, DspaceController, DspaceCollectionsController, OaiController],
+  providers: [SiteReader, { provide: Browse, inject: [Database], useFactory: (db: Database) => new Browse(db) }],
 })
 export class IntegrationModule {}
