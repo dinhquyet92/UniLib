@@ -1,13 +1,34 @@
-import { Pool } from 'pg';
+import { readFileSync } from 'node:fs';
+import { Pool, type PoolConfig } from 'pg';
 
 export interface PoolOptions {
   readonly url: string;
   readonly max: number;
+  readonly tls?: 'off' | 'verify';
+  readonly tlsCaFile?: string | null;
 }
 
-export function createPool({ url, max }: PoolOptions): Pool {
+/**
+ * `verify` luôn kiểm chứng chỉ và tên máy. Tham số sslmode trong địa chỉ bị bỏ để nó không đè lên lựa chọn này
+ * (pg cho địa chỉ kết nối thắng cấu hình).
+ */
+export function connectionSettings({ url, tls = 'off', tlsCaFile = null }: PoolOptions): Pick<PoolConfig, 'connectionString' | 'ssl'> {
+  if (tls === 'off') {
+    if (process.env.NODE_ENV === 'production') console.warn('DATABASE_TLS=off: kết nối tới CSDL không được mã hoá. Đặt DATABASE_TLS=verify.');
+    return { connectionString: url };
+  }
+  const parsed = new URL(url);
+  parsed.searchParams.delete('sslmode');
+  return {
+    connectionString: parsed.toString(),
+    ssl: { rejectUnauthorized: true, ...(tlsCaFile && { ca: readFileSync(tlsCaFile, 'utf8') }) },
+  };
+}
+
+export function createPool(options: PoolOptions): Pool {
+  const { max } = options;
   const pool = new Pool({
-    connectionString: url,
+    ...connectionSettings(options),
     max,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 10_000,

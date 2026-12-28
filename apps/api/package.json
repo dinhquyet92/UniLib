@@ -1,5 +1,6 @@
 {
   "name": "@unilib/api",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,6 +20,7 @@
     "@unilib/storage": "workspace:*",
     "@unilib/telemetry": "workspace:*",
     "fastify": "^5.12.10",
+    "iovalkey": "^0.4.0",
     "jose": "^6.3.1",
     "nodemailer": "^10.6.7",
     "pdfjs-dist": "~6.5.438",
@@ -32,6 +34,7 @@
     "@types/pg": "^8.23.1",
     "@types/smtp-server": "^3.5.13",
     "@unilib/ai-eval": "workspace:*",
+    "@unilib/sdk": "workspace:*",
     "@unilib/test-idp": "workspace:*",
     "smtp-server": "^3.22.0",
     "typescript": "^7.0.2",

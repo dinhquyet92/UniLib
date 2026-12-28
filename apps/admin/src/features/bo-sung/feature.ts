@@ -5,7 +5,7 @@ const roles = [ACQUISITIONS];
 
 export default {
   nav: [
-    { href: '/bo-sung', label: 'Bổ sung', roles, order: 410 },
+    { href: '/bo-sung', label: 'Bổ sung', roles, group: 'bo-sung', order: 410 },
   ],
   home: { href: '/bo-sung', roles, order: 45, work: 'bổ sung tài liệu' },
 } satisfies Feature;

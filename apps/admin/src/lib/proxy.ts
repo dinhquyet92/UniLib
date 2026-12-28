@@ -31,7 +31,7 @@ export const proxyTo = (prefix: string): Handler => async (request, { params }) 
     ...(body?.length && { body, contentType: request.headers.get('content-type') ?? 'application/json' }),
   });
   const headers = new Headers({ 'cache-control': 'no-store' });
-  for (const name of ['content-type', 'content-disposition']) {
+  for (const name of ['content-type', 'content-disposition', 'retry-after']) {
     const value = reply.headers[name];
     if (typeof value === 'string') headers.set(name, value);
   }

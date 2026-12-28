@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Me } from '../lib/auth';
 import { FEATURES } from '../features.generated';
 import { brand } from '../lib/brand';
-import { byOrder, holds } from '../lib/feature';
+import { byOrder, holds, NAV_GROUPS } from '../lib/feature';
 
 /** Mỗi tính năng tự khai mục của mình ở features/<tên>/feature.ts, không thêm vào đây. */
 const PLACES = FEATURES.flatMap(({ nav }) => nav).sort(byOrder);
@@ -24,11 +24,20 @@ export async function Shell({ user, at, children }: { user: Me; at: string; chil
       <a className="skip" href="#noi-dung">Tới nội dung</a>
       <nav aria-label="Nghiệp vụ">
         <div className="shell-name"><Crest />{libraryName.vi}</div>
-        <ul>
-          {PLACES.filter(({ roles }) => holds(user, roles)).map(({ href, label }) => (
-            <li key={href}><a href={href} aria-current={href === at ? 'page' : undefined}>{label}</a></li>
-          ))}
-        </ul>
+        {NAV_GROUPS.map(({ id, label }) => {
+          const places = PLACES.filter((place) => place.group === id && holds(user, place.roles));
+          if (!places.length) return null;
+          return (
+            <details key={id} className="nav-group" open>
+              <summary>{label}</summary>
+              <ul>
+                {places.map(({ href, label: text }) => (
+                  <li key={href}><a href={href} aria-current={href === at ? 'page' : undefined}>{text}</a></li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
         <div className="shell-user">
           <span>{user.name}</span>
           <form action="/api/auth/logout" method="post"><button type="submit">Đăng xuất</button></form>

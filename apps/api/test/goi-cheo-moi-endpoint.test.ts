@@ -87,7 +87,8 @@ async function send(school: School, method: Method, url: string, token?: string,
     headers: { host: school.host, ...(token && { authorization: `Bearer ${token}` }) },
     ...(payload && { payload }),
   });
-  return { status: reply.statusCode, body: reply.body };
+  // traceId khác nhau theo từng yêu cầu nên không đưa vào phép so sánh "giống hệt".
+  return { status: reply.statusCode, body: reply.body.replace(/,"traceId":"[0-9a-f]{32}"/, '') };
 }
 
 /** Mọi endpoint mà controller nào đó khai, kèm luật @Access của nó. */

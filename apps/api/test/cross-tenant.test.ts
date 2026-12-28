@@ -95,7 +95,8 @@ describe('Qua HTTP', () => {
     const foreign = await get(b.host, `/v1/instances/${a.instanceId}`);
     const missing = await get(b.host, `/v1/instances/${randomUUID()}`);
     expect(foreign.statusCode).toBe(404);
-    expect(foreign.body).toBe(missing.body);
+    const untraced = (text: string) => text.replace(/,"traceId":"[0-9a-f]{32}"/, ''); // traceId khác nhau theo từng yêu cầu
+    expect(untraced(foreign.body)).toBe(untraced(missing.body));
     expect((await get(a.host, `/v1/instances/${a.instanceId}`)).statusCode).toBe(200);
   });
 

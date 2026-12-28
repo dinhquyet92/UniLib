@@ -623,12 +623,12 @@ describe('Ảnh trang của tài liệu được bảo vệ', () => {
   it('Chưa dựng xong hoặc khoá bị thu hồi: 503 preparing, không có vé, không giữ chỗ mượn, không lùi về PDF', async () => {
     const who = await person(a);
     const waiting = await guarded({ noPages: true });
-    expect(await api(a, '/v1/read-sessions', { objectId: waiting }, who)).toEqual({ status: 503, body: { reason: 'preparing' } });
+    expect(await api(a, '/v1/read-sessions', { objectId: waiting }, who)).toMatchObject({ status: 503, body: { reason: 'preparing' } }); // thân còn có các khoá RFC 9457
     const loan = await guarded({ level: 'controlled_loan', limit: 1, noPages: true });
     expect((await api(a, '/v1/read-sessions', { objectId: loan }, who)).status).toBe(503);
     const revoked = await guarded();
     await admin.query('UPDATE repository.file_key SET revoked_at = now() WHERE file_id = $1', [seeded.get(revoked)!.fileId]);
-    expect((await api(a, '/v1/read-sessions', { objectId: revoked }, who)).body).toEqual({ reason: 'preparing' });
+    expect((await api(a, '/v1/read-sessions', { objectId: revoked }, who)).body).toMatchObject({ reason: 'preparing' });
     const { rows } = await admin.query('SELECT (SELECT count(*) FROM access.read_session WHERE digital_object_id = ANY ($1)) AS sessions, (SELECT count(*) FROM access.digital_loan WHERE digital_object_id = ANY ($1)) AS loans',
       [[waiting, loan, revoked]]);
     expect(rows[0]).toEqual({ sessions: '0', loans: '0' });
