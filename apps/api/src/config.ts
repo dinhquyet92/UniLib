@@ -9,6 +9,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       tls: databaseTls(env.DATABASE_TLS),
       tlsCaFile: env.DATABASE_CA_FILE || null,
     },
+    /** Bộ đếm giới hạn tốc độ dùng chung giữa các instance. Không đặt: mỗi instance đếm riêng (docs/dac-ta/api-cong-khai.md, mục 3.4). */
+    valkeyUrl: env.VALKEY_URL || null,
+    /** Khoá băm IP và mã người trước khi vào Valkey. Đặt giá trị riêng ở máy thật. */
+    rateLimitSalt: env.RATE_LIMIT_SALT || 'unilib-rate-limit',
     /** Bật khi Caddy không đặt Strict-Transport-Security (docs/dac-ta/api-cong-khai.md, mục 3.8). */
     hsts: env.HSTS === 'on',
     /** Không đặt: tìm kiếm chạy ở chế độ đơn giản trên PostgreSQL. */
