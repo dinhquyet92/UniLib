@@ -4,6 +4,10 @@ import type { Job } from './background-job.js';
 
 const RETRY_MS = 10 * 60_000; // việc thưa mà lỗi thì không đợi hết chu kỳ
 
+/** Cổng ops (packages/ops) gắn vào đây khi có; không có thì không làm gì. Dùng Symbol.for nên không phụ thuộc gói đó. */
+interface OpsHook { jobStarted(name: string, everyMs: number): void; jobDone(name: string, ok: boolean): void }
+const ops = (): OpsHook | undefined => (globalThis as Record<symbol, unknown>)[Symbol.for('unilib.ops')] as OpsHook | undefined;
+
 /** Chạy các việc nền, mỗi việc một vòng. Lỗi ở một trường không chặn trường khác, lỗi ở một việc không chặn việc khác. */
 export class JobRunner {
   private readonly stopping = new AbortController();
@@ -26,6 +30,7 @@ export class JobRunner {
 
   private async loop(job: Job): Promise<void> {
     const { signal } = this.stopping;
+    ops()?.jobStarted(job.name, job.everyMs);
     while (!signal.aborted) {
       const { more, failed } = await this.once(job, signal);
       if (more) continue;
@@ -50,6 +55,7 @@ export class JobRunner {
     } catch (error) {
       report(error);
     }
+    ops()?.jobDone(job.name, !failed);
     return { more, failed };
   }
 }
