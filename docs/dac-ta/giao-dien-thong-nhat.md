@@ -1,6 +1,6 @@
 # Giao diện thống nhất
 
-Mục đích: mọi màn hình của UniLib, kể cả do nhiều nhánh làm song song, trông và dùng như một sản phẩm. Đây là đặc tả thiết kế, chưa phải mã. Xem mẫu bấm được ở [`docs/thiet-ke/mau-giao-dien.html`](../thiet-ke/mau-giao-dien.html) (mở bằng trình duyệt; có chuyển sáng/tối, Việt/Anh, đổi màu trường).
+Mục đích: mọi màn hình của UniLib, kể cả do nhiều nhánh làm song song, trông và dùng như một sản phẩm. Đây là đặc tả thiết kế, chưa phải mã. Xem mẫu bấm được ở [`docs/thiet-ke/mau-giao-dien.html`](../thiet-ke/mau-giao-dien.html) (mở bằng trình duyệt; có chuyển Việt/Anh, đổi màu trường).
 
 Giữ nguyên các điều đã chốt: phong cách A "học thuật, trang trọng" (đỏ rượu, vàng, tiêu đề có chân, góc vuông), nhận diện trường là dữ liệu ([docs/09 mục 9.4](../09-nhieu-truong.md)), toàn bộ giao diện Next.js.
 
@@ -13,10 +13,10 @@ Tốt, giữ lại:
 
 Cần thống nhất:
 1. **Không có `packages/ui`** dù docs/09 nói có. Hai `globals.css` (web 202 dòng, admin 214 dòng) chép lại cùng token và cùng nút, tag, bảng; 20 tệp CSS tính năng thêm màu riêng.
-2. **Màu viết cứng** trong CSS: `#7a1f06` (lỗi) 17 chỗ, `#1f5140` (tốt) 10 chỗ, `#f6e6c2`, `#fdf0ec`, ... Không có token trạng thái, không đổi được sang chế độ tối.
+2. **Màu viết cứng** trong CSS: `#7a1f06` (lỗi) 17 chỗ, `#1f5140` (tốt) 10 chỗ, `#f6e6c2`, `#fdf0ec`, ... Không có token trạng thái.
 3. Cỡ chữ lẻ (14, 15, 17, 18, 19, 20, 22, 26, 27, 28, 30px), không có thang.
 4. Menu admin là **một danh sách phẳng** tự đăng ký; đã gần 20 mục, kế hoạch hoàn thiện thêm khoảng 20 mục nữa, không dùng nổi.
-5. Chưa có `error.tsx`, `loading.tsx`, chế độ tối, tiếng Anh (`/vi/` và `lang="vi"` gắn cứng), `prefers-reduced-motion`.
+5. Chưa có `error.tsx`, `loading.tsx`, tiếng Anh (`/vi/` và `lang="vi"` gắn cứng), `prefers-reduced-motion`.
 6. Mẫu trang chưa thống nhất: mỗi tính năng tự dựng đầu trang, bộ lọc, bảng, phân trang.
 7. LMS có hệ riêng (`@lms/ui`: `--brand --ink --line --bg-soft`, bo 8px, ô tìm bo tròn). Xem mục 9.
 
@@ -26,7 +26,7 @@ Cần thống nhất:
 2. **Không màu viết cứng** ngoài `packages/ui`. `pnpm kiem-tra` chặn (mục 8).
 3. **Trường chỉ đổi 4 thứ** (màu chính, màu nhấn, góc, kiểu chữ tiêu đề). Màu trạng thái, cỡ chữ, bố cục, trợ năng thì không.
 4. **Trạng thái luôn có chữ**, không chỉ màu. Mọi trang có đủ 4 trạng thái: đang tải, rỗng, lỗi, không có quyền.
-5. **Tối thiểu WCAG 2.1 AA**, đo bằng axe trong bài thử trình duyệt, cả sáng lẫn tối.
+5. **Tối thiểu WCAG 2.1 AA**, đo bằng axe trong bài thử trình duyệt.
 6. Chữ trên giao diện lấy từ từ điển (mục 7), không gõ cứng trong component dùng chung.
 
 ## 3. Token (`packages/ui/tokens.css`)
@@ -35,18 +35,18 @@ Cần thống nhất:
 |---|---|---|
 | Trường (từ CSDL) | `--primary --accent --radius --heading` | Giữ nguyên tên hiện có, không đổi tên |
 | Nền, chữ | `--surface --surface-2 --surface-3 --ink --muted --line --edge` | Gom từ `--ink --muted --line --edge --paper` hiện có (`--paper` thành `--surface-2`) |
-| Màu chính dùng làm chữ | `--p-text --p-soft` | Sáng: = `--primary`. Tối: trộn 30% màu chính với trắng để đủ tương phản |
-| Trạng thái | `--ok-* --warn-* --bad-* --info-*` mỗi loại `bg` và `fg` | Cố định, trường không đổi. Tương phản ≥ 4,5:1 ở cả sáng và tối |
-| Focus | `--focus` | Sáng `#9a6b1f`, tối `#e8c987`; vòng 3px, lệch 2px |
+| Màu chính dùng làm chữ | `--p-text --p-soft` | `--p-text` = `--primary`; `--p-soft` là màu chính pha 8% vào nền, dùng cho hàng được chọn và nút khi rê chuột |
+| Trạng thái | `--ok-* --warn-* --bad-* --info-*` mỗi loại `bg` và `fg` | Cố định, trường không đổi. Tương phản ≥ 4,5:1 |
+| Focus | `--focus` | `#9a6b1f`; vòng 3px, lệch 2px |
 | Chữ | `--t-xs 14, --t-sm 15, --t-md 17, --t-lg 20, --t-xl 26, --t-2xl 30-40` | Chỉ 6 cỡ; thay hết cỡ lẻ |
 | Khoảng | `--s1..s7` = 4, 8, 12, 16, 24, 32, 48 | |
 | Chạm | 44px mặc định, quầy 48px, trạm tự mượn 72px | |
 
 Chữ thân: Source Sans 3, tiêu đề: Source Serif 4 hoặc Source Sans 3 theo trường (đủ dấu tiếng Việt). Không thêm phông khác.
 
-**Chế độ tối.** Theo `prefers-color-scheme`, có nút ghi đè lưu ở cookie `ul-theme` (không lưu CSDL). Đặt `data-theme` trên `<html>` ở máy chủ để không nháy. Trang đọc tài liệu giữ nền giấy riêng (đã có). Mã khi `--primary` quá tối: `--p-text` luôn là biến dùng cho chữ và viền, `--primary` chỉ dùng làm nền nút/dải.
+**Không làm chế độ tối** (người dùng quyết 2026-12-28). Token vẫn đặt tên theo vai trò (`--surface`, `--ink`) để sau này thêm được mà không sửa component.
 
-**Kiểm tra tương phản khi trường công bố nhận diện** mở rộng thêm: màu chính phải đạt 4,5:1 với trắng (đã có) **và** `--p-text` tối phải đạt 4,5:1 với `--surface` tối. Không đạt thì không công bố.
+**Kiểm tra tương phản khi trường công bố nhận diện** như hiện có (docs/09 mục 9.4): màu chính đạt 4,5:1 với trắng, màu nhấn đạt 4,5:1 với chữ đậm.
 
 ## 4. Component (`packages/ui`, một tệp CSS + một tệp TSX mỗi nhóm)
 
@@ -127,7 +127,7 @@ Chuyển động: chỉ làm mờ và trượt ≤ 150ms; `prefers-reduced-motio
 
 - `packages/ui` là gói mới, **mọi ứng dụng Next.js (web, admin, và platform nếu đợt C tạo) cùng dùng, không chép lại**; **do một nhánh G0 làm trước** (mục 9). Các nhánh tính năng khác không sửa gói này; thiếu component thì xin G0 hoặc thêm tệp mới `packages/ui/src/<tên>.tsx` + `.css` (tệp mới, không đụng tệp có sẵn) và báo người điều phối.
 - `scripts/kiem-giao-dien.mjs` (chạy trong `pnpm kiem-tra`): (1) chặn mã màu `#rgb` trong `apps/**/*.css|tsx` ngoài `packages/ui`; (2) chặn `font-size` ngoài thang; (3) mục menu thiếu `group`; (4) trang thiếu `loading.tsx`/`error.tsx` ở thư mục tuyến chính; (5) khoá i18n thiếu.
-- Bài thử axe chạy cả `data-theme=dark`; ảnh chụp 4 màn hình chuẩn (duyệt kho, tài liệu, danh sách admin, quầy) ở sáng và tối để người duyệt xem lại.
+- Bài thử axe chạy trên các màn hình mới; ảnh chụp 4 màn hình chuẩn (duyệt kho, tài liệu, danh sách admin, quầy) để người duyệt xem lại.
 - CSS tính năng cũ **không viết lại một lượt**: đổi màu cứng thành token ngay (cơ học, ít rủi ro), đổi cấu trúc khi chạm đến màn hình đó.
 
 ## 9. Kế hoạch làm
@@ -135,7 +135,7 @@ Chuyển động: chỉ làm mờ và trượt ≤ 150ms; `prefers-reduced-motio
 | Nhánh | Nội dung | Phụ thuộc | Cỡ |
 |---|---|---|---|
 | **G0 Nền** | `packages/ui` (token, component, i18n), `scripts/kiem-giao-dien.mjs`, cờ chặn mới; đổi hai `globals.css` sang token (không đổi diện mạo); thêm `group` vào `feature.ts` và menu gom nhóm; `error.tsx`, `loading.tsx`, `not-found.tsx` chung | không | ~800 dòng ×2 PR |
-| **G1 Tối và Anh** | Chế độ tối, `/en`, từ điển chung, đổi màu cứng còn sót | G0 | vừa |
+| **G1 Tiếng Anh** | `/en`, từ điển chung, đổi màu cứng còn sót | G0 | vừa |
 | **G2 Mẫu cho thread khác** | Dựng sẵn 8 mẫu trang (5.2) thành component bố cục `ListPage`, `DetailPage`... và 3 màn hình mẫu thật: Duyệt kho, Hộp thư yêu cầu bản sao, Thống kê lượt tải | G0 | vừa |
 | Các đợt A đến F của thread rà soát | Làm màn hình của mình **chỉ bằng** component G0/G2 | G0 xong là mở được; không cần chờ G1 | |
 
@@ -151,23 +151,22 @@ Hai sản phẩm có tính cách riêng (UniLib trang trọng, LMS hiện đại
 - Cùng **tên token ngữ nghĩa**: `--ink --muted --line --surface` (LMS đổi `--bg-soft` thành `--surface-2` khi tiện, không bắt buộc). Cùng bảng **màu trạng thái** (mục 3) để "Quá hạn", "Thành công" giống nhau.
 - **Cùng một ô người dùng** (tên, đăng xuất) và cùng **nút VI/EN** ở góc phải; đăng nhập chung WSO2 nên không hỏi lại.
 - **Liên kết chéo có ngữ cảnh**: từ LMS mở tài liệu thư viện mở thẻ mới; trang thư viện nhận `?tu=lms&quay-lai=<url>` (chỉ URL cùng miền đã đăng ký) và hiện dải "Quay lại khoá học" phía trên, bỏ khi đóng.
-- Cùng yêu cầu AA, cùng bốn trạng thái, chế độ tối cùng quy tắc.
+- Cùng yêu cầu AA, cùng bốn trạng thái.
 - Mở rộng nhận diện: màu chính trường dùng cho cả hai sản phẩm nếu LMS đọc cùng `/v1/brand` (chưa làm; hỏi người dùng khi tới G1).
 
 ## Quyết định cần người dùng
 
 1. **Phạm vi ngôn ngữ:** cổng bạn đọc và trạm tự mượn có Việt và Anh, còn quản trị chỉ Việt. Đồng ý không? (Khuyến nghị: đồng ý.)
-2. **Chế độ tối:** làm cho cả cổng bạn đọc và quản trị ngay ở G1, hay chỉ cổng bạn đọc? (Khuyến nghị: cả hai, vì token đã sẵn.)
-3. **LMS:** chỉ thống nhất tên token và màu trạng thái, hay đổi LMS sang cùng phong cách học thuật? (Khuyến nghị: chỉ thống nhất như mục 10.)
+2. **LMS:** chỉ thống nhất tên token và màu trạng thái, hay đổi LMS sang cùng phong cách học thuật? (Khuyến nghị: chỉ thống nhất như mục 10.)
 
 ## Đã làm
 
 - Rà giao diện hiện có và thu thập màu, cỡ chữ cứng.
-- Đặc tả này và mẫu bấm được `docs/thiet-ke/mau-giao-dien.html` (11 màn hình, sáng/tối, đổi màu trường, Việt/Anh).
+- Đặc tả này và mẫu bấm được `docs/thiet-ke/mau-giao-dien.html` (11 màn hình, đổi màu trường, Việt/Anh).
 
 ## Chưa làm
 
 - `packages/ui` và mọi mã ở mục 9.
-- Thử chế độ tối với màu trường thật; đo tương phản của bộ màu trường khác ngoài đỏ rượu.
+- Đo tương phản của bộ màu trường khác ngoài đỏ rượu.
 - Thử trạm tự mượn trên màn hình cảm ứng thật.
 - Danh sách màn hình cuối cùng chờ thread rà soát chốt (tên màn hình trong mục 5.1 lấy từ danh sách tạm của thread đó, 2026-12-28).

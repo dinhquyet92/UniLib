@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="vi" data-theme="light">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>UniLib: mẫu giao diện thống nhất</title>
-<meta name="claude:search" content="Bản mẫu bấm được của hệ thống giao diện thống nhất cho thư viện số UniLib: bảng token, component, cổng bạn đọc, trang quản trị, quầy mượn trả, trạm tự mượn, trang lỗi. Có chuyển sáng/tối, Việt/Anh, đổi màu theo trường. Phong cách học thuật, trang trọng, đỏ rượu và vàng, tiêu đề có chân.">
+<meta name="claude:search" content="Bản mẫu bấm được của hệ thống giao diện thống nhất cho thư viện số UniLib: bảng token, component, cổng bạn đọc, trang quản trị, quầy mượn trả, trạm tự mượn, trang lỗi. Có chuyển Việt/Anh, đổi màu theo trường. Phong cách học thuật, trang trọng, đỏ rượu và vàng, tiêu đề có chân.">
 <style>
 /* ===== 1. TOKEN (packages/ui/tokens.css) ===== */
 :root{
@@ -13,7 +13,7 @@
   --body:"Source Sans 3","Noto Sans",system-ui,sans-serif;
   /* Trung tính */
   --surface:#fff; --surface-2:#f6f2f1; --surface-3:#ece7e5; --ink:#23181a; --muted:#665659; --line:#e2d9d6; --edge:#8f7d80;
-  --p-text:var(--primary);                       /* màu chính khi dùng làm chữ */
+  --p-text:var(--primary);
   --p-soft:color-mix(in srgb,var(--primary) 8%,var(--surface));
   --focus:#9a6b1f;
   /* Trạng thái: cố định, trường không đổi được */
@@ -22,14 +22,6 @@
   --t-xs:14px;--t-sm:15px;--t-md:17px;--t-lg:20px;--t-xl:26px;--t-2xl:clamp(30px,4vw,40px);
   --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
   --shadow:0 8px 28px rgb(35 24 26/.14);
-}
-[data-theme=dark]{
-  --surface:#161112; --surface-2:#211a1c; --surface-3:#2d2427; --ink:#f3ecea; --muted:#b9abae; --line:#3d3235; --edge:#8f7d80;
-  --p-text:color-mix(in srgb,var(--primary) 30%,#fff);
-  --p-soft:color-mix(in srgb,var(--primary) 30%,var(--surface));
-  --focus:#e8c987;
-  --ok-bg:#1b3a2e;--ok-fg:#a9dcc5;--warn-bg:#41330f;--warn-fg:#f1d58f;--bad-bg:#4a1d12;--bad-fg:#ffb9a6;--info-bg:#1b2f48;--info-fg:#b4d0f2;
-  --shadow:0 8px 28px rgb(0 0 0/.5);
 }
 /* ===== 2. NỀN ===== */
 *{box-sizing:border-box}
@@ -165,7 +157,6 @@ dl.kv dt{flex:0 0 140px;color:var(--muted)}dl.kv dd{flex:1 1 180px;margin:0}
   <span class="grp" id="tabs"></span>
   <span class="grp sep">
     <label>Màu trường <select id="brand"><option value="0">Đỏ rượu (mặc định)</option><option value="1">Xanh lam</option><option value="2">Xanh lá, bo tròn</option></select></label>
-    <button id="theme" type="button" aria-pressed="false">Chế độ tối</button>
     <button id="lang" type="button">VI / EN</button>
   </span>
 </div>
@@ -176,11 +167,11 @@ dl.kv dt{flex:0 0 140px;color:var(--muted)}dl.kv dd{flex:1 1 180px;margin:0}
 <section class="view" id="v-he-thong" hidden>
  <div class="pad stack">
   <h1>Bảng token và component</h1>
-  <p class="muted">Mọi thứ dưới đây chỉ dùng biến CSS. Đổi "Màu trường" và "Chế độ tối" ở thanh trên để xem cả bộ đổi theo.</p>
+  <p class="muted">Mọi thứ dưới đây chỉ dùng biến CSS. Đổi "Màu trường" ở thanh trên để xem cả bộ đổi theo.</p>
   <h2>Màu</h2>
   <div class="row" id="sw"></div>
   <h2>Chữ</h2>
-  <div class="card stack"><h1>Tiêu đề 1: Thư viện số</h1><h2>Tiêu đề 2: Duyệt theo tác giả</h2><h3>Tiêu đề 3: Thông tin tài liệu</h3><p>Thân bài 17px/1,55, Source Sans 3. Dấu tiếng Việt đủ: ắ ằ ẳ ẵ ặ ơ ư đ.</p><p class="muted">Chữ phụ 17px, màu muted (tương phản ≥ 4,5:1 trên cả nền sáng và tối).</p></div>
+  <div class="card stack"><h1>Tiêu đề 1: Thư viện số</h1><h2>Tiêu đề 2: Duyệt theo tác giả</h2><h3>Tiêu đề 3: Thông tin tài liệu</h3><p>Thân bài 17px/1,55, Source Sans 3. Dấu tiếng Việt đủ: ắ ằ ẳ ẵ ặ ơ ư đ.</p><p class="muted">Chữ phụ 17px, màu muted (tương phản ≥ 4,5:1).</p></div>
   <h2>Nút, ô nhập, nhãn</h2>
   <div class="card stack">
    <div class="row"><button class="btn primary">Chính</button><button class="btn">Phụ</button><button class="btn quiet">Nhẹ</button><button class="btn danger">Nguy hiểm</button><button class="btn" disabled>Tắt</button><button class="btn sm">Nhỏ</button></div>
@@ -380,7 +371,6 @@ $('#tabs').innerHTML=VIEWS.map(([k,n])=>`<a href="#${k}" data-k="${k}">${n}</a>`
 function show(){const k=VIEWS.some(v=>v[0]===location.hash.slice(1))?location.hash.slice(1):'he-thong';$$('.view').forEach(v=>v.hidden=v.id!=='v-'+k);$$('#tabs a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.k===k));$('#note').innerHTML=NOTES[k]}
 addEventListener('hashchange',show);
 $('#brand').onchange=e=>{const b=BR[e.target.value],s=document.documentElement.style;s.setProperty('--primary',b.p);s.setProperty('--accent',b.a);s.setProperty('--radius',b.r)};
-$('#theme').onclick=e=>{const d=document.documentElement,dark=d.dataset.theme!=='dark';d.dataset.theme=dark?'dark':'light';e.target.setAttribute('aria-pressed',dark);e.target.textContent=dark?'Chế độ sáng':'Chế độ tối'};
 $('#lang').onclick=()=>{lang=lang==='vi'?'en':'vi';document.documentElement.lang=lang;chrome();$$('[data-i]').forEach(e=>e.textContent=STR[lang][e.dataset.i])};
 chrome();show();
 </script>
