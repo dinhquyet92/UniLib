@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
+import type { Lang } from '../i18n';
 import type { Me } from './auth';
 
 export interface AccountSectionProps {
   readonly user: Me;
+  /** Ngôn ngữ giao diện của yêu cầu (getLang()). */
+  readonly lang: Lang;
   readonly query: Readonly<Record<string, string | string[] | undefined>>;
 }
 
