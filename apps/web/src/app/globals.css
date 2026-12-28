@@ -41,6 +41,7 @@ footer { margin-top: auto; padding: 28px 0; background: var(--primary); color: #
 .results aside label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .results aside label span { flex: 1; min-width: 0; }
 .results aside input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--primary); }
+.results aside .facet-more { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .results aside small { color: var(--muted); font-size: 15px; }
 .results aside .ready { width: 100%; min-height: 56px; padding: 10px 16px; border: 1px solid var(--primary); border-radius: var(--radius); color: var(--primary); font-weight: 600; cursor: pointer; }
 .results aside .ready input { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: radial-gradient(circle at 13px 50%, #fff 9.5px, transparent 10px) var(--edge); cursor: pointer; }
