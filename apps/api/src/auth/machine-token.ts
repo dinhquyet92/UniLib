@@ -3,7 +3,21 @@ import type { Database, Tx } from '../database/database.js';
 import { sql } from '../database/sql.js';
 
 /** Việc một máy được làm. Máy chủ định danh phải cấp đúng tên này trong claim `scope` (docs/dac-ta/sis.md, mục 1). */
-export type MachineScope = 'clearance:read' | 'sip:session';
+export type MachineScope =
+  | 'clearance:read' | 'sip:session'
+  | 'instances:read' | 'loans:read' | 'holds:read' | 'holds:write' | 'reading-lists:read' | 'bookings:read';
+
+/** Mỗi scope kèm câu nói bên ngoài được xem hay làm gì, để người khai máy đọc trước khi cấp (docs/dac-ta/api-cong-khai.md, mục 3.6). */
+export const MACHINE_SCOPES: Readonly<Record<MachineScope, string>> = {
+  'clearance:read': 'Hỏi bạn đọc còn nợ sách hay phí không. Chỉ trả có hoặc không và số tiền.',
+  'sip:session': 'Cầu nối SIP2 của trạm tự mượn: mượn, trả, gia hạn tại trạm.',
+  'instances:read': 'Đọc biểu ghi công khai theo thứ tự thay đổi, để đồng bộ.',
+  'loans:read': 'Xem sách đang mượn và hạn trả của từng bạn đọc theo mã. Không xem được lịch sử đã trả.',
+  'holds:read': 'Xem đặt trước còn hiệu lực của từng bạn đọc theo mã.',
+  'holds:write': 'Đặt và huỷ đặt trước thay bạn đọc.',
+  'reading-lists:read': 'Đọc danh mục tài liệu đã công bố của học phần.',
+  'bookings:read': 'Xem phòng và khung giờ đã đặt, không có tên người đặt.',
+};
 
 /** Hệ thống khác đang gọi API bằng token client credentials của trường. Không phải người, không có vai trò nào. */
 export interface Machine {
@@ -45,7 +59,7 @@ export class MachineClients {
       const [row] = await tx.query<Machine & { stale: boolean }>(sql`
         SELECT client_id AS "clientId", name, scopes, library_id AS "libraryId",
                last_used_at IS NULL OR last_used_at < now() - interval '1 hour' AS stale
-          FROM iam.machine_client WHERE client_id = ${clientId} AND enabled`);
+          FROM iam.machine_client WHERE client_id = ${clientId} AND enabled AND (expires_at IS NULL OR expires_at > now())`);
       if (!row) return null;
       const { stale, ...machine } = row;
       if (stale) await tx.query(sql`UPDATE iam.machine_client SET last_used_at = now() WHERE client_id = ${clientId}`);
@@ -98,7 +112,7 @@ export class MachineClients {
   async remove(id: string, scope: MachineScope, by: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       const [row] = await tx.query<{ clientId: string; name: string }>(sql`
-        DELETE FROM iam.machine_client WHERE id = ${id} AND ${scope} = ANY (scopes) RETURNING client_id AS "clientId", name`);
+        DELETE FROM iam.machine_client WHERE id = ${id} AND ${scope} = ANY (scopes) AND cardinality(scopes) = 1 RETURNING client_id AS "clientId", name`);
       if (!row) throw new NotFoundException();
       await this.audit(tx, by, 'deleted', id, row);
     });

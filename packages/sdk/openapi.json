@@ -12,13 +12,22 @@
   ],
   "tags": [
     {
+      "name": "Bạn đọc"
+    },
+    {
       "name": "Khám phá"
+    },
+    {
+      "name": "Không gian"
     },
     {
       "name": "Tài liệu"
     },
     {
       "name": "Tìm kiếm"
+    },
+    {
+      "name": "Đồng bộ"
     }
   ],
   "paths": {
@@ -85,6 +94,110 @@
           }
         },
         "security": []
+      }
+    },
+    "/v1/bookings": {
+      "get": {
+        "operationId": "PublicApi_bookings",
+        "tags": [
+          "Không gian"
+        ],
+        "summary": "Phòng và khung giờ đã đặt",
+        "description": "Tối đa 31 ngày mỗi lần hỏi. Không có tên hay mã người đặt.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "Ngày bắt đầu (ISO 8601)",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Ngày kết thúc",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số dòng, 1 đến 100, mặc định 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Lấy từ trường `next` của trang trước",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Cursor cho trang sau; null khi hết"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "bookings:read"
+            ]
+          }
+        ]
       }
     },
     "/v1/instances": {
@@ -238,6 +351,285 @@
           }
         },
         "security": []
+      }
+    },
+    "/v1/instances/changes": {
+      "get": {
+        "operationId": "PublicApi_changes",
+        "tags": [
+          "Đồng bộ"
+        ],
+        "summary": "Biểu ghi công khai theo thứ tự thay đổi",
+        "description": "Dùng để đồng bộ: nhớ `next` rồi hỏi lại để nhận phần thay đổi sau đó. Biểu ghi đã từng công bố rồi gỡ vẫn có mặt với `deleted: true`.",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "Chỉ lấy thay đổi từ thời điểm này (ISO 8601)",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số dòng, 1 đến 100, mặc định 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Lấy từ trường `next` của trang trước",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang thay đổi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Cursor cho trang sau; null khi hết"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "instances:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/patrons/{code}/holds": {
+      "get": {
+        "operationId": "PublicApi_holds",
+        "tags": [
+          "Bạn đọc"
+        ],
+        "summary": "Đặt trước còn hiệu lực của bạn đọc",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Mã sinh viên hoặc cán bộ trên thẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số dòng, 1 đến 100, mặc định 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Lấy từ trường `next` của trang trước",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Cursor cho trang sau; null khi hết"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "holds:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/patrons/{code}/loans": {
+      "get": {
+        "operationId": "PublicApi_loans",
+        "tags": [
+          "Bạn đọc"
+        ],
+        "summary": "Sách bạn đọc đang mượn",
+        "description": "Chỉ sách đang mượn và hạn trả, không có lịch sử đã trả. Mã lạ và mã chưa mượn gì trả giống nhau.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Mã sinh viên hoặc cán bộ trên thẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số dòng, 1 đến 100, mặc định 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Lấy từ trường `next` của trang trước",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Cursor cho trang sau; null khi hết"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "loans:read"
+            ]
+          }
+        ]
       }
     },
     "/v1/search": {
