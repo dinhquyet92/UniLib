@@ -53,6 +53,10 @@ export function auth(): AuthHandlers {
       tenantOf,
       link: async (host, { accessToken, idToken }) =>
         (await callApi<{ result: LinkResult }>(host, '/v1/auth/link', { token: accessToken, body: { idToken } })).result,
+      onFailure: async (host, reason) => {
+        const key = process.env.AUTH_FAILURE_KEY;
+        if (key) await callApi(host, '/v1/auth/failures', { token: key, body: { app: 'web', reason } });
+      },
       insecure: process.env.ALLOW_HTTP === '1',
     });
   }

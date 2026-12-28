@@ -1,5 +1,6 @@
 import { ConflictException, createParamDecorator, type ExecutionContext, HttpException, NotFoundException } from '@nestjs/common';
 import type { Database, Tx } from '../database/database.js';
+import { requestIp } from '../http/request-context.js';
 import { sql } from '../database/sql.js';
 
 /** Việc một máy được làm. Máy chủ định danh phải cấp đúng tên này trong claim `scope` (docs/dac-ta/sis.md, mục 1). */
@@ -106,8 +107,8 @@ export class MachineClients {
 
   private async audit(tx: Tx, by: string, what: string, id: string, detail: object): Promise<void> {
     await tx.query(sql`
-      INSERT INTO platform.audit_log (actor_kind, actor_id, action, resource, detail)
-      VALUES ('person', ${by}, ${`iam.machine_client.${what}`}, ${id}, ${JSON.stringify(detail)})`);
+      INSERT INTO platform.audit_log (actor_kind, actor_id, action, resource, ip, detail)
+      VALUES ('person', ${by}, ${`iam.machine_client.${what}`}, ${id}, ${requestIp()}, ${JSON.stringify(detail)})`);
   }
 }
 

@@ -1,5 +1,6 @@
 import type { Database, Tx } from '../database/database.js';
 import { sql } from '../database/sql.js';
+import { requestIp } from '../http/request-context.js';
 import type { RoleGrant } from './principal.js';
 
 export type Account =
@@ -84,7 +85,7 @@ export class Accounts {
 
   private async audit(tx: Tx, action: string, resource: string, detail: object): Promise<void> {
     await tx.query(sql`
-      INSERT INTO platform.audit_log (actor_kind, action, resource, detail)
-      VALUES ('system', ${action}, ${resource}, ${JSON.stringify(detail)})`);
+      INSERT INTO platform.audit_log (actor_kind, action, resource, ip, detail)
+      VALUES ('system', ${action}, ${resource}, ${requestIp()}, ${JSON.stringify(detail)})`);
   }
 }

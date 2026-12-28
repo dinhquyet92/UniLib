@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, HttpException, Inject, Injectabl
 import type { Principal } from '../../auth/public.js';
 import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { requestIp } from '../../http/request-context.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
 import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
 import { Features } from '../events/public/features.js';
@@ -118,8 +119,8 @@ const record = (tx: Tx, hand: Hand, action: string, resource: string, detail: ob
   hand.personId !== null
     ? audit(tx, hand.personId, action, resource, detail)
     : tx.query(sql`
-        INSERT INTO platform.audit_log (actor_kind, action, resource, detail)
-        VALUES ('client', ${action}, ${resource}, ${JSON.stringify({ ...detail, client: hand.client })})`);
+        INSERT INTO platform.audit_log (actor_kind, action, resource, ip, detail)
+        VALUES ('client', ${action}, ${resource}, ${requestIp()}, ${JSON.stringify({ ...detail, client: hand.client })})`);
 
 @Injectable()
 export class Desk {
