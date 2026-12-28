@@ -56,10 +56,10 @@ export function buildSpec({ classes, webhookEvents }: Controllers, release: stri
   const seen = new Set<string>();
 
   for (const controller of classes) {
-    const proto = controller.prototype as Record<string, unknown>;
+    const proto = controller.prototype as object;
     const prefix = Reflect.getMetadata(PATH_METADATA, controller) as string | string[] | undefined;
     for (const name of Object.getOwnPropertyNames(proto)) {
-      const handler = proto[name];
+      const handler = Object.getOwnPropertyDescriptor(proto, name)?.value as unknown; // không gọi getter của lớp
       if (typeof handler !== 'function') continue;
       const spec = Reflect.getMetadata(PUBLIC_API, handler) as PublicApiSpec | undefined;
       if (!spec) continue;

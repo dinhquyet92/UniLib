@@ -20,6 +20,7 @@
     "@unilib/storage": "workspace:*",
     "@unilib/telemetry": "workspace:*",
     "fastify": "^5.12.10",
+    "iovalkey": "^0.4.0",
     "jose": "^6.3.1",
     "nodemailer": "^10.6.7",
     "pdfjs-dist": "~6.5.438",

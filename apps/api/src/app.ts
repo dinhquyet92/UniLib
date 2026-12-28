@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { AuthModule } from './auth/auth.module.js';
 import { loadConfig } from './config.js';
 import { Access } from './auth/public.js';
+import { Enforcer } from './modules/rate-limit/public.js';
 import { ProblemFilter } from './http/problem.js';
 import { registerSurfaceHooks } from './http/trace.js';
 import { RolesModule } from './auth/roles.js';
@@ -50,6 +51,14 @@ export async function createApp(root: Type = AppModule): Promise<NestFastifyAppl
     app.get(TenantDirectory),
     app.get(TenantContext),
   );
+  // Giới hạn tốc độ lớp 1: sau hook nhận trường. Gốc thử không có module này thì bỏ qua.
+  let enforcer: Enforcer | null = null;
+  try {
+    enforcer = app.get(Enforcer, { strict: false });
+  } catch {
+    // gốc thử không có RateLimitModule
+  }
+  enforcer?.register(fastify);
   app.enableShutdownHooks();
   return app;
 }

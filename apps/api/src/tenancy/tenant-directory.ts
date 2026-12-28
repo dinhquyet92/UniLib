@@ -56,11 +56,12 @@ export class TenantDirectory {
   }
 
   private async lookup(domain: string): Promise<Tenant | null> {
-    const { rows } = await this.pool.query<Tenant>(
-      'SELECT tenant_id AS id, slug FROM tenancy.resolve($1)',
+    const { rows } = await this.pool.query<Tenant & { rps: number }>(
+      'SELECT tenant_id AS id, slug, requests_per_s AS rps FROM tenancy.resolve($1)',
       [domain],
     );
-    return rows[0] ?? null;
+    const row = rows[0];
+    return row ? { id: row.id, slug: row.slug, requestsPerSecond: row.rps } : null;
   }
 }
 
