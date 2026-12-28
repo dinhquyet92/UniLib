@@ -2,7 +2,6 @@ import { type AddressInfo, createServer, isIP, type Socket } from 'node:net';
 import { ApiClient } from './api.js';
 import { Commands } from './commands.js';
 import type { Config } from './config.js';
-import { KeyBook } from './keys.js';
 import { NOBODY, verifyPassword } from './password.js';
 import { encode, fieldsOf, message, parseFrame, seal, sipDate } from './protocol.js';
 
@@ -14,7 +13,7 @@ const FAILURES_PER_ADDRESS = 10;
 const FAILURE_WINDOW_MS = 5 * 60_000;
 const BAR_MS = 15 * 60_000;
 
-/** Lệnh hỗ trợ theo đúng thứ tự 16 cờ của BX. */
+/** Cờ BX trước khi trạm đăng nhập: chỉ các lệnh luôn bật. Sau đăng nhập thì tính theo cấu hình của trạm (Commands.supported). */
 const SUPPORTED = 'YYYNYYYYYNYNNNYN';
 
 /** Đếm lần sai mật khẩu theo địa chỉ. */
@@ -51,7 +50,6 @@ export interface Server {
 
 export async function startServer(config: Config, log: (line: string) => void = (line) => console.error(line)): Promise<Server> {
   const clients = new Map([...config.stations.values()].map((station) => [station.login, new ApiClient(config, station)]));
-  const keys = new KeyBook();
   const lockout = new Lockout();
   const sockets = new Set<Socket>();
 
@@ -73,7 +71,7 @@ export async function startServer(config: Config, log: (line: string) => void = 
       // Chỉ nhận thuật toán "0": tên và mật khẩu gửi thẳng.
       if (station && matches && body.slice(2, 4) === '00') {
         refund();
-        const opened = new Commands(config, station, clients.get(station.login)!, keys, log);
+        const opened = new Commands(config, station, clients.get(station.login)!, log);
         try {
           await opened.open();
           commands = opened;
@@ -92,7 +90,7 @@ export async function startServer(config: Config, log: (line: string) => void = 
       // Thời gian chờ tính bằng phần mười giây: 25 giây, đủ cho một lần gọi API và một lần gọi lại.
       const flags = `${commands && !commands.online ? 'N' : 'Y'}YYYNN`;
       return message(`98${flags}250003${sipDate(new Date(), config.timeZone)}2.00`, [
-        ['AO', config.institution], ['AM', commands?.library?.name], ['BX', SUPPORTED],
+        ['AO', config.institution], ['AM', commands?.library?.name], ['BX', commands?.supported() ?? SUPPORTED],
       ]);
     }
 

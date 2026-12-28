@@ -72,7 +72,9 @@ export class LoanNotices {
          WHERE client_id LIKE ${`${PREFIX}%`} AND created_at < now() - make_interval(days => ${KEEP_DAYS}::int) RETURNING 1`);
       const overrides = await tx.query(sql`
         DELETE FROM circulation.override WHERE requested_at < now() - make_interval(days => ${KEEP_OVERRIDE_DAYS}::int) RETURNING 1`);
-      return keys.length + overrides.length;
+      // Sổ thao tác của cầu nối SIP2 chỉ cần giữ lâu hơn cửa sổ dùng lại khoá (10 phút).
+      const kiosk = await tx.query(sql`DELETE FROM circulation.kiosk_operation WHERE at < now() - interval '1 hour' RETURNING 1`);
+      return keys.length + overrides.length + kiosk.length;
     });
   }
 }

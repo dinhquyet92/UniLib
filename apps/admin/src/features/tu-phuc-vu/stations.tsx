@@ -7,7 +7,7 @@ import { explain, sendTo } from '../../lib/send';
 import type { Stations } from './types';
 
 /** Trạm tự mượn, tủ trả sách được gọi API. Khoá bí mật của trạm nằm ở máy chủ đăng nhập của trường và ở cầu nối SIP2. */
-export function StationList({ stations, libraries }: Pick<Stations, 'stations' | 'libraries'>) {
+export function StationList({ stations, libraries, commands }: Pick<Stations, 'stations' | 'libraries' | 'commands'>) {
   const router = useRouter();
   const [form, setForm] = useState({ name: '', clientId: '', libraryId: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -43,7 +43,7 @@ export function StationList({ stations, libraries }: Pick<Stations, 'stations' |
       <p role="status" className="good">{message}</p>
       {problem && <p className="bad" role="alert">{problem}</p>}
       {stations.length === 0 && <p className="empty">Chưa có trạm nào.</p>}
-      {stations.map(({ id, clientId, name, libraryId, enabled, lastUsedAt }) => (
+      {stations.map(({ id, clientId, name, libraryId, enabled, lastUsedAt, sipCommands }) => (
         <section key={id} className="panel" aria-labelledby={`${id}-ten`}>
           <div className="online-head">
             <h2 id={`${id}-ten`}>{name}</h2>
@@ -51,6 +51,18 @@ export function StationList({ stations, libraries }: Pick<Stations, 'stations' |
           </div>
           <p>{libraryName(libraryId)}. Client id: <code>{clientId}</code></p>
           <p className="muted">{lastUsedAt ? `Gọi gần nhất khoảng ${when(lastUsedAt)}.` : 'Chưa gọi lần nào.'}</p>
+          <fieldset disabled={busy}>
+            <legend>Lệnh SIP2 tuỳ chọn (mặc định tắt)</legend>
+            {commands.map(({ code, name: command, about }) => (
+              <label key={code} className="check">
+                <input type="checkbox" checked={sipCommands.includes(code)} onChange={(event) => {
+                  const next = event.target.checked ? [...sipCommands, code] : sipCommands.filter((one) => one !== code);
+                  void run('PUT', id, { sipCommands: next }, `Đã ${event.target.checked ? 'bật' : 'tắt'} lệnh ${code} ${command} cho “${name}”.`);
+                }} />
+                {' '}<strong>{code} {command}</strong>: {about}
+              </label>
+            ))}
+          </fieldset>
           <div className="row-buttons">
             <button type="button" disabled={busy} onClick={() => void run('PUT', id, { name, enabled: !enabled }, enabled ? `Đã tắt “${name}”.` : `Đã bật “${name}”.`)}>{enabled ? 'Tắt' : 'Bật'}</button>
             <button type="button" disabled={busy} onClick={() => {

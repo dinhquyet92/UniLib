@@ -12,7 +12,7 @@ export interface Reply {
 }
 
 /** Số ký tự cố định sau mã lệnh của từng loại trả lời. */
-const FIXED: Record<string, number> = { '94': 1, '98': 34, '24': 35, '64': 59, '12': 22, '10': 22, '30': 22, '18': 24, '36': 19, '96': 0 };
+const FIXED: Record<string, number> = { '94': 1, '98': 34, '24': 35, '64': 59, '12': 22, '10': 22, '30': 22, '18': 24, '36': 19, '38': 19, '96': 0 };
 
 export class SimStation {
   private pending = Buffer.alloc(0);
@@ -81,7 +81,7 @@ export class SimStation {
     const frame = parseFrame(line);
     if (frame.check === 'bad') throw new Error('Trả lời sai checksum');
     const code = frame.body.slice(0, 2);
-    const ok = ['94', '12', '10', '30'].includes(code) ? frame.body[2] === '1' : true;
+    const ok = ['94', '12', '10', '30'].includes(code) ? frame.body[2] === '1' : code === '38' ? frame.body[2] === 'Y' : true;
     return { code, fields: fieldsOf(frame.body, FIXED[code] ?? 0), raw: line.toString('utf8'), ok };
   }
 
@@ -105,6 +105,12 @@ export class SimStation {
   renew(patron: string, barcode: string): Promise<Reply> {
     return this.send(`29NN${this.now()}${' '.repeat(18)}AO|AA${patron}|AB${barcode}|`);
   }
+  block(patron: string, retained = false): Promise<Reply> {
+    return this.send(`01${retained ? 'Y' : 'N'}${this.now()}AO|AL|AA${patron}|AC|`);
+  }
+  feePaid(patron: string, amount: string, reference: string, currency = 'VND'): Promise<Reply> {
+    return this.send(`37${this.now()}0100${currency}AO|AA${patron}|BV${amount}|BK${reference}|`);
+  }
   item(barcode: string): Promise<Reply> {
     return this.send(`17${this.now()}AO|AB${barcode}|`);
   }
@@ -113,9 +119,9 @@ export class SimStation {
   }
 }
 
-const COMMANDS = { patron: 1, checkout: 2, checkin: 1, renew: 2, item: 1 } as const;
+const COMMANDS = { patron: 1, checkout: 2, checkin: 1, renew: 2, item: 1, block: 1 } as const;
 const USAGE = `Cách dùng: node dist/simulator.js <địa chỉ> <cổng> <tên đăng nhập> [<mật khẩu>] <lệnh> <tham số...>
-Lệnh: patron <mã> | checkout <mã> <mã vạch> | checkin <mã vạch> | renew <mã> <mã vạch> | item <mã vạch>
+Lệnh: patron <mã> | checkout <mã> <mã vạch> | checkin <mã vạch> | renew <mã> <mã vạch> | item <mã vạch> | block <mã>
 Không ghi mật khẩu trên dòng lệnh thì đặt biến SIP_PASSWORD.`;
 
 async function cli(argv: string[]): Promise<void> {
