@@ -123,7 +123,7 @@ Thiếu hoặc yếu:
 - Xoay secret chỉ có KEK; thiếu hướng dẫn cho MEDIA_GATEWAY_KEY, khoá S3, oidc-web, smtp, mật khẩu DB.
 - Header bảo mật: API không helmet/HSTS; CSP web/admin bản tối thiểu; `audit_log.ip` không bao giờ được ghi; audit chưa ghi đăng nhập thất bại và truy cập bị chặn; không có màn hình xem audit chung; chưa TLS tới CSDL.
 - Test: bài `ops/` (khôi phục, migrate, pgbouncer) không nằm trong `pnpm kiem-tra`; không test nâng cấp baseline lên migration; chỉ Chromium; không đo coverage; web gần như không test đơn vị; module mỏng: eresource, tenant-admin, inventory, acquisition, brand, settings; k6 và a11y không chạy mặc định.
-- Giao diện: không `error.tsx`/`loading.tsx`; không chế độ tối; i18n chưa có; hàng chờ luận văn cắt 200 dòng; email trạng thái luận văn chưa nối.
+- Giao diện: không `error.tsx`/`loading.tsx`; i18n chưa có; hàng chờ luận văn cắt 200 dòng; email trạng thái luận văn chưa nối.
 - Phụ thuộc: chưa chạy `pnpm audit`, chưa quét bí mật trong CI.
 
 ## Cần thiết bị, tài khoản, quyết định nhà trường

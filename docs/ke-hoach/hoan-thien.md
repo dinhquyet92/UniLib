@@ -8,7 +8,7 @@ Cách làm kế thừa [quy trình song song](../quy-trinh-song-song.md) và [ch
 
 | Đợt | Nội dung | Đặc tả | PR | Model, effort gợi ý |
 |---|---|---|---|---|
-| G0 | Nền giao diện: `packages/ui`, token, menu gom nhóm (`feature.ts` thêm `group`), trang lỗi và đang tải chung, chế độ tối, khung đa ngôn ngữ | `giao-dien-thong-nhat.md` (nhánh `claude/project-thread-2zmwlc`) | theo đặc tả đó | Sonnet 5.6, high |
+| G0 | Nền giao diện: `packages/ui`, token, menu gom nhóm (`feature.ts` thêm `group`), trang lỗi và đang tải chung, khung đa ngôn ngữ | `giao-dien-thong-nhat.md` (nhánh `claude/project-thread-2zmwlc`) | theo đặc tả đó | Sonnet 5.6, high |
 | A | Repository chuẩn: duyệt kho, facets, sitemap, robots, RSS, Highwire, giấy phép, `oai_openaire`, request-a-copy | [repo-chuan](../dac-ta/repo-chuan.md) | 5 | Sonnet 5.6, high (PR 5 đụng `decide.ts`: Opus 5.6, high) |
 | B | Bảo quản và thống kê: fixity, lượt dùng COUNTER, TR/IR/DR/PR, SUSHI, sửa metadata hàng loạt, nhập/xuất SAF | [bao-quan-thong-ke](../dac-ta/bao-quan-thong-ke.md) | 5 | Sonnet 5.6, high |
 | C | Nền cài đặt: Dockerfile, compose và Caddy mẫu, `unilib-admin`, readiness, metrics, log JSON, bảng biến môi trường, runbook, kiểm tra sâu | [cai-dat-van-hanh](../dac-ta/cai-dat-van-hanh.md) | 5 | Sonnet 5.6, high (PR 3 đụng phân quyền CSDL: Opus 5.6, high) |
