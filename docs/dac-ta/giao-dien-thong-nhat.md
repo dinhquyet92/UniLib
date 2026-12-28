@@ -71,16 +71,16 @@ Quy ước:
 
 ### 5.1. Menu thủ thư gom nhóm
 
-Mỗi `features/<tên>/feature.ts` thêm một trường `group` (đúng một trong các mã dưới); thiếu thì vào nhóm "Khác" và bài thử báo. Nhóm chỉ hiện khi người dùng có ít nhất một mục. Nhóm có mục đang mở thì tự mở, còn lại gập; trạng thái gập nhớ ở `localStorage`. Mục có thể có `badge` (số việc chờ, lấy từ API nhẹ).
+Mỗi mục `nav` ở `features/<tên>/feature.ts` khai `group` (đúng một mã dưới đây); **bắt buộc**, thiếu là lỗi biên dịch. Nhóm chỉ hiện khi người dùng có ít nhất một mục. Mặc định mở hết, người dùng gập được (không nhớ giữa các lần). Mục có thể có `badge` (số việc chờ, lấy từ API nhẹ).
 
 | Mã nhóm | Tên | Mục |
 |---|---|---|
 | `kho` | Kho tài liệu | Biên mục, Bộ sưu tập, Hộp thư yêu cầu bản sao, Nhập/xuất hàng loạt, Sửa metadata hàng loạt, Authority |
-| `luu-thong` | Lưu thông | Quầy mượn trả, Đặt phòng, Kiểm kê, Trạm tự mượn |
+| `luu-thong` | Lưu thông | Quầy mượn trả, Đặt phòng, Kiểm kê, Trạm tự mượn, Đối soát phí |
 | `bo-sung` | Bổ sung và tài nguyên | Mua bổ sung, Nhà cung cấp và hoá đơn, Tạp chí định kỳ, Liên thư viện, Hợp đồng CSDL, CSDL mua |
 | `luan-van` | Luận văn và học liệu | Nộp luận văn (kể cả cờ mật, bộ đếm 30 ngày), Học liệu học phần |
-| `bao-cao` | Báo cáo | Thống kê, Thống kê lượt tải, Báo cáo toàn vẹn tệp, Báo cáo theo thông tư, Nhật ký thao tác |
-| `quan-tri` | Quản trị | Nhận diện, Phân quyền, Token máy, Webhook, Giới hạn tốc độ, Cấu hình SUSHI, Tính năng, Yêu cầu dữ liệu cá nhân, Quản trị hệ thống, Trạng thái hệ thống |
+| `bao-cao` | Báo cáo | Thống kê, Kiểm định, Thống kê lượt tải, Báo cáo toàn vẹn tệp, Báo cáo theo thông tư, Nhật ký thao tác |
+| `quan-tri` | Quản trị | Nhận diện, Phân quyền, Token máy, Webhook, Giới hạn tốc độ, Cấu hình SUSHI, Tính năng, Yêu cầu dữ liệu cá nhân, Đồng bộ đào tạo, Tài khoản chưa khớp, Thông báo, Tài khoản nhận tiền, Quản trị hệ thống, Trạng thái hệ thống |
 
 Ô lệnh nhanh (`Ctrl K`) tìm mọi mục menu và vài thao tác ("Tạo biểu ghi", "Tìm bạn đọc"), chỉ liệt kê cái người dùng có quyền.
 
@@ -161,10 +161,14 @@ Hai sản phẩm có tính cách riêng (UniLib trang trọng, LMS hiện đại
 
 ## Đã làm
 
+- G0 phần 1 (nhánh `claude/project-thread-2zmwlc`): `packages/ui/tokens.css`, hai ứng dụng nạp token, `group` bắt buộc ở `feature.ts`, menu thủ thư gom 6 nhóm. `pnpm kiem-tra` đủ đạt.
+
 - Rà giao diện hiện có và thu thập màu, cỡ chữ cứng.
 - Đặc tả này và mẫu bấm được `docs/thiet-ke/mau-giao-dien.html` (11 màn hình, đổi màu trường, Việt/Anh).
 
 ## Chưa làm
+
+- Nhớ trạng thái gập nhóm menu, số việc chờ (`badge`), ô lệnh nhanh `Ctrl K`.
 
 - `packages/ui` và mọi mã ở mục 9.
 - Đo tương phản của bộ màu trường khác ngoài đỏ rượu.
