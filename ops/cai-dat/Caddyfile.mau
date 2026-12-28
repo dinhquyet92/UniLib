@@ -1,0 +1,45 @@
+# Mẫu cho MỘT trường. Sau này `unilib-admin proxy-config` sinh tệp này từ tenancy.domain (PR3).
+# Thay truong.edu.vn bằng tên miền thật. TLS tự cấp (Let's Encrypt) khi tên miền đã trỏ về máy này.
+# Caddy không tin X-Forwarded-* từ ngoài và tự đặt lại. Giữ nguyên Host: API suy ra trường từ Host. Không đặt rate limit ở đây cho IP của LMS.
+(chung) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+# Cổng bạn đọc
+lib.truong.edu.vn {
+	import chung
+	reverse_proxy web:3000
+}
+
+# Quản trị trường
+admin.lib.truong.edu.vn {
+	import chung
+	reverse_proxy admin:3000
+}
+
+# Media Gateway (trang đọc, tệp)
+media.lib.truong.edu.vn {
+	import chung
+	reverse_proxy media-gateway:3000
+}
+
+# Kho tương thích DSpace (docs/08 mục 8.2): chia đường, mọi đường khác trả 404.
+kho.lib.truong.edu.vn {
+	import chung
+	@tep path_regexp tep ^/server/api/core/bitstreams/[0-9a-fA-F-]{36}/content$
+	handle @tep {
+		reverse_proxy media-gateway:3000
+	}
+	@api {
+		path /server/* /.well-known/unilib
+	}
+	handle @api {
+		reverse_proxy api:3000
+	}
+	handle {
+		respond 404
+	}
+}

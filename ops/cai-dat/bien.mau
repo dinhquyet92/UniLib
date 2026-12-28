@@ -1,0 +1,24 @@
+# Sao chép thành bien.env, chmod 600, KHÔNG đưa vào git. Bí mật dạng tệp nằm ở SECRETS_DIR, không ở đây.
+UNILIB_IMAGE_PREFIX=unilib
+UNILIB_TAG=dev
+SECRETS_DIR=./bi-mat
+
+# PostgreSQL ở MÁY KHÁC: kiểm trước bằng ops/cai-dat/kiem-postgres.sh. Dùng TLS có xác thực máy chủ:
+# sslmode=verify-full và sslrootcert trỏ vào tệp CA đã gắn trong thư mục bí mật (ví dụ /run/secrets/unilib/pg-ca.pem).
+APP_DATABASE_URL=postgres://unilib_api_login:DOI_MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
+WORKER_DATABASE_URL=postgres://unilib_worker_login:DOI_MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
+MEDIA_GATEWAY_KEY=DOI_CHUOI_NGAU_NHIEN_TU_32_KY_TU_TRO_LEN
+
+# Kho tệp trên máy này (SeaweedFS một nút). Đặt DATA_DIR vào ổ có nhiều dung lượng.
+DATA_DIR=/srv/unilib
+S3_ADMIN_KEY=DOI_KHOA
+S3_ADMIN_SECRET=DOI_BI_MAT
+
+# Chỉ cho compose.thu.yaml (PostgreSQL trên cùng máy, để thử)
+#POSTGRES_PASSWORD=DOI_MAT_KHAU
+
+# Giới hạn tài nguyên (mặc định đã theo máy 8 GB). Bỏ chú thích để chỉnh.
+#MEM_OPENSEARCH=1536m
+#OS_HEAP=512m
+#MEM_CLAMAV=2g
+#API_POOL_MAX=10
