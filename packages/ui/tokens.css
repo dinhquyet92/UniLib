@@ -1,0 +1,57 @@
+/*
+ * Token giao diện dùng chung (docs/dac-ta/giao-dien-thong-nhat.md, mục 3).
+ * Bốn biến của trường (--primary --accent --radius --heading) do layout in ra từ CSDL (docs/09 mục 9.4);
+ * giá trị dưới đây chỉ là mặc định cho trang lỗi dựng trước khi đọc được nhận diện.
+ * Ứng dụng khác không viết mã màu #rgb: dùng biến ở đây.
+ */
+:root {
+  --primary: #6b1426;
+  --accent: #e8c987;
+  --radius: 0px;
+  --heading: 'Source Serif 4 Variable', serif;
+  --body: 'Source Sans 3 Variable', system-ui, sans-serif;
+
+  /* Nền và chữ. --paper là tên cũ của --surface-2, giữ để mã đang có chạy được. */
+  --surface: #fff;
+  --surface-2: #f6f2f1;
+  --surface-3: #ece7e5;
+  --paper: var(--surface-2);
+  --ink: #23181a;
+  --muted: #665659;
+  --line: #e2d9d6;
+  --edge: #8f7d80;
+  --p-text: var(--primary);
+  --p-soft: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  --focus: #9a6b1f;
+
+  /* Trạng thái: cố định, trường không đổi được. Mỗi cặp đạt tương phản 4,5:1 trở lên. */
+  --ok-bg: #dcebe4;
+  --ok-fg: #1f5140;
+  --warn-bg: #f6e6c2;
+  --warn-fg: #5b3d00;
+  --bad-bg: #fde2da;
+  --bad-fg: #7a1f06;
+  --info-bg: #e1eaf4;
+  --info-fg: #1d3d63;
+
+  /* Cỡ chữ: chỉ sáu bậc. */
+  --t-xs: 14px;
+  --t-sm: 15px;
+  --t-md: 17px;
+  --t-lg: 20px;
+  --t-xl: 26px;
+  --t-2xl: clamp(30px, 4vw, 40px);
+
+  /* Khoảng cách */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
