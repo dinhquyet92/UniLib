@@ -35,6 +35,11 @@ export interface Resource {
    * công bố và chưa có quyền đọc; không tải về được.
    */
   readonly reviewing: boolean;
+  /**
+   * Người đang xem có yêu cầu bản sao đã được thủ thư duyệt cho đúng tệp này, còn hạn và còn lượt
+   * (docs/dac-ta/repo-chuan-yeu-cau-ban-sao.md). Chỉ có tác dụng khi tải về.
+   */
+  readonly exception: boolean;
   /** Số người đọc cùng lúc. Chỉ dùng cho controlled_loan. */
   readonly copies: { readonly limit: number | null; readonly inUse: number; readonly mine: boolean };
 }
@@ -93,6 +98,10 @@ export function decide(subject: Subject, action: Action, resource: Resource, con
 
   if (resource.licenceFrom !== null && today < resource.licenceFrom) return deny('licence_not_started');
   if (resource.licenceUntil !== null && today >= resource.licenceUntil) return deny('licence_expired');
+  // Bỏ qua embargo, nhóm, học phần và nơi đọc, cho đúng một việc: tải về. Giấy phép cấm tải thì ngoại lệ không mở được.
+  if (resource.exception && action === 'download' && subject.personId !== null && resource.allowDownload) {
+    return { allow: true, reason: 'ok', obligations: [] };
+  }
   if (resource.embargoUntil !== null && today < resource.embargoUntil) return deny('embargo');
 
   if (level !== 'open' || resource.affiliations !== null || resource.courseIds !== null) {

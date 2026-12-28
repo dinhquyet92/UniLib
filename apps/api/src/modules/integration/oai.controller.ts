@@ -1,17 +1,23 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Post, Query } from '@nestjs/common';
 import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
+import { AccessStatus, type InstanceRights } from '../access/public/rights.js';
 import { type Harvested, type PublicRecord, PublicRecords } from '../catalog/public.js';
 import { dublinCore } from './dublin-core.js';
 import {
-  dcXml, DIGITAL, element, envelope, field, headerXml, isoSecond, type Listing, newListing, OaiError, type OaiRequest, readRequest, readSet,
+  DC_PREFIX, dcXml, DIGITAL, element, envelope, field, headerXml, isoSecond, type Listing, newListing, OaiError, type OaiRequest, readRequest, readSet,
   readToken, setOf, tokenOf, xml,
 } from './oai.js';
+import { OPENAIRE_NAMESPACE, OPENAIRE_PREFIX, OPENAIRE_SCHEMA, openaireXml } from './oai-openaire.js';
 import { type Site, SiteReader } from './site.js';
 
 const PAGE = 1_000;
 const MAX_BYTES = 10 * 1024 * 1024;
-const FORMAT = 'oai_dc';
+/** oai_dc luôn đứng đầu: LMS chỉ biết định dạng này (docs/dac-ta/repo-chuan.md, mục 6). */
+const FORMATS = [
+  { prefix: DC_PREFIX, schema: 'http://www.openarchives.org/OAI/2.0/oai_dc.xsd', namespace: 'http://www.openarchives.org/OAI/2.0/oai_dc/' },
+  { prefix: OPENAIRE_PREFIX, schema: OPENAIRE_SCHEMA, namespace: OPENAIRE_NAMESPACE },
+] as const;
 
 /** OAI-PMH 2.0 cho thư viện khác và các bên thu thập (docs/08-tuong-thich-dspace.md, mục 8.6). */
 @Controller('server/oai/request')
@@ -21,6 +27,7 @@ export class OaiController {
     @Inject(Database) private readonly db: Database,
     @Inject(SiteReader) private readonly sites: SiteReader,
     @Inject(PublicRecords) private readonly records: PublicRecords,
+    @Inject(AccessStatus) private readonly status: AccessStatus,
   ) {}
 
   @Get()
@@ -63,10 +70,8 @@ export class OaiController {
         ].join('');
       case 'ListMetadataFormats':
         if (args.identifier !== undefined) await this.one(args.identifier, site);
-        return element('metadataFormat', [
-          field('metadataPrefix', FORMAT), field('schema', 'http://www.openarchives.org/OAI/2.0/oai_dc.xsd'),
-          field('metadataNamespace', 'http://www.openarchives.org/OAI/2.0/oai_dc/'),
-        ].join(''));
+        return FORMATS.map(({ prefix, schema, namespace }) =>
+          element('metadataFormat', field('metadataPrefix', prefix) + field('schema', schema) + field('metadataNamespace', namespace))).join('');
       case 'ListSets': {
         if (args.resumptionToken !== undefined) throw new OaiError('badResumptionToken', 'Danh sách set chỉ có một trang');
         const sets = (await this.records.collections()).map(({ id, name }) => ({ spec: setOf(id), name: name.vi ?? Object.values(name)[0] ?? id }));
@@ -74,15 +79,16 @@ export class OaiController {
           .map(({ spec, name }) => element('set', field('setSpec', spec) + field('setName', name))).join('');
       }
       case 'GetRecord': {
-        format(args.metadataPrefix);
+        const prefix = format(args.metadataPrefix);
         const found = await this.one(args.identifier as string, site);
         const [record] = await this.records.of([found.id]);
-        return recordXml(found, record, site);
+        return recordXml(found, record, site, prefix, (await this.status.of([found.id])).get(found.id));
       }
       case 'ListIdentifiers':
       case 'ListRecords': {
         if (args.resumptionToken === undefined) format(args.metadataPrefix);
         const listing = args.resumptionToken === undefined ? newListing(args) : readToken(args.resumptionToken);
+        if (!FORMATS.some(({ prefix }) => prefix === (listing.prefix ?? DC_PREFIX))) throw new OaiError('badResumptionToken', 'resumptionToken không đúng');
         return this.page(listing, verb === 'ListRecords', site);
       }
     }
@@ -97,11 +103,13 @@ export class OaiController {
         if (listing.cursor > 0) return `<resumptionToken cursor="${listing.cursor}"/>`;
         throw new OaiError('noRecordsMatch', 'Không có bản ghi nào khớp');
       }
-      const details = new Map((full ? await this.records.of(found.slice(0, PAGE).map(({ id }) => id)) : []).map((record) => [record.id, record]));
+      const wanted = found.slice(0, PAGE).map(({ id }) => id);
+      const details = new Map((full ? await this.records.of(wanted) : []).map((record) => [record.id, record]));
+      const rights = full ? await this.status.of([...details.keys()]) : new Map<string, InstanceRights>();
       const parts: string[] = [];
       let bytes = 0;
       for (const entry of found.slice(0, PAGE)) {
-        const part = full ? recordXml(entry, details.get(entry.id), site) : headerXml(header(entry, site));
+        const part = full ? recordXml(entry, details.get(entry.id), site, listing.prefix ?? DC_PREFIX, rights.get(entry.id)) : headerXml(header(entry, site));
         bytes += Buffer.byteLength(part);
         if (parts.length > 0 && bytes > MAX_BYTES) break;
         parts.push(part);
@@ -124,8 +132,9 @@ export class OaiController {
   }
 }
 
-function format(prefix: string | undefined): void {
-  if (prefix !== FORMAT) throw new OaiError('cannotDisseminateFormat', `Chỉ có định dạng ${FORMAT}`);
+function format(prefix: string | undefined): string {
+  if (!FORMATS.some((one) => one.prefix === prefix)) throw new OaiError('cannotDisseminateFormat', `Chỉ có định dạng ${FORMATS.map((one) => one.prefix).join(', ')}`);
+  return prefix as string;
 }
 
 const header = ({ handle, at, live, collections, digital }: Harvested, site: Site, deleted = !live) => ({
@@ -134,7 +143,9 @@ const header = ({ handle, at, live, collections, digital }: Harvested, site: Sit
 });
 
 /** record trống khi tài liệu vừa bị gỡ giữa hai câu truy vấn: báo là đã gỡ. */
-function recordXml(entry: Harvested, record: PublicRecord | undefined, site: Site): string {
+function recordXml(entry: Harvested, record: PublicRecord | undefined, site: Site, prefix: string, rights?: InstanceRights): string {
   const deleted = !entry.live || !record;
-  return element('record', headerXml(header(entry, site, deleted)) + (deleted ? '' : element('metadata', dcXml(dublinCore(record, site.web)))));
+  if (deleted) return element('record', headerXml(header(entry, site, true)));
+  const metadata = prefix === OPENAIRE_PREFIX ? openaireXml(record, site.web, site.server, rights) : dcXml(dublinCore(record, site.web, rights));
+  return element('record', headerXml(header(entry, site)) + element('metadata', metadata));
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bản tự viết theo http://www.openarchives.org/OAI/2.0/oai_dc.xsd. Chưa kiểm với XSD chính thức: mạng bị chặn lúc viết. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:dc="http://purl.org/dc/elements/1.1/"
+           xmlns="http://www.openarchives.org/OAI/2.0/oai_dc/" targetNamespace="http://www.openarchives.org/OAI/2.0/oai_dc/" elementFormDefault="qualified">
+  <xs:import namespace="http://purl.org/dc/elements/1.1/" schemaLocation="dc.xsd"/>
+  <xs:element name="dc" type="oai_dcType"/>
+  <xs:complexType name="oai_dcType">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element ref="dc:title"/><xs:element ref="dc:creator"/><xs:element ref="dc:subject"/><xs:element ref="dc:description"/>
+      <xs:element ref="dc:publisher"/><xs:element ref="dc:contributor"/><xs:element ref="dc:date"/><xs:element ref="dc:type"/>
+      <xs:element ref="dc:format"/><xs:element ref="dc:identifier"/><xs:element ref="dc:source"/><xs:element ref="dc:language"/>
+      <xs:element ref="dc:relation"/><xs:element ref="dc:coverage"/><xs:element ref="dc:rights"/>
+    </xs:choice>
+  </xs:complexType>
+</xs:schema>

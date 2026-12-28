@@ -1,0 +1,14 @@
+/* Yêu cầu bản sao (docs/dac-ta/repo-chuan-yeu-cau-ban-sao.md). */
+.copy-file > div:first-child { flex: 1 1 320px; min-width: 0; }
+.copy-file > div:first-child > * { display: block; overflow-wrap: anywhere; }
+.copy-reason { white-space: pre-line; }
+.copy-file > details[open] { flex: 1 0 100%; }
+.copy-file summary { list-style: none; }
+.copy-file summary::-webkit-details-marker { display: none; }
+.copy-form { display: grid; justify-items: start; gap: 8px; max-width: 640px; margin-top: 16px; }
+.copy-form label { font-weight: 600; }
+.copy-form textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--radius); font: inherit; resize: vertical; }
+.copy-form p { margin: 0; }
+.copy-download { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.copy-download p { margin: 0; }
+.copy-download p:empty { display: none; }

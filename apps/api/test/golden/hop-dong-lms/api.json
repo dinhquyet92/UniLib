@@ -1,0 +1,15 @@
+{
+  "dspaceUI": "http://{WEB}",
+  "dspaceName": "Thư viện - {SLUG}",
+  "dspaceServer": "http://{KHO}/server",
+  "dspaceVersion": "UniLib 1.0",
+  "type": "root",
+  "_links": {
+    "self": {
+      "href": "http://{KHO}/server/api"
+    },
+    "discover": {
+      "href": "http://{KHO}/server/api/discover"
+    }
+  }
+}

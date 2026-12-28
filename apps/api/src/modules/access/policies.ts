@@ -141,6 +141,12 @@ async function insertLicence(tx: Tx, settings: PolicySettings, from: string | nu
       FROM (SELECT 1) one LEFT JOIN access.licence old ON old.id = ${from}::uuid
     RETURNING id`);
   if (!row) throw new Error('Không ghi được giấy phép');
+  // Giấy phép nhân bản vẫn giữ địa chỉ giấy phép và câu bản quyền đã khai (docs/dac-ta/repo-chuan.md, mục 4.7).
+  if (from) {
+    await tx.query(sql`
+      INSERT INTO access.licence_rights (licence_id, rights_uri, statement, holder)
+      SELECT ${row.id}, rights_uri, statement, holder FROM access.licence_rights WHERE licence_id = ${from}`);
+  }
   return row.id;
 }
 
