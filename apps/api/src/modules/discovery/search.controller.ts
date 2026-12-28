@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, Get, Inject, Query } from '@nestjs/common';
 import { Access, MaybeUser, type Principal } from '../../auth/public.js';
+import { PublicApi } from '../openapi/public.js';
 import { KINDS, type KindGroup, MAX_PAGE, type Period, periods } from './query.js';
 import { SearchService } from './search.service.js';
 
@@ -12,12 +13,33 @@ export class SearchController {
   /** ?q=giao+tr. Câu ngắn quá, dài quá: danh sách rỗng, không báo lỗi. */
   @Get('suggest')
   @Access('public')
+  @PublicApi({
+    summary: 'Gợi ý từ khoá khi gõ', tag: 'Tìm kiếm',
+    query: { q: { description: 'Phần đầu của câu tìm; ngắn quá hoặc dài quá thì trả danh sách rỗng', required: true } },
+    response: { description: 'Danh sách gợi ý', schema: { type: 'object', required: ['suggestions'], properties: { suggestions: { type: 'array' } } } },
+  })
   suggest(@Query('q') q: unknown) {
     return this.search.suggest(typeof q === 'string' ? q : '');
   }
 
   /** ?q=&kind=thesis&period=recent&lang=vi&unit=CNTT&ready=1&sort=newest&page=2; kind, period, lang, unit lặp lại được. */
   @Get()
+  @PublicApi({
+    summary: 'Tìm tài liệu', tag: 'Tìm kiếm', auth: 'optional',
+    description: 'Có token thì tìm thêm trong nội dung các tài liệu mà người đó được đọc. Kết quả chỉ là tài liệu đã công bố.',
+    query: {
+      q: { description: 'Từ khoá, tối đa 200 ký tự' },
+      kind: { description: 'Loại: thesis, book, article, media, learning, other; lặp lại được tối đa 10 lần', schema: { type: 'array', items: { type: 'string' } } },
+      period: { description: 'recent, middle, older', schema: { type: 'array', items: { type: 'string' } } },
+      lang: { description: 'Mã ngôn ngữ 2 đến 3 chữ cái', schema: { type: 'array', items: { type: 'string' } } },
+      unit: { description: 'Mã khoa', schema: { type: 'array', items: { type: 'string' } } },
+      ready: { description: '1: chỉ tài liệu đọc được ngay', schema: { enum: ['1'] } },
+      sort: { description: 'relevance (mặc định) hoặc newest', schema: { enum: ['relevance', 'newest'] } },
+      page: { schema: { type: 'integer', minimum: 1, maximum: 50, default: 1 } },
+    },
+    response: { description: 'Một trang kết quả', schema: { type: 'object', required: ['total', 'page', 'pageSize', 'results'], properties: { total: { type: 'integer' }, page: { type: 'integer' }, pageSize: { type: 'integer' }, mode: { enum: ['full', 'loose', 'simple'] }, facets: { type: ['object', 'null'] }, results: { type: 'array', items: { type: 'object', additionalProperties: true } } } } },
+    errors: [400],
+  })
   @Access('anyone') // có token thì tìm thêm trong nội dung các tài liệu chỉ thành viên được đọc
   run(@Query() raw: Raw, @MaybeUser() viewer: Principal | null) {
     const one = (name: string) => {
