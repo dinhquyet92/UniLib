@@ -1,5 +1,7 @@
 import type { AccountSectionProps } from '../../lib/account-section';
 import { callApi } from '../../lib/api';
+import { area } from '../../i18n';
+import { taiKhoan } from '../../i18n/areas/tai-khoan';
 import { accessToken, currentHost } from '../../lib/auth';
 import { OfflinePanel } from './offline-panel';
 import './doc-offline.css';
@@ -10,7 +12,8 @@ export const order = 700;
  * Thiết bị đọc offline và dung lượng đã lưu (docs/dac-ta/doc-offline.md). Trường chưa bật cờ `offline_reading` thì ẩn hẳn.
  * Phần còn lại chạy ở trình duyệt vì khoá của máy và đệm nằm ở đó.
  */
-export default async function OfflineReading(_: AccountSectionProps) {
+export default async function OfflineReading({ lang }: AccountSectionProps) {
+  const t = area(lang, taiKhoan);
   const token = await accessToken();
   if (!token) return null;
   try {
@@ -21,11 +24,8 @@ export default async function OfflineReading(_: AccountSectionProps) {
   }
   return (
     <section id="doc-offline" aria-labelledby="doc-offline-ten">
-      <h2 id="doc-offline-ten">Đọc offline</h2>
-      <p className="muted">
-        Máy bạn đăng ký sẽ lưu lại, ở dạng mã hoá, những trang đã đọc để lần sau không phải tải lại. Mỗi lần mở trình đọc vẫn cần mạng:
-        thư viện kiểm tra quyền đọc rồi mới cho giải mã. Hết quyền đọc thì phần đã lưu không còn đọc được và tự bị xoá.
-      </p>
+      <h2 id="doc-offline-ten">{t.offlineTitle}</h2>
+      <p className="muted">{t.offlineBody}</p>
       <OfflinePanel />
     </section>
   );

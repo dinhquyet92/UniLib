@@ -4,11 +4,17 @@ import { notFound, redirect } from 'next/navigation';
 import { SubmissionEditor } from '../../../../components/submission-editor';
 import { ApiError, callApi } from '../../../../lib/api';
 import { accessToken, currentHost, me } from '../../../../lib/auth';
+import { area } from '../../../../i18n';
+import { luanVan } from '../../../../i18n/areas/luan-van';
+import { getLang } from '../../../../i18n/server';
 import type { SubmissionView } from '../../../../lib/submissions';
 
-export const metadata: Metadata = { title: 'Luận văn' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: area(await getLang(), luanVan).detailTitle };
+}
 
 export default async function Thesis({ params }: { params: Promise<{ id: string }> }) {
+  const lang = await getLang();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [user, token] = await Promise.all([me(), accessToken()]);
@@ -22,8 +28,8 @@ export default async function Thesis({ params }: { params: Promise<{ id: string 
   }
   return (
     <main className="wide lv">
-      <p className="lv-back"><a href="/tai-khoan/luan-van">Luận văn</a></p>
-      <SubmissionEditor initial={view} />
+      <p className="lv-back"><a href="/tai-khoan/luan-van">{area(lang, luanVan).theses}</a></p>
+      <SubmissionEditor initial={view} lang={lang} />
     </main>
   );
 }

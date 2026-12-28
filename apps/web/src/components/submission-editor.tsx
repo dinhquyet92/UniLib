@@ -1,8 +1,10 @@
 'use client';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { area, type Lang } from '../i18n';
+import { luanVan } from '../i18n/areas/luan-van';
 import {
-  checkFile, explain, type Problem, send, sizeOf, STATES, type SubmissionMetadata, type SubmissionView, TONES, transfer, type Upload, when,
+  checkFile, explain, type Problem, send, sizeOf, stateLabel, type SubmissionMetadata, type SubmissionView, TONES, transfer, type Upload, when,
 } from '../lib/submissions';
 
 interface Draft {
@@ -22,7 +24,8 @@ const toMetadata = (d: Draft): SubmissionMetadata => ({
 const BUSY_UPLOADS: Upload['state'][] = ['receiving', 'queued', 'scanning', 'storing'];
 
 /** Người nộp soạn, tải tệp và nộp; giảng viên hướng dẫn đọc và quyết. Cùng một trang, phần dưới đổi theo người xem. */
-export function SubmissionEditor({ initial }: { initial: SubmissionView }) {
+export function SubmissionEditor({ initial, lang }: { initial: SubmissionView; lang: Lang }) {
+  const t = area(lang, luanVan);
   const [view, setView] = useState(initial);
   const [draft, setDraft] = useState(() => toDraft(initial));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -44,7 +47,7 @@ export function SubmissionEditor({ initial }: { initial: SubmissionView }) {
   function took(problem: Problem) {
     if (problem.code === 'conflict' && problem.current) setView(problem.current as SubmissionView);
     setErrors(problem.fields ?? {});
-    setMessage({ good: false, text: explain(problem) });
+    setMessage({ good: false, text: explain(problem, lang) });
   }
 
   async function save(): Promise<SubmissionView | null> {
@@ -87,61 +90,58 @@ export function SubmissionEditor({ initial }: { initial: SubmissionView }) {
   return (
     <>
       <div className="lv-head">
-        <h1>{view.metadata.title || 'Luận văn đang soạn'}</h1>
-        <span className={`tag ${TONES[view.state] ?? ''}`}>{STATES[view.state]}</span>
+        <h1>{view.metadata.title || t.untitled}</h1>
+        <span className={`tag ${TONES[view.state] ?? ''}`}>{stateLabel(view.state, lang)}</span>
       </div>
-      <p className="lv-state">{explainState(view)}</p>
+      <p className="lv-state">{explainState(view, lang)}</p>
       {latest && (view.state === 'changes_requested' || view.state === 'rejected') && (
-        <p className="lv-note" role="status"><strong>{latest.by} ghi chú:</strong>{'\n'}{latest.note}</p>
+        <p className="lv-note" role="status"><strong>{t.noteBy(latest.by)}</strong>{'\n'}{latest.note}</p>
       )}
 
       {view.can.edit ? (
         <section aria-labelledby="lv-thong-tin">
-          <h2 id="lv-thong-tin">Thông tin luận văn</h2>
+          <h2 id="lv-thong-tin">{t.info}</h2>
           <div className="lv-grid">
-            {field('title', 'Nhan đề', { full: true })}
-            {field('subtitle', 'Phụ đề', { full: true, hint: 'Không bắt buộc.' })}
+            {field('title', t.fTitle, { full: true })}
+            {field('subtitle', t.fSubtitle, { full: true, hint: t.optional })}
             <div className="lv-field">
-              <label htmlFor="lv-language">Ngôn ngữ viết</label>
+              <label htmlFor="lv-language">{t.fLanguage}</label>
               <select id="lv-language" value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value as 'vi' | 'en' })}>
-                <option value="vi">Tiếng Việt</option>
-                <option value="en">Tiếng Anh</option>
+                <option value="vi">{t.langVi}</option>
+                <option value="en">{t.langEn}</option>
               </select>
             </div>
-            {field('year', 'Năm bảo vệ', { type: 'text' })}
-            {field('orgUnit', 'Khoa, viện', { hint: 'Lấy từ hồ sơ của trường. Sửa nếu chưa đúng.' })}
-            {field('program', 'Ngành, chuyên ngành')}
-            {field('keywords', 'Từ khoá', { full: true, hint: 'Cách nhau bằng dấu chấm phẩy, ví dụ: Học sâu; Nhận dạng chữ viết.' })}
-            {field('vi', 'Tóm tắt tiếng Việt', { full: true, rows: 8, errorKey: 'abstract.vi' })}
-            {field('en', 'Tóm tắt tiếng Anh', { full: true, rows: 6, errorKey: 'abstract.en', hint: 'Không bắt buộc, nhưng giúp bạn đọc quốc tế tìm thấy luận văn.' })}
-            {field('advisorEmail', 'Email trường của giảng viên hướng dẫn', { full: true, type: 'email', hint: 'Giảng viên sẽ thấy luận văn ở trang tài khoản của mình sau khi bạn nộp.' })}
+            {field('year', t.fYear, { type: 'text' })}
+            {field('orgUnit', t.fUnit, { hint: t.unitHint })}
+            {field('program', t.fProgram)}
+            {field('keywords', t.fKeywords, { full: true, hint: t.keywordsHint })}
+            {field('vi', t.fAbstractVi, { full: true, rows: 8, errorKey: 'abstract.vi' })}
+            {field('en', t.fAbstractEn, { full: true, rows: 6, errorKey: 'abstract.en', hint: t.abstractEnHint })}
+            {field('advisorEmail', t.fAdvisor, { full: true, type: 'email', hint: t.advisorHint })}
           </div>
           <div className="lv-row">
-            <button type="button" disabled={busy || !changed} onClick={() => run(async () => ((await save()) ? 'Đã lưu bản nháp.' : null))}>Lưu bản nháp</button>
-            {changed && <span className="muted">Có thay đổi chưa lưu.</span>}
+            <button type="button" disabled={busy || !changed} onClick={() => run(async () => ((await save()) ? t.draftSaved : null))}>{t.saveDraft}</button>
+            {changed && <span className="muted">{t.unsaved}</span>}
           </div>
         </section>
       ) : (
         <section aria-labelledby="lv-thong-tin">
-          <h2 id="lv-thong-tin">Thông tin luận văn</h2>
-          <Read view={view} />
+          <h2 id="lv-thong-tin">{t.info}</h2>
+          <Read view={view} lang={lang} />
         </section>
       )}
 
       <section aria-labelledby="lv-tep">
-        <h2 id="lv-tep">Toàn văn</h2>
-        <Files view={view} editable={view.can.edit} error={errors.files} onChange={setView} />
+        <h2 id="lv-tep">{t.fullText}</h2>
+        <Files lang={lang} view={view} editable={view.can.edit} error={errors.files} onChange={setView} />
       </section>
 
       {view.can.submit && (
         <section aria-labelledby="lv-nop">
-          <h2 id="lv-nop">{view.state === 'changes_requested' ? 'Nộp lại' : 'Nộp'}</h2>
+          <h2 id="lv-nop">{view.state === 'changes_requested' ? t.resubmit : t.submit}</h2>
           <label className="lv-agree">
             <input type="checkbox" id="lv-agree" aria-describedby={errors.agree ? 'lv-agree-loi' : undefined} />
-            <span>
-              Tôi là tác giả của luận văn này và đồng ý để thư viện lưu giữ, bảo quản lâu dài và cho bạn đọc truy cập theo quy định của nhà trường.
-              Thư viện quyết định ai được đọc toàn văn và từ ngày nào.
-            </span>
+            <span>{t.agree}</span>
           </label>
           {errors.agree && <p className="lv-error" id="lv-agree-loi">{errors.agree}</p>}
           <div className="lv-row">
@@ -157,24 +157,24 @@ export function SubmissionEditor({ initial }: { initial: SubmissionView }) {
               setView(sent.data);
               setDraft(toDraft(sent.data));
               setErrors({});
-              return `Đã nộp. ${sent.data.advisor ? `Luận văn đã được gửi cho ${sent.data.advisor.name}.` : ''}`;
-            })}>{view.state === 'changes_requested' ? 'Nộp lại' : 'Nộp luận văn'}</button>
-            {scanning && <span className="muted">Chờ tệp quét xong rồi mới nộp được.</span>}
+              return t.submitted(sent.data.advisor?.name ?? null);
+            })}>{view.state === 'changes_requested' ? t.resubmit : t.submitThesis}</button>
+            {scanning && <span className="muted">{t.waitScan}</span>}
           </div>
         </section>
       )}
 
-      {view.can.advise && <Advise view={view} onDone={(next) => { setView(next); setMessage({ good: true, text: next.state === 'library_review' ? 'Đã chuyển cho thư viện.' : 'Đã trả lại cho học viên.' }); }} onProblem={took} />}
+      {view.can.advise && <Advise lang={lang} view={view} onDone={(next) => { setView(next); setMessage({ good: true, text: next.state === 'library_review' ? t.toLibrary : t.returnedToStudent }); }} onProblem={took} />}
 
       {message && <p className={message.good ? 'lv-ok' : 'lv-alert'} role={message.good ? 'status' : 'alert'}>{message.text}</p>}
 
       <section aria-labelledby="lv-lich-su">
-        <h2 id="lv-lich-su">Lịch sử</h2>
-        {view.events.length === 0 ? <p className="muted">Chưa nộp lần nào.</p> : (
+        <h2 id="lv-lich-su">{t.history}</h2>
+        {view.events.length === 0 ? <p className="muted">{t.noHistory}</p> : (
           <ol className="lv-history">
             {view.events.map((event, i) => (
               <li key={i}>
-                <strong>{event.by}</strong> · {STATES[event.to]} <span className="muted">{when(event.at)}</span>
+                <strong>{event.by}</strong> · {stateLabel(event.to, lang)} <span className="muted">{when(event.at, lang)}</span>
                 {event.note && <p>{event.note}</p>}
               </li>
             ))}
@@ -185,28 +185,30 @@ export function SubmissionEditor({ initial }: { initial: SubmissionView }) {
   );
 }
 
-function explainState(view: SubmissionView): ReactNode {
-  const advisor = view.advisor?.name ?? 'giảng viên hướng dẫn';
+function explainState(view: SubmissionView, lang: Lang): ReactNode {
+  const t = area(lang, luanVan);
+  const advisor = view.advisor?.name ?? t.advisorFallback;
   const mine = view.viewer === 'submitter';
   switch (view.state) {
-    case 'draft': return 'Chưa ai ngoài bạn thấy bản nháp này. Điền đủ thông tin, tải toàn văn rồi bấm Nộp.';
-    case 'advisor_review': return mine ? `Đang chờ ${advisor} duyệt. Bạn chưa sửa được cho tới khi có trả lời.` : 'Học viên đã nộp và đang chờ bạn duyệt.';
-    case 'library_review': return mine ? 'Giảng viên đã đồng ý. Thư viện đang kiểm tra thông tin và tệp.' : 'Bạn đã đồng ý. Thư viện đang kiểm tra.';
-    case 'changes_requested': return mine ? 'Hãy sửa theo ghi chú rồi nộp lại. Bản nộp lại sẽ qua giảng viên hướng dẫn trước.' : 'Đã trả lại cho học viên sửa.';
-    case 'approved': return 'Thư viện đã duyệt. Luận văn sẽ hiện trên cổng thư viện khi được công bố.';
-    case 'published': return `Đã công bố${view.publishedAt ? ` ngày ${when(view.publishedAt).split(' ')[0]}` : ''}.${view.handle ? ` Liên kết cố định: ${view.handle}.` : ''}`;
-    case 'rejected': return 'Thư viện đã từ chối bản nộp này. Xem lý do bên dưới.';
-    default: return STATES[view.state];
+    case 'draft': return t.sDraft;
+    case 'advisor_review': return mine ? t.sAdvisorMine(advisor) : t.sAdvisorTheirs;
+    case 'library_review': return mine ? t.sLibraryMine : t.sLibraryTheirs;
+    case 'changes_requested': return mine ? t.sChangesMine : t.sChangesTheirs;
+    case 'approved': return t.sApproved;
+    case 'published': return t.sPublished(view.publishedAt ? when(view.publishedAt, lang).split(' ')[0]! : null, view.handle);
+    case 'rejected': return t.sRejected;
+    default: return stateLabel(view.state, lang);
   }
 }
 
-function Read({ view }: { view: SubmissionView }) {
+function Read({ view, lang }: { view: SubmissionView; lang: Lang }) {
+  const t = area(lang, luanVan);
   const { metadata: m } = view;
   const rows: [string, string | null][] = [
-    ['Tác giả', `${view.submitter.name}${view.submitter.code ? ` (${view.submitter.code})` : ''}`], ['Loại', view.target.label],
-    ['Phụ đề', m.subtitle], ['Năm bảo vệ', m.year?.toString() ?? null], ['Khoa, viện', m.orgUnit], ['Ngành', m.program],
-    ['Từ khoá', m.keywords.join('; ') || null], ['Giảng viên hướng dẫn', view.advisor?.name ?? null],
-    ['Tóm tắt tiếng Việt', m.abstract.vi], ['Tóm tắt tiếng Anh', m.abstract.en],
+    [t.rAuthor, `${view.submitter.name}${view.submitter.code ? ` (${view.submitter.code})` : ''}`], [t.rType, view.target.label],
+    [t.fSubtitle, m.subtitle], [t.fYear, m.year?.toString() ?? null], [t.fUnit, m.orgUnit], [t.rProgram, m.program],
+    [t.fKeywords, m.keywords.join('; ') || null], [t.rAdvisor, view.advisor?.name ?? null],
+    [t.fAbstractVi, m.abstract.vi], [t.fAbstractEn, m.abstract.en],
   ];
   return (
     <dl className="lv-read">
@@ -217,7 +219,8 @@ function Read({ view }: { view: SubmissionView }) {
   );
 }
 
-function Files({ view, editable, error, onChange }: { view: SubmissionView; editable: boolean; error?: string; onChange: (view: SubmissionView) => void }) {
+function Files({ lang, view, editable, error, onChange }: { lang: Lang; view: SubmissionView; editable: boolean; error?: string; onChange: (view: SubmissionView) => void }) {
+  const t = area(lang, luanVan);
   const [progress, setProgress] = useState<{ name: string; done: number; total: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [label, setLabel] = useState('');
@@ -230,18 +233,18 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
 
   async function pick(file: File) {
     setProblem(null);
-    const wrong = await checkFile(file, view.limits.maxBytes);
+    const wrong = await checkFile(file, view.limits.maxBytes, lang);
     if (wrong) return setProblem(wrong);
     const objectId = replacing.current;
     const begun = await send<Upload>('POST', `${view.id}/uploads`, {
-      fileName: file.name, size: file.size, ...(objectId ? { objectId } : { label: label.trim() || (view.files.length ? 'Phụ lục' : 'Toàn văn') }),
+      fileName: file.name, size: file.size, ...(objectId ? { objectId } : { label: label.trim() || (view.files.length ? t.defaultAppendix : t.defaultFullText) }),
     });
-    if (!begun.ok) return setProblem(begun.problem.fields ? Object.values(begun.problem.fields).join('. ') : explain(begun.problem));
+    if (!begun.ok) return setProblem(begun.problem.fields ? Object.values(begun.problem.fields).join('. ') : explain(begun.problem, lang));
     setProgress({ name: file.name, done: 0, total: file.size });
     const outcome = await transfer(begun.data, file, (done) => setProgress({ name: file.name, done, total: file.size }));
     setProgress(null);
     setLabel('');
-    if ('problem' in outcome) setProblem(explain(outcome.problem));
+    if ('problem' in outcome) setProblem(explain(outcome.problem, lang));
     await fresh();
   }
   const choose = (objectId: string | null) => {
@@ -250,13 +253,13 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
   };
   const cancel = async (id: string) => {
     const sent = await send<Upload>('POST', `uploads/${id}/cancel`);
-    if (!sent.ok) setProblem(explain(sent.problem));
+    if (!sent.ok) setProblem(explain(sent.problem, lang));
     await fresh();
   };
 
   return (
     <>
-      {view.files.length === 0 && view.uploads.length === 0 && <p className="muted">Chưa có tệp nào. Tải lên bản PDF cuối cùng, đúng bản đã bảo vệ hoặc đã sửa theo hội đồng.</p>}
+      {view.files.length === 0 && view.uploads.length === 0 && <p className="muted">{t.noFiles}</p>}
       <ul className="lv-files">
         {view.files.map((file) => {
           const [last] = file.versions;
@@ -264,11 +267,11 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
             <li key={file.objectId}>
               <div>
                 <strong>{file.label}</strong>
-                {last && <p>{last.pages ?? '?'} trang, {sizeOf(last.size)}, tải lúc {when(last.createdAt)}{file.versions.length > 1 && ` (bản thứ ${last.version})`}
-                  {last.hasText === false && '. Bản quét không có lớp chữ: nên xuất lại từ tệp gốc để bạn đọc tìm được trong nội dung'}</p>}
+                {last && <p>{t.fileInfo(String(last.pages ?? '?'), sizeOf(last.size, lang), when(last.createdAt, lang))}{file.versions.length > 1 && t.fileVersion(last.version)}
+                  {last.hasText === false && t.noTextLayer}</p>}
               </div>
-              {editable && <button type="button" disabled={!!progress} onClick={() => choose(file.objectId)}>Thay bằng tệp mới</button>}
-              {view.can.advise && <a href={`/vi/doc/${file.objectId}`} aria-label={`Đọc ${file.label}`}>Đọc toàn văn</a>}
+              {editable && <button type="button" disabled={!!progress} onClick={() => choose(file.objectId)}>{t.replaceFile}</button>}
+              {view.can.advise && <a href={`/${lang}/doc/${file.objectId}`} aria-label={t.readLabel(file.label)}>{t.readFull}</a>}
             </li>
           );
         })}
@@ -276,17 +279,17 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
           <li key={upload.id}>
             <div>
               <strong>{upload.label}</strong>
-              <p>{upload.fileName}: {uploadState(upload)}</p>
+              <p>{upload.fileName}: {uploadState(upload, lang)}</p>
             </div>
             {editable && (upload.problem || upload.cancellable) && (
-              <button type="button" onClick={() => cancel(upload.id)}>{upload.problem ? 'Cất lời báo' : 'Huỷ'}</button>
+              <button type="button" onClick={() => cancel(upload.id)}>{upload.problem ? t.dismiss : t.cancel}</button>
             )}
           </li>
         ))}
       </ul>
       {progress && (
         <div aria-live="polite">
-          <p>Đang gửi {progress.name}: {Math.round((progress.done / progress.total) * 100)}%</p>
+          <p>{t.sending(progress.name, Math.round((progress.done / progress.total) * 100))}</p>
           <progress max={progress.total} value={progress.done} />
         </div>
       )}
@@ -294,11 +297,11 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
         <div className="lv-row">
           {view.files.length > 0 && (
             <div className="lv-field" style={{ flex: '1 1 240px', margin: 0 }}>
-              <label htmlFor="lv-nhan">Tên tệp thêm</label>
-              <input id="lv-nhan" value={label} maxLength={100} placeholder="Phụ lục" onChange={(e) => setLabel(e.target.value)} />
+              <label htmlFor="lv-nhan">{t.extraName}</label>
+              <input id="lv-nhan" value={label} maxLength={100} placeholder={t.defaultAppendix} onChange={(e) => setLabel(e.target.value)} />
             </div>
           )}
-          <button type="button" onClick={() => choose(null)} style={{ alignSelf: 'flex-end' }}>{view.files.length ? 'Thêm tệp' : 'Tải lên toàn văn'}</button>
+          <button type="button" onClick={() => choose(null)} style={{ alignSelf: 'flex-end' }}>{view.files.length ? t.addFile : t.uploadFull}</button>
           <input ref={input} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
@@ -306,23 +309,25 @@ function Files({ view, editable, error, onChange }: { view: SubmissionView; edit
           }} />
         </div>
       )}
-      {editable && <p className="lv-hint">Chỉ nhận PDF, tối đa {view.limits.maxBytes / 1024 / 1024} MB mỗi tệp. Tệp được quét virus trước khi lưu.</p>}
+      {editable && <p className="lv-hint">{t.pdfOnly(view.limits.maxBytes / 1024 / 1024)}</p>}
       {problem && <p className="lv-error" role="alert">{problem}</p>}
       {error && <p className="lv-error" role="alert">{error}</p>}
     </>
   );
 }
 
-function uploadState(upload: Upload): string {
+function uploadState(upload: Upload, lang: Lang): string {
+  const t = area(lang, luanVan);
   if (upload.problem) return upload.problem;
   switch (upload.state) {
-    case 'receiving': return 'gửi chưa xong. Chọn lại tệp để gửi tiếp, hoặc huỷ';
-    case 'queued': case 'scanning': case 'storing': return 'đang quét virus và kiểm tra';
-    default: return 'không lưu được';
+    case 'receiving': return t.upReceiving;
+    case 'queued': case 'scanning': case 'storing': return t.upScanning;
+    default: return t.upFailed;
   }
 }
 
-function Advise({ view, onDone, onProblem }: { view: SubmissionView; onDone: (view: SubmissionView) => void; onProblem: (problem: Problem) => void }) {
+function Advise({ lang, view, onDone, onProblem }: { lang: Lang; view: SubmissionView; onDone: (view: SubmissionView) => void; onProblem: (problem: Problem) => void }) {
+  const t = area(lang, luanVan);
   const [decision, setDecision] = useState<'approve' | 'changes'>('approve');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -337,24 +342,24 @@ function Advise({ view, onDone, onProblem }: { view: SubmissionView; onDone: (vi
   }
   return (
     <section aria-labelledby="lv-duyet">
-      <h2 id="lv-duyet">Ý kiến của giảng viên hướng dẫn</h2>
+      <h2 id="lv-duyet">{t.adviceTitle}</h2>
       <fieldset>
-        <legend className="visually-hidden">Quyết định</legend>
+        <legend className="visually-hidden">{t.decision}</legend>
         <label className="lv-choice">
           <input type="radio" name="lv-quyet" checked={decision === 'approve'} onChange={() => setDecision('approve')} />
-          <span><strong>Đồng ý, chuyển cho thư viện</strong><span className="muted">Nội dung và tệp đúng bản cuối cùng.</span></span>
+          <span><strong>{t.approve}</strong><span className="muted">{t.approveHint}</span></span>
         </label>
         <label className="lv-choice">
           <input type="radio" name="lv-quyet" checked={decision === 'changes'} onChange={() => setDecision('changes')} />
-          <span><strong>Trả lại để học viên sửa</strong><span className="muted">Học viên đọc được ghi chú của bạn.</span></span>
+          <span><strong>{t.changes}</strong><span className="muted">{t.changesHint}</span></span>
         </label>
       </fieldset>
       <div className="lv-field">
-        <label htmlFor="lv-ghi-chu">{decision === 'changes' ? 'Cần sửa gì' : 'Ghi chú (không bắt buộc)'}</label>
+        <label htmlFor="lv-ghi-chu">{decision === 'changes' ? t.needFix : t.noteOptional}</label>
         <textarea id="lv-ghi-chu" rows={4} maxLength={4000} value={note} aria-invalid={error ? true : undefined} onChange={(e) => setNote(e.target.value)} />
         {error && <p className="lv-error">{error}</p>}
       </div>
-      <button type="button" className="main" disabled={busy} onClick={go}>{decision === 'approve' ? 'Đồng ý' : 'Trả lại'}</button>
+      <button type="button" className="main" disabled={busy} onClick={go}>{decision === 'approve' ? t.approveBtn : t.returnBtn}</button>
     </section>
   );
 }
