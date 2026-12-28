@@ -180,7 +180,7 @@ export async function banDocOnline({ staff, online, secrets, sql, shot }) {
   await online.getByRole('button', { name: 'Đổi quyền đọc của Toàn văn' }).click();
   await staff.getByRole('dialog').waitFor();
   if (process.env.SHOTS_DIR) await staff.screenshot({ path: join(process.env.SHOTS_DIR, 'online-dien-thoai-hop.png') });
-  assert.equal(await staff.getByRole('dialog').evaluate((element) => element.scrollWidth - element.clientWidth), 0);
+  assert.equal(await staff.getByRole('dialog').evaluate((element) => element.scrollWidth - element.offsetWidth), 0); // offsetWidth gồm cả thanh cuộn dọc: hộp đủ cao thì cuộn dọc, không phải tràn ngang
   await staff.keyboard.press('Escape');
   const origin = new URL(staff.url()).origin;
   assert.deepEqual(seen.filter((address) => /^http/.test(address) && !address.startsWith(origin)), [], 'trình duyệt chỉ được nói chuyện với ứng dụng thủ thư');
