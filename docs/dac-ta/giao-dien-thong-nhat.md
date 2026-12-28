@@ -58,12 +58,13 @@ Quy ước:
 - **Số liệu**: dấu chấm hàng nghìn, ngày `dd/MM/yyyy`, tiền `12.000 đ`, theo ngôn ngữ giao diện.
 - Bảng dài: tiêu đề cột cố định, `scope` đúng, cột hành động cuối, không chỉ cuộn vô hạn (phân trang, 20 dòng mặc định).
 
-## 5. Bốn bề mặt và khung
+## 5. Các bề mặt và khung
 
 | Bề mặt | Người dùng | Khung | Khác biệt |
 |---|---|---|---|
 | **Cổng bạn đọc** `apps/web` | Bạn đọc | Đầu trang (logo, Tìm, Duyệt kho, Đề nghị mua, Tài khoản, VI/EN, Đăng nhập), chân trang đỏ | Rộng tối đa 1240px, chữ rộng rãi |
 | **Ứng dụng thủ thư** `apps/admin` | Thủ thư, quản trị | Thanh bên **gom nhóm** + thanh trên (ô lệnh nhanh, trường, người dùng) | Mật độ cao, bảng, thao tác hàng loạt |
+| **Quản trị nền tảng** `apps/platform` (dự kiến, đợt C) | Quản trị hệ thống | Như thủ thư, một nhóm menu duy nhất, thanh trên ghi rõ "Nền tảng" (không phải một trường) | Dùng chung `packages/ui`, không dùng menu tự đăng ký của thủ thư; mẫu Trạng thái hệ thống và Danh sách. Mọi nhãn tiếng Việt |
 | **Quầy** `admin/quay` | Nhân viên quầy | Như thủ thư nhưng bỏ thanh trên, ô quét to | Bàn phím, phím tắt, âm báo, chạm 48px, có chế độ mất mạng |
 | **Trạm tự mượn** | Bạn đọc | Toàn màn hình, không menu | Chạm 72px, chữ ≥ 22px, không cuộn, tự thoát (thanh đếm ngược), không phụ thuộc chuột |
 | **Trình đọc** | Bạn đọc | Toàn màn hình (đã có) | Giữ nguyên, chỉ chuyển sang token |
@@ -124,7 +125,7 @@ Chuyển động: chỉ làm mờ và trượt ≤ 150ms; `prefers-reduced-motio
 
 ## 8. Cách thực thi (để nhiều nhánh vẫn khớp)
 
-- `packages/ui` là gói mới, **do một nhánh G0 làm trước** (mục 9). Các nhánh tính năng khác không sửa gói này; thiếu component thì xin G0 hoặc thêm tệp mới `packages/ui/src/<tên>.tsx` + `.css` (tệp mới, không đụng tệp có sẵn) và báo người điều phối.
+- `packages/ui` là gói mới, **mọi ứng dụng Next.js (web, admin, và platform nếu đợt C tạo) cùng dùng, không chép lại**; **do một nhánh G0 làm trước** (mục 9). Các nhánh tính năng khác không sửa gói này; thiếu component thì xin G0 hoặc thêm tệp mới `packages/ui/src/<tên>.tsx` + `.css` (tệp mới, không đụng tệp có sẵn) và báo người điều phối.
 - `scripts/kiem-giao-dien.mjs` (chạy trong `pnpm kiem-tra`): (1) chặn mã màu `#rgb` trong `apps/**/*.css|tsx` ngoài `packages/ui`; (2) chặn `font-size` ngoài thang; (3) mục menu thiếu `group`; (4) trang thiếu `loading.tsx`/`error.tsx` ở thư mục tuyến chính; (5) khoá i18n thiếu.
 - Bài thử axe chạy cả `data-theme=dark`; ảnh chụp 4 màn hình chuẩn (duyệt kho, tài liệu, danh sách admin, quầy) ở sáng và tối để người duyệt xem lại.
 - CSS tính năng cũ **không viết lại một lượt**: đổi màu cứng thành token ngay (cơ học, ít rủi ro), đổi cấu trúc khi chạm đến màn hình đó.
