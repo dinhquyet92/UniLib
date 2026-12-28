@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
 import { HoldButton } from '../../../../../components/hold-button';
+import { LicenceBlock } from '../../../../../components/licence-block';
 import { SaveToShelf } from '../../../../../features/ghi-chu/save-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
@@ -10,6 +11,7 @@ import { citation, type Instance, instance } from '../../../../../lib/catalog';
 import { documentPath, kindLabel, languageLabel } from '../../../../../lib/labels';
 import { refusal, usage } from '../../../../../lib/reading';
 import { readings } from '../../../../../lib/reading-api';
+import { rightsOf } from '../../../../../lib/rights';
 
 type Props = { params: Promise<{ id: string; slug?: string[] }> };
 
@@ -52,7 +54,7 @@ export default async function DocumentPage({ params, searchParams }: Props & { s
   // Nhan đề đổi thì địa chỉ cũ chuyển hướng vĩnh viễn, liên kết đã chia sẻ không hỏng.
   if (`/vi/tai-lieu/${id}${slug ? `/${slug.join('/')}` : ''}` !== path) permanentRedirect(path);
 
-  const [online, cited] = await Promise.all([readings(item.id), citation(item.id)]);
+  const [online, cited, rights] = await Promise.all([readings(item.id), citation(item.id), rightsOf(item.id)]);
   const onShelf = item.copies.filter(({ state }) => state === 'on_shelf').length;
   const names = authors(item);
   const facts: [string, string | null][] = [
@@ -138,6 +140,7 @@ export default async function DocumentPage({ params, searchParams }: Props & { s
               )}
               {online.length + item.copies.length === 0 && <p>Thư viện hiện chưa có bản in hay bản đọc online của tài liệu này.</p>}
             </section>
+            {rights && <LicenceBlock rights={rights} language={item.language} />}
             {item.copies.length > 0 && (
               <section>
                 <h2>Bản in</h2>
