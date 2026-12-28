@@ -105,7 +105,7 @@ export function Reader({ lang, id, title, label, back, page: savedPage, find: lo
       stop: fail,
       notice: (text) => !signal.aborted && setNotice(text),
       renewed: () => session.reading?.watermark && setMark(watermark(session.watermarkCode, lang)),
-    });
+    }, lang);
 
     void (async () => {
       await session.open();

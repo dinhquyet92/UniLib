@@ -71,6 +71,7 @@ export class ReadingSession {
     private readonly objectId: string,
     private readonly title: string,
     private readonly on: { stop(stop: Stop): void; notice(text: string | null): void; renewed(): void },
+    private readonly lang: 'vi' | 'en' = 'vi',
   ) {}
 
   async open(): Promise<void> {
@@ -180,7 +181,7 @@ export class ReadingSession {
         }
         const body = (await response.json().catch(() => ({}))) as { reason?: string };
         return { status: response.status, headers: response.headers, reason: body.reason };
-      }, { tooFast: 'Bạn đang đọc quá nhanh, chờ một chút.', signal });
+      }, { tooFast: this.lang === 'en' ? 'You are reading too fast, please wait a moment.' : 'Bạn đang đọc quá nhanh, chờ một chút.', signal });
       if (result.blob) return result.blob;
       if (result.buffer && cache) {
         const blob = await cache.open(result.buffer, n);
@@ -314,14 +315,14 @@ export class ReadingSession {
         } else if (response.status === 503 && options.passUnavailable) {
           return response;
         } else if (response.status === 502 || response.status === 503 || response.status === 504) {
-          this.on.notice('Máy chủ đang bận, trình đọc đang thử lại.');
+          this.on.notice(this.lang === 'en' ? 'The server is busy, the reader is trying again.' : 'Máy chủ đang bận, trình đọc đang thử lại.');
         } else {
           this.on.notice(null);
           return response;
         }
       } catch {
         if (this.gone.signal.aborted || options.signal?.aborted) throw new Stopped();
-        this.on.notice('Mất kết nối, trình đọc đang thử lại.');
+        this.on.notice(this.lang === 'en' ? 'Connection lost, the reader is trying again.' : 'Mất kết nối, trình đọc đang thử lại.');
       }
       await new Promise((resolve) => setTimeout(resolve, wait));
       if (this.gone.signal.aborted || options.signal?.aborted) throw new Stopped();
