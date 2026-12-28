@@ -6,13 +6,14 @@ import { SearchBox } from '../../../components/search-box';
 import { search, type SearchPage, type SearchResult } from '../../../lib/catalog';
 import { documentPath, KIND_GROUPS, kindLabel, languageLabel, ONLINE } from '../../../lib/labels';
 
+const FACET_SIZE = 20; // khớp FACET_SIZE ở API (discovery/query.ts)
 type Params = Promise<Record<string, string | string[] | undefined>>;
 const FORM = 'tim-kiem';
 
 async function read(searchParams: Params): Promise<URLSearchParams> {
   const raw = await searchParams;
   const query = new URLSearchParams();
-  for (const name of ['q', 'kind', 'unit', 'period', 'lang', 'ready', 'sort', 'page']) {
+  for (const name of ['q', 'kind', 'unit', 'author', 'subject', 'collection', 'period', 'lang', 'ready', 'sort', 'page']) {
     for (const value of [raw[name] ?? []].flat()) if (value) query.append(name, value);
   }
   return query;
@@ -51,7 +52,7 @@ export default async function SearchResults({ searchParams }: { searchParams: Pa
 }
 
 function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) {
-  const filtered = ['kind', 'unit', 'period', 'lang', 'ready'].some((name) => query.has(name));
+  const filtered = ['kind', 'unit', 'author', 'subject', 'collection', 'period', 'lang', 'ready'].some((name) => query.has(name));
   const pages = Math.min(50, Math.ceil(page.total / page.pageSize));
   const at = (number: number) => {
     const next = new URLSearchParams(query);
@@ -76,7 +77,7 @@ function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) 
         </div>
         {page.mode === 'simple' && (
           <p className="notice" role="status">
-            Tìm kiếm đầy đủ đang tạm gián đoạn. Hiện chỉ tìm theo nhan đề, tác giả, ISBN và chưa dùng được bộ lọc.
+            Tìm kiếm đầy đủ đang tạm gián đoạn. Hiện chỉ tìm theo nhan đề, tác giả, ISBN; các bộ lọc (loại, khoa, tác giả, chủ đề, bộ sưu tập, năm, ngôn ngữ) tạm ẩn và chưa áp dụng.
           </p>
         )}
         {page.mode === 'loose' && page.total > 0 && (
@@ -108,9 +109,12 @@ function Results({ page, query }: { page: SearchPage; query: URLSearchParams }) 
 
 function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>; query: URLSearchParams }) {
   const year = new Date().getFullYear();
-  const groups = [
+  const groups: { name: string; legend: string; options: { key: string; label: string; count: number }[]; more?: string }[] = [
     { name: 'kind', legend: 'Loại tài liệu', options: facets.kinds.map(({ key, count }) => ({ key, count, label: KIND_GROUPS[key] ?? key })) },
     { name: 'unit', legend: 'Khoa', options: (facets.units ?? []).map(({ key, count, label }) => ({ key, count, label })) },
+    { name: 'author', legend: 'Tác giả', options: facets.authors ?? [], more: '/vi/duyet-kho/tac-gia' },
+    { name: 'subject', legend: 'Chủ đề', options: facets.subjects ?? [], more: '/vi/duyet-kho/chu-de' },
+    { name: 'collection', legend: 'Bộ sưu tập', options: facets.collections ?? [], more: '/vi/bo-suu-tap' },
     {
       name: 'period',
       legend: 'Năm',
@@ -131,7 +135,7 @@ function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>;
         <input type="checkbox" className="visually-hidden" />
         <span>Bộ lọc</span>
       </label>
-      {groups.map(({ name, legend, options }) => {
+      {groups.map(({ name, legend, options, more }) => {
         const chosen = query.getAll(name);
         const shown = options.filter(({ key, count }) => count > 0 || chosen.includes(key));
         return shown.length > 0 && (
@@ -144,6 +148,8 @@ function Filters({ facets, query }: { facets: NonNullable<SearchPage['facets']>;
                 <small>{count.toLocaleString('vi')}</small>
               </label>
             ))}
+            {/* Nhóm đã đủ 20 mục thì còn nữa: danh sách đầy đủ nằm ở trang Duyệt kho. */}
+            {more && options.length >= FACET_SIZE && <a className="facet-more" href={more}>Xem thêm</a>}
           </fieldset>
         );
       })}
