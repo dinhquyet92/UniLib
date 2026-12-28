@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phòng và khung giờ đã đặt
+         * @description Tối đa 31 ngày mỗi lần hỏi. Không có tên hay mã người đặt.
+         */
+        get: operations["PublicApi_bookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/instances": {
         parameters: {
             query?: never;
@@ -73,6 +93,63 @@ export interface paths {
         };
         /** Trích dẫn APA, BibTeX, RIS */
         get: operations["Instance_cite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/instances/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Biểu ghi công khai theo thứ tự thay đổi
+         * @description Dùng để đồng bộ: nhớ `next` rồi hỏi lại để nhận phần thay đổi sau đó. Biểu ghi đã từng công bố rồi gỡ vẫn có mặt với `deleted: true`.
+         */
+        get: operations["PublicApi_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/patrons/{code}/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Đặt trước còn hiệu lực của bạn đọc */
+        get: operations["PublicApi_holds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/patrons/{code}/loans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sách bạn đọc đang mượn
+         * @description Chỉ sách đang mượn và hạn trả, không có lịch sử đã trả. Mã lạ và mã chưa mượn gì trả giống nhau.
+         */
+        get: operations["PublicApi_loans"];
         put?: never;
         post?: never;
         delete?: never;
@@ -535,6 +612,45 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    PublicApi_bookings: {
+        parameters: {
+            query: {
+                /** @description Ngày bắt đầu (ISO 8601) */
+                from: string;
+                /** @description Ngày kết thúc */
+                to: string;
+                /** @description Số dòng, 1 đến 100, mặc định 50 */
+                limit?: number;
+                /** @description Lấy từ trường `next` của trang trước */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Cursor cho trang sau; null khi hết */
+                        next: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     Instance_list: {
         parameters: {
             query?: never;
@@ -621,6 +737,119 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    PublicApi_changes: {
+        parameters: {
+            query?: {
+                /** @description Chỉ lấy thay đổi từ thời điểm này (ISO 8601) */
+                since?: string;
+                /** @description Số dòng, 1 đến 100, mặc định 50 */
+                limit?: number;
+                /** @description Lấy từ trường `next` của trang trước */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang thay đổi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Cursor cho trang sau; null khi hết */
+                        next: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    PublicApi_holds: {
+        parameters: {
+            query?: {
+                /** @description Số dòng, 1 đến 100, mặc định 50 */
+                limit?: number;
+                /** @description Lấy từ trường `next` của trang trước */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Mã sinh viên hoặc cán bộ trên thẻ */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Cursor cho trang sau; null khi hết */
+                        next: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    PublicApi_loans: {
+        parameters: {
+            query?: {
+                /** @description Số dòng, 1 đến 100, mặc định 50 */
+                limit?: number;
+                /** @description Lấy từ trường `next` của trang trước */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Mã sinh viên hoặc cán bộ trên thẻ */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Cursor cho trang sau; null khi hết */
+                        next: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
