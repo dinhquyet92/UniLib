@@ -1,0 +1,1368 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "UniLib API",
+    "version": "1.0.0",
+    "description": "API công khai của UniLib. Trong /v1 chỉ thêm, không bớt; đổi nghĩa thì ra /v2 và /v1 giữ ít nhất 12 tháng."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Khám phá"
+    },
+    {
+      "name": "Tài liệu"
+    },
+    {
+      "name": "Tìm kiếm"
+    }
+  ],
+  "paths": {
+    "/.well-known/unilib": {
+      "get": {
+        "operationId": "WellKnown_discover",
+        "tags": [
+          "Khám phá"
+        ],
+        "summary": "Tự phát hiện các giao diện của thư viện",
+        "description": "Công khai, không có dữ liệu người dùng. Mọi `path` bắt đầu bằng `/` và tính theo tên miền đã gọi.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Danh sách giao diện đã cài",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "version",
+                    "tenant",
+                    "interfaces"
+                  ],
+                  "properties": {
+                    "name": {
+                      "const": "UniLib"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "release": {
+                      "type": "string"
+                    },
+                    "tenant": {
+                      "type": "string"
+                    },
+                    "interfaces": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/instances": {
+      "get": {
+        "operationId": "Instance_list",
+        "tags": [
+          "Tài liệu"
+        ],
+        "summary": "Danh sách tài liệu công khai mới nhất",
+        "description": "Hiện trả 50 bản ghi mới nhất. Phân trang bằng cursor sẽ thêm ở bản sau mà không đổi dạng mảng khi không có tham số.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Mảng bản ghi rút gọn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "kind",
+                      "title"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "title": {}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/instances/{id}": {
+      "get": {
+        "operationId": "Instance_get",
+        "tags": [
+          "Tài liệu"
+        ],
+        "summary": "Chi tiết một tài liệu công khai",
+        "description": "Gồm thông tin mô tả, các bản in (kèm tình trạng) và các cách đọc trực tuyến.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Mã tài liệu",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tài liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "online",
+                    "copies"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "online": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "copies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/instances/{id}/cite": {
+      "get": {
+        "operationId": "Instance_cite",
+        "tags": [
+          "Tài liệu"
+        ],
+        "summary": "Trích dẫn APA, BibTeX, RIS",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Mã tài liệu",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ba dạng trích dẫn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": []
+      }
+    },
+    "/v1/search": {
+      "get": {
+        "operationId": "Search_run",
+        "tags": [
+          "Tìm kiếm"
+        ],
+        "summary": "Tìm tài liệu",
+        "description": "Có token thì tìm thêm trong nội dung các tài liệu mà người đó được đọc. Kết quả chỉ là tài liệu đã công bố.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Từ khoá, tối đa 200 ký tự",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Loại: thesis, book, article, media, learning, other; lặp lại được tối đa 10 lần",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "description": "recent, middle, older",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "description": "Mã ngôn ngữ 2 đến 3 chữ cái",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "unit",
+            "in": "query",
+            "required": false,
+            "description": "Mã khoa",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "ready",
+            "in": "query",
+            "required": false,
+            "description": "1: chỉ tài liệu đọc được ngay",
+            "schema": {
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "relevance (mặc định) hoặc newest",
+            "schema": {
+              "enum": [
+                "relevance",
+                "newest"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang kết quả",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total",
+                    "page",
+                    "pageSize",
+                    "results"
+                  ],
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "mode": {
+                      "enum": [
+                        "full",
+                        "loose",
+                        "simple"
+                      ]
+                    },
+                    "facets": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/search/suggest": {
+      "get": {
+        "operationId": "Search_suggest",
+        "tags": [
+          "Tìm kiếm"
+        ],
+        "summary": "Gợi ý từ khoá khi gõ",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "Phần đầu của câu tìm; ngắn quá hoặc dài quá thì trả danh sách rỗng",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Danh sách gợi ý",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "suggestions"
+                  ],
+                  "properties": {
+                    "suggestions": {
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": []
+      }
+    }
+  },
+  "webhooks": {
+    "vn.edu.unilib.clearance.changed.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_clearance_changed_v1",
+        "security": [],
+        "summary": "Tình trạng không nợ thay đổi",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.clearance.changed.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.eresource.expiring.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_eresource_expiring_v1",
+        "security": [],
+        "summary": "Cơ sở dữ liệu sắp hết hạn",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.eresource.expiring.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.fee.assessed.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_fee_assessed_v1",
+        "security": [],
+        "summary": "Ghi nợ phí",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.fee.assessed.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.fee.settled.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_fee_settled_v1",
+        "security": [],
+        "summary": "Thu hoặc miễn phí",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.fee.settled.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.hold.ready.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_hold_ready_v1",
+        "security": [],
+        "summary": "Sách đặt trước đã về",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.hold.ready.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.instance.published.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_instance_published_v1",
+        "security": [],
+        "summary": "Công bố biểu ghi",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.instance.published.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.instance.updated.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_instance_updated_v1",
+        "security": [],
+        "summary": "Sửa biểu ghi đang công khai",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.instance.updated.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.instance.withdrawn.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_instance_withdrawn_v1",
+        "security": [],
+        "summary": "Gỡ biểu ghi",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.instance.withdrawn.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.inventory.discrepancy.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_inventory_discrepancy_v1",
+        "security": [],
+        "summary": "Kiểm kê có chênh lệch",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.inventory.discrepancy.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.loan.created.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_loan_created_v1",
+        "security": [],
+        "summary": "Cho mượn sách",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.loan.created.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.loan.overdue.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_loan_overdue_v1",
+        "security": [],
+        "summary": "Sách quá hạn",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.loan.overdue.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.loan.returned.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_loan_returned_v1",
+        "security": [],
+        "summary": "Trả sách",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.loan.returned.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.order.received.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_order_received_v1",
+        "security": [],
+        "summary": "Sách mua về đã nhận",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.order.received.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.payment.received.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_payment_received_v1",
+        "security": [],
+        "summary": "Nhận tiền phí qua chuyển khoản",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.payment.received.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.payment.reconciled.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_payment_reconciled_v1",
+        "security": [],
+        "summary": "Đối soát xong một sao kê",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.payment.reconciled.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.readinglist.updated.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_readinglist_updated_v1",
+        "security": [],
+        "summary": "Học liệu của học phần thay đổi",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.readinglist.updated.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.submission.approved.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_submission_approved_v1",
+        "security": [],
+        "summary": "Luận văn được duyệt",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.submission.approved.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Token do WSO2 cấp (đăng nhập người dùng, hoặc client credentials cho máy)."
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "description": "Lỗi theo RFC 9457. Bên đọc phải bỏ qua khoá lạ; các khoá cũ (code, message, fields, statusCode) vẫn còn.",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "about:blank, hoặc urn:unilib:error:<code> khi có mã"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "Gửi kèm khi báo lỗi; trùng header X-Trace-Id"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "Lỗi",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    }
+  }
+}
