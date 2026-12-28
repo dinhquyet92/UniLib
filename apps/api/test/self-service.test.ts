@@ -229,7 +229,7 @@ describe('Lệnh SIP2 tuỳ chọn: chặn thẻ (01) và thu phí (37)', () => 
     expect((await kiosk('session')).body.commands).toEqual([]);
     for (const [path, body] of [['patrons/block', { patron: person.code }], ['fees/paid', { patron: person.code, amount: 1000, currency: 'VND', reference: 'x' }]] as const) {
       const reply = await kiosk(path, body);
-      expect(reply.status).toBe(403);
+      expect(reply.status).toBe(409);
       expect(reply.body.code).toBe('command_off');
     }
     expect((await enable('tram-1', ['15'])).status).toBe(422); // 15 chờ tài liệu của hãng máy

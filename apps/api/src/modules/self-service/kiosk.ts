@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Machine } from '../../auth/public/machine.js';
 import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
@@ -57,7 +57,8 @@ export class Kiosk {
 
   private async requireCommand(machine: Machine, command: string): Promise<void> {
     const on = await this.db.transaction((tx) => this.commandsOf(tx, machine));
-    if (!on.includes(command)) throw new ForbiddenException({ code: 'command_off', message: 'Trạm này chưa được bật lệnh này' });
+    if (!on.includes(command)) // 409, không phải 403: máy đã xác thực đúng, chỉ là cấu hình của trạm chưa bật lệnh này.
+    throw new ConflictException({ code: 'command_off', message: 'Trạm này chưa được bật lệnh này' });
   }
 
   /**

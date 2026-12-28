@@ -354,7 +354,7 @@ describe('lệnh tuỳ chọn: 01 chặn thẻ, 37 thu phí', () => {
     expect(out.raw.slice(2, 16)).toBe('YY Y          ');
     expect(out.fields).toMatchObject({ AA: 'SV1', AF: 'Thẻ đang bị chặn' });
     expect(h.calls.find((call) => call.path === 'patrons/block')?.body).toEqual({ patron: 'SV1', retained: true });
-    h.answers['patrons/block'] = () => [403, { code: 'command_off', message: 'Trạm này chưa được bật lệnh này' }];
+    h.answers['patrons/block'] = () => [409, { code: 'command_off', message: 'Trạm này chưa được bật lệnh này' }];
     expect((await station.block('SV1')).fields.AF).toBe('Trạm này chưa được bật lệnh này');
   });
 

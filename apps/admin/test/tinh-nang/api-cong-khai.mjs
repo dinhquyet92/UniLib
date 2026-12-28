@@ -79,7 +79,7 @@ export default async function apiCongKhai({ open, shot, admin, adminPort, slug, 
   await page.getByRole('button', { name: 'Xuất CSV' }).click();
   await page.getByText('Hãy chọn cả “Từ ngày” và “Đến hết ngày”', { exact: false }).waitFor();
   await page.getByLabel('Hành động').fill('khong.co.gi');
-  await page.getByRole('button', { name: 'Lọc' }).click();
+  await page.getByRole('button', { name: 'Lọc', exact: true }).click();
   await page.getByText('Không có thao tác nào khớp bộ lọc.').waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'tràn ngang trên điện thoại');
