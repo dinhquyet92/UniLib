@@ -1,3 +1,4 @@
+import { recordConsent } from '../privacy/public/consent.js';
 import { ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Principal } from '../../auth/public.js';
 import { Database, type Tx } from '../../database/database.js';
@@ -835,6 +836,7 @@ export class Desk {
   setKeepHistory(personId: string, keep: boolean) {
     return this.db.transaction(async (tx) => {
       await tx.query(sql`UPDATE iam.person SET keep_history = ${keep} WHERE id = ${personId}`);
+      await recordConsent(tx, personId, 'history', keep);
       await audit(tx, personId, 'circulation.history.keep', personId, { keep });
       return { keepHistory: keep };
     });
