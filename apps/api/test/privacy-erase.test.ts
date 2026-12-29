@@ -174,3 +174,36 @@ describe('Xoá dữ liệu cá nhân', () => {
     expect((await call(one, 'POST', 'privacy/requests', { code: one.code, kind: 'erase' })).status).toBe(409); // không tự ghi cho mình
   });
 });
+
+describe('Sổ sự cố dữ liệu cá nhân', () => {
+  it('Đồng hồ 72 giờ, chưa đánh giá coi như phải báo, "không phải báo" cần lý do và người thứ hai, ghi biên nhận', async () => {
+    const [one, two, plain] = [await person(a, 'privacy_officer'), await person(a, 'privacy_officer'), await person(a)];
+    expect((await call(plain, 'GET', 'privacy/incidents')).status).toBe(403);
+    const made = await call(one, 'POST', 'privacy/incidents', {
+      description: 'Mất máy tính xách tay có bảng tính', dataKinds: ['identity', 'location'], affected: 40,
+      detectedAt: new Date(Date.now() - 50 * 3_600_000).toISOString(),
+    });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ state: 'open', mustReport: true, sensitive: true, reminder: 48, overdue: false });
+    expect(made.body.hoursLeft).toBeGreaterThanOrEqual(21);
+    const id = made.body.id as string;
+    expect((await call(one, 'POST', `privacy/incidents/${id}/assess`, { version: 1, needsReport: false })).status).toBe(422); // thiếu lý do
+    expect((await call(one, 'POST', `privacy/incidents/${id}/assess`, { version: 1, needsReport: false, reason: 'Máy đã mã hoá, không lộ dữ liệu' })).status).toBe(200);
+    expect((await call(one, 'POST', `privacy/incidents/${id}/approve-no-report`, { version: 2 })).status).toBe(409); // cùng người
+    expect((await call(two, 'POST', `privacy/incidents/${id}/approve-no-report`, { version: 1 })).status).toBe(409); // phiên bản cũ
+    expect((await call(one, 'POST', `privacy/incidents/${id}/reported`, { version: 2, receipt: 'X' })).status).toBe(409); // đang chờ duyệt
+    const closed = await call(two, 'POST', `privacy/incidents/${id}/approve-no-report`, { version: 2 });
+    expect(closed.body).toMatchObject({ state: 'closed_no_report', mustReport: false });
+
+    const other = (await call(one, 'POST', 'privacy/incidents', { description: 'Gửi nhầm danh sách', dataKinds: ['contact'] })).body.id as string;
+    const must = await call(one, 'POST', `privacy/incidents/${other}/assess`, { version: 1, needsReport: true });
+    expect(must.body.state).toBe('must_report');
+    const reported = await call(one, 'POST', `privacy/incidents/${other}/reported`, { version: 2, receipt: 'BN-123' });
+    expect(reported.body).toMatchObject({ state: 'reported', receiptNo: 'BN-123' });
+    const detail = await call(one, 'GET', `privacy/incidents/${other}`);
+    expect(detail.body.draft).toContain('Gửi nhầm danh sách');
+    expect(detail.body.events.map((e: { event: string }) => e.event)).toEqual(['created', 'assessed', 'reported']);
+    const [tenantB] = [await person(b, 'privacy_officer')];
+    expect((await call(tenantB, 'GET', `privacy/incidents/${other}`)).status).toBe(404);
+  });
+});
