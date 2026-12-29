@@ -1,6 +1,8 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { area, type Lang } from '../../i18n';
+import { docText } from '../../i18n/areas/doc';
 import './ghi-chu.css';
 
 interface Note {
@@ -39,10 +41,11 @@ export function useQuote(): [string, (quote: string) => void] {
 }
 
 /** Khung ghi chú trong trình đọc: ghi cho trang đang mở, xem ghi chú của mình và của lớp (docs/dac-ta/phong-ghi-chu.md). */
-export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {}, go }: {
+export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {}, go, lang }: {
   // Trình đọc ảnh trang không chọn được chữ nên không có đoạn trích: chỉ ghi chú theo trang.
-  objectId: string; page: number; quote?: string; clearQuote?(): void; go(page: number): void;
+  objectId: string; page: number; quote?: string; clearQuote?(): void; go(page: number): void; lang: Lang;
 }) {
+  const t = area(lang, docText).notes;
   const [data, setData] = useState<Data | null>(null);
   const [body, setBody] = useState('');
   const [sectionId, setSectionId] = useState('');
@@ -51,9 +54,9 @@ export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {},
 
   const load = useCallback(async () => {
     const reply = await fetch(`/api/ghi-chu/doc?objectId=${objectId}`).catch(() => null);
-    if (!reply?.ok) return setSaid('Chưa tải được ghi chú. Bạn thử lại sau.');
+    if (!reply?.ok) return setSaid(t.loadFailed);
     setData((await reply.json()) as Data);
-  }, [objectId]);
+  }, [objectId, t]);
   useEffect(() => void load(), [load]);
 
   const send = async (request: () => Promise<Response>, done: string) => {
@@ -61,7 +64,7 @@ export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {},
     setSaid('');
     const reply = await request().catch(() => null);
     setBusy(false);
-    if (!reply?.ok) return setSaid(reply?.status === 401 ? 'Phiên đã hết, hãy đăng nhập lại.' : 'Chưa làm được, bạn thử lại.');
+    if (!reply?.ok) return setSaid(reply?.status === 401 ? t.expired : t.failed);
     setSaid(done);
     await load();
     return true;
@@ -69,7 +72,7 @@ export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {},
   const save = async (event: FormEvent) => {
     event.preventDefault();
     const note = { objectId, page, body, quote, sectionId: sectionId || null };
-    if (await send(() => fetch('/api/ghi-chu/doc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(note) }), 'Đã lưu ghi chú.')) {
+    if (await send(() => fetch('/api/ghi-chu/doc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(note) }), t.saved)) {
       setBody('');
       clearQuote();
     }
@@ -80,34 +83,34 @@ export function ReaderNotes({ objectId, page, quote = '', clearQuote = () => {},
       <form onSubmit={save} className="reader-note-form">
         {quote && (
           <p className="reader-quote">
-            “{quote}” <button type="button" onClick={clearQuote}>Bỏ đoạn trích</button>
+            “{quote}” <button type="button" onClick={clearQuote}>{t.dropQuote}</button>
           </p>
         )}
-        <label>Ghi chú cho trang {page}<textarea value={body} rows={4} maxLength={4000} required onChange={(e) => setBody(e.target.value)} /></label>
+        <label>{t.forPage(page)}<textarea value={body} rows={4} maxLength={4000} required onChange={(e) => setBody(e.target.value)} /></label>
         {data && data.sections.length > 0 && (
           <label>
-            Ai đọc được
+            {t.audience}
             <select value={sectionId} onChange={(e) => setSectionId(e.target.value)}>
-              <option value="">Chỉ mình tôi</option>
-              {data.sections.map((s) => <option key={s.id} value={s.id}>Lớp {s.courseCode}, {s.term}</option>)}
+              <option value="">{t.onlyMe}</option>
+              {data.sections.map((s) => <option key={s.id} value={s.id}>{t.section(s.courseCode, s.term)}</option>)}
             </select>
           </label>
         )}
-        <button type="submit" className="button" disabled={busy}>Lưu ghi chú</button>
+        <button type="submit" className="button" disabled={busy}>{t.save}</button>
       </form>
       <p role="status">{said}</p>
-      {data && data.notes.length === 0 && <p>Tài liệu này chưa có ghi chú.</p>}
+      {data && data.notes.length === 0 && <p>{t.empty}</p>}
       <ul>
         {data?.notes.map((note) => (
           <li key={note.id} className="reader-note">
-            <button type="button" onClick={() => go(note.page)}><strong>Trang {note.page}</strong>{note.author && ` · ${note.author}`}</button>
+            <button type="button" onClick={() => go(note.page)}><strong>{t.page(note.page)}</strong>{note.author && ` · ${note.author}`}</button>
             {note.quote && <p className="reader-quote">“{note.quote}”</p>}
             <p className="reader-note-body">{note.body}</p>
             {note.mine && (
               <button
-                type="button" disabled={busy} aria-label={`Xoá ghi chú trang ${note.page}`}
-                onClick={() => void send(() => fetch(`/api/ghi-chu/doc?id=${note.id}`, { method: 'DELETE' }), 'Đã xoá ghi chú.')}
-              >Xoá</button>
+                type="button" disabled={busy} aria-label={t.deleteLabel(note.page)}
+                onClick={() => void send(() => fetch(`/api/ghi-chu/doc?id=${note.id}`, { method: 'DELETE' }), t.deleted)}
+              >{t.delete}</button>
             )}
           </li>
         ))}

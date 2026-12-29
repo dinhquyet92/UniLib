@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
+import { dict } from '../i18n';
 
 interface Suggestion { readonly id: string; readonly title: string; readonly authors: string[]; readonly year: number | null }
 
@@ -10,7 +11,8 @@ const slug = (title: string) =>
  * Gắn gợi ý vào ô tìm có sẵn, theo mẫu combobox của WAI-ARIA (docs/17, mục 17.1). Không có JavaScript thì ô tìm
  * chạy như cũ; có thì gõ hai ký tự trở lên sẽ hiện tối đa 6 tài liệu.
  */
-export function Suggest({ input }: { input: string }) {
+export function Suggest({ input, lang = 'vi' }: { input: string; lang?: 'vi' | 'en' }) {
+  const t = dict(lang).searchBox;
   const list = useId();
   const [items, setItems] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -92,11 +94,11 @@ export function Suggest({ input }: { input: string }) {
   }, [open, active, items, list]);
 
   const go = ({ id, title }: Suggestion) => {
-    window.location.assign(`/vi/tai-lieu/${id}${slug(title) && `/${slug(title)}`}`);
+    window.location.assign(`/${lang}/tai-lieu/${id}${slug(title) && `/${slug(title)}`}`);
   };
   return (
     <>
-      <ul id={list} role="listbox" aria-label="Gợi ý tài liệu" className="suggest" hidden={!open}>
+      <ul id={list} role="listbox" aria-label={t.suggestions} className="suggest" hidden={!open}>
         {items.map((item, i) => (
           <li key={item.id} id={`${list}-${i}`} role="option" aria-selected={i === active}
             onMouseDown={(event) => { event.preventDefault(); go(item); }} onMouseEnter={() => setActive(i)}>
@@ -105,7 +107,7 @@ export function Suggest({ input }: { input: string }) {
           </li>
         ))}
       </ul>
-      <p className="visually-hidden" aria-live="polite">{open ? `${items.length} gợi ý. Dùng phím mũi tên để chọn.` : ''}</p>
+      <p className="visually-hidden" aria-live="polite">{open ? t.suggestionCount(items.length) : ''}</p>
     </>
   );
 }

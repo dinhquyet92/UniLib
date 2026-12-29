@@ -1,3 +1,5 @@
+import { troLy } from '../../i18n/areas/tro-ly';
+
 /** Kiểu câu trả lời của /v1/assistant (apps/api/src/modules/assistant/http). */
 export interface Course {
   readonly id: string;
@@ -45,9 +47,4 @@ export type Found =
   | { readonly status: 'unknown' }
   | Refused;
 
-export const REFUSED: Record<Refused['reason'], string> = {
-  off: 'Trợ lý AI chưa được bật.',
-  person_budget: 'Bạn đã dùng hết hạn mức hỏi của hôm nay. Mai bạn hỏi tiếp nhé.',
-  school_budget: 'Trường đã dùng hết hạn mức trợ lý AI của hôm nay. Mai bạn hỏi tiếp nhé.',
-  course_off: 'Giảng viên đã tắt trợ lý AI cho học phần này.',
-};
+export const REFUSED: Record<Refused['reason'], string> = troLy.vi.refused;

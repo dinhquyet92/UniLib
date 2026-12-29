@@ -139,6 +139,24 @@ try {
   assert.equal((await open(A, link.replace(/[^/]+$/, 'nhan-de-cu'))).status, 308);
   console.log('Tìm không dấu qua cổng web: đúng tài liệu từng trường; mở chéo trường: 404');
 
+  // Hai ngôn ngữ (docs/dac-ta/giao-dien-thong-nhat.md mục 7): tiền tố đường dẫn, cookie, và ngôn ngữ lạ thì 404.
+  const en = await open(A, '/en/tim-kiem?q=giai+tich');
+  assert.equal(en.status, 200);
+  assert.match(en.text, /<html lang="en"/);
+  assert.ok(en.text.includes('Learning objects') === false && en.text.includes('E-learning, courses') && en.text.includes('documents'), 'trang kết quả tiếng Anh chưa có chuỗi tiếng Anh');
+  assert.ok(en.text.includes('/en/tai-lieu/'), 'liên kết tài liệu phải giữ ngôn ngữ');
+  const enDoc = await open(A, link.replace('/vi/', '/en/'));
+  assert.equal(enDoc.status, 200);
+  assert.match(enDoc.text, /Ways to read/);
+  assert.equal((await open(A, '/fr/tim-kiem?q=x')).status, 404);
+  const prefs = new Map();
+  const swap = await open(A, `/api/lang?to=en&back=${encodeURIComponent('/vi/tim-kiem?q=x')}`, prefs);
+  assert.equal(swap.status, 303);
+  assert.equal(swap.location, '/en/tim-kiem?q=x');
+  assert.match((await open(A, '/', prefs)).text, /Find books, theses/);
+  assert.equal((await open(A, `/api/lang?to=en&back=${encodeURIComponent('//evil.example')}`)).location, '/');
+  console.log('Hai ngôn ngữ: /en có chuỗi tiếng Anh, giữ ngôn ngữ ở liên kết; cookie đổi cả trang chủ; ngôn ngữ lạ 404; không chuyển hướng ra ngoài');
+
   const ask = (origin) => open(A, '/api/doc/open', jarB, { method: 'POST', headers: origin && { origin }, body: JSON.stringify({ objectId: randomUUID() }) });
   assert.deepEqual([(await ask()).status, (await ask('http://xau.example')).status, (await ask(`http://${A}`)).status], [403, 403, 404]);
 

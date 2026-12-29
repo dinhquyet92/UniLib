@@ -1,4 +1,7 @@
 import { redirect } from 'next/navigation';
+import { area } from '../../i18n';
+import { taiKhoan } from '../../i18n/areas/tai-khoan';
+import { getLang } from '../../i18n/server';
 import { ACCOUNT_SECTIONS } from '../../account-sections.generated';
 import { me } from '../../lib/auth';
 
@@ -6,25 +9,24 @@ import { me } from '../../lib/auth';
 const SECTIONS = [...ACCOUNT_SECTIONS].sort((a, b) => a.order - b.order);
 
 export default async function Account({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const lang = await getLang();
+  const t = area(lang, taiKhoan);
   const user = await me();
   if (!user) redirect('/api/auth/login?ve=/tai-khoan');
   if (user.kind !== 'member') {
     return (
       <main className="wide">
-        <h1>Bạn đang dùng với tư cách khách</h1>
-        <p>
-          Tài khoản này chưa khớp với hồ sơ sinh viên hay cán bộ nào của trường, nên chưa mượn và đọc tài liệu giới hạn
-          được. Hãy mang thẻ tới quầy thư viện để được nối tài khoản.
-        </p>
+        <h1>{t.guestTitle}</h1>
+        <p>{t.guestBody}</p>
       </main>
     );
   }
   const query = await searchParams;
   return (
     <main className="wide account">
-      <h1>Tài khoản của bạn</h1>
+      <h1>{t.title}</h1>
       <p>{user.name}</p>
-      {SECTIONS.map(({ default: Section }, i) => <Section key={i} user={user} query={query} />)}
+      {SECTIONS.map(({ default: Section }, i) => <Section key={i} user={user} query={query} lang={lang} />)}
     </main>
   );
 }

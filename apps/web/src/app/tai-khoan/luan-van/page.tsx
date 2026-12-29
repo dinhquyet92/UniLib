@@ -4,11 +4,18 @@ import { redirect } from 'next/navigation';
 import { NewSubmission } from '../../../components/new-submission';
 import { callApi } from '../../../lib/api';
 import { accessToken, currentHost, me } from '../../../lib/auth';
-import { STATES, type SubmissionSummary, TONES, when } from '../../../lib/submissions';
+import { area, type Lang } from '../../../i18n';
+import { luanVan } from '../../../i18n/areas/luan-van';
+import { getLang } from '../../../i18n/server';
+import { stateLabel, type SubmissionSummary, TONES, when } from '../../../lib/submissions';
 
-export const metadata: Metadata = { title: 'Luận văn của tôi' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: area(await getLang(), luanVan).listTitle };
+}
 
 export default async function Theses() {
+  const lang = await getLang();
+  const t = area(lang, luanVan);
   const [user, token] = await Promise.all([me(), accessToken()]);
   if (!user || !token) redirect('/api/auth/login?ve=/tai-khoan/luan-van');
   if (user.kind !== 'member') redirect('/tai-khoan');
@@ -20,39 +27,40 @@ export default async function Theses() {
   const waiting = reviewing.filter(({ state }) => state === 'advisor_review').length;
   return (
     <main className="wide lv">
-      <p className="lv-back"><a href="/tai-khoan">Tài khoản</a></p>
-      <h1>Luận văn</h1>
+      <p className="lv-back"><a href="/tai-khoan">{t.account}</a></p>
+      <h1>{t.theses}</h1>
       {reviewing.length > 0 && (
         <section>
-          <h2>Chờ tôi duyệt{waiting > 0 && ` (${waiting})`}</h2>
-          <p className="muted">Bạn là giảng viên hướng dẫn của các luận văn này.</p>
-          <List rows={reviewing} withSubmitter />
+          <h2>{t.awaitingMe}{waiting > 0 && t.awaitingCount(waiting)}</h2>
+          <p className="muted">{t.youAreAdvisor}</p>
+          <List rows={reviewing} lang={lang} withSubmitter />
         </section>
       )}
       <section>
-        <h2>Luận văn của tôi</h2>
-        {submissions.length === 0 ? <p className="muted">Bạn chưa nộp luận văn nào.</p> : <List rows={submissions} />}
+        <h2>{t.mine}</h2>
+        {submissions.length === 0 ? <p className="muted">{t.noneYet}</p> : <List rows={submissions} lang={lang} />}
       </section>
       <section>
-        <h2>Nộp luận văn mới</h2>
+        <h2>{t.submitNew}</h2>
         {targets.length === 0
-          ? <p className="muted">Thư viện chưa mở nhận nộp luận văn trên hệ thống. Hãy hỏi thư viện của trường.</p>
-          : <NewSubmission targets={targets} />}
+          ? <p className="muted">{t.notOpen}</p>
+          : <NewSubmission targets={targets} lang={lang} />}
       </section>
     </main>
   );
 }
 
-function List({ rows, withSubmitter = false }: { rows: SubmissionSummary[]; withSubmitter?: boolean }) {
+function List({ rows, lang, withSubmitter = false }: { rows: SubmissionSummary[]; lang: Lang; withSubmitter?: boolean }) {
+  const t = area(lang, luanVan);
   return (
     <ul className="lv-list">
       {rows.map((row) => (
         <li key={row.id}>
           <div>
             <a href={`/tai-khoan/luan-van/${row.id}`}>{row.title}</a>
-            <small>{[withSubmitter && row.submitter, row.target, `cập nhật ${when(row.updatedAt)}`].filter(Boolean).join(' · ')}</small>
+            <small>{[withSubmitter && row.submitter, row.target, t.updated(when(row.updatedAt, lang))].filter(Boolean).join(' · ')}</small>
           </div>
-          <span className={`tag ${TONES[row.state] ?? ''}`}>{STATES[row.state]}</span>
+          <span className={`tag ${TONES[row.state] ?? ''}`}>{stateLabel(row.state, lang)}</span>
         </li>
       ))}
     </ul>
