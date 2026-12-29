@@ -15,6 +15,9 @@
       "name": "Bạn đọc"
     },
     {
+      "name": "Học liệu"
+    },
+    {
       "name": "Khám phá"
     },
     {
@@ -195,6 +198,87 @@
           {
             "bearer": [
               "bookings:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/holds/{id}": {
+      "delete": {
+        "operationId": "PublicApi_cancelHold",
+        "tags": [
+          "Bạn đọc"
+        ],
+        "summary": "Huỷ đặt trước thay bạn đọc",
+        "description": "Cần header `If-Match` bằng `etag` của đặt trước: thiếu thì 428, đã đổi thì 412. Đặt trước phải của bạn đọc có mã ở `patron`; không khớp trả 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "patron",
+            "in": "query",
+            "required": true,
+            "description": "Mã trên thẻ của bạn đọc",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Đã huỷ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cancelled"
+                  ],
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "holds:write"
             ]
           }
         ]
@@ -537,6 +621,91 @@
             ]
           }
         ]
+      },
+      "post": {
+        "operationId": "PublicApi_placeHold",
+        "tags": [
+          "Bạn đọc"
+        ],
+        "summary": "Đặt trước thay bạn đọc",
+        "description": "Cùng luật với quầy: bạn đọc phải đang hoạt động, không bị chặn thẻ, chưa mượn hay đặt ấn bản này và chưa quá hạn mức. Chỉ ấn bản công khai. Gửi lại khi đã đặt thì nhận 409 `already_held`. Trả `etag` để dùng làm `If-Match` khi huỷ.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Mã sinh viên hoặc cán bộ trên thẻ",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "instanceId",
+                  "library"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "instanceId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "library": {
+                    "type": "string",
+                    "description": "Mã cơ sở nhận sách"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đặt trước vừa tạo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "holds:write"
+            ]
+          }
+        ]
       }
     },
     "/v1/patrons/{code}/loans": {
@@ -627,6 +796,156 @@
           {
             "bearer": [
               "loans:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/reading-lists": {
+      "get": {
+        "operationId": "PublicApi_readingLists",
+        "tags": [
+          "Học liệu"
+        ],
+        "summary": "Học phần có danh mục học liệu đã công bố",
+        "description": "Mỗi dòng là một học phần có ít nhất một tài liệu đã công bố. Tài liệu chưa công bố hay chưa xác nhận không được tính.",
+        "parameters": [
+          {
+            "name": "updatedSince",
+            "in": "query",
+            "required": false,
+            "description": "Chỉ học phần có thay đổi từ thời điểm này (ISO 8601)",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Số dòng, 1 đến 100, mặc định 50",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Lấy từ trường `next` của trang trước",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Một trang",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Cursor cho trang sau; null khi hết"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "reading-lists:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/reading-lists/{id}": {
+      "get": {
+        "operationId": "PublicApi_readingList",
+        "tags": [
+          "Học liệu"
+        ],
+        "summary": "Danh mục học liệu đã công bố của một học phần",
+        "description": "`id` là mã học phần lấy từ danh sách. `section` rỗng nghĩa là áp dụng cho mọi lớp. Có `ETag`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Học phần và các tài liệu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": [
+              "reading-lists:read"
             ]
           }
         ]

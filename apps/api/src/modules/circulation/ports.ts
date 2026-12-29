@@ -1,7 +1,8 @@
 /** Cài đặt các cổng ở public/: chỉ đổi hình dạng dữ liệu, mọi luật nằm trong Desk. */
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { Desk } from './desk.js';
+import { ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Desk, type Hand } from './desk.js';
 import { type Clearance, ClearancePort } from './public/clearance.js';
+import { type CancelHold, HoldPort, holdTag, type HoldView, type PlaceHold } from './public/holds.js';
 import { type LedgerPost, LedgerPort, type Posted } from './public/ledger.js';
 import {
   type CheckinResult, type CheckoutResult, type CirculationActor, type Keyed, type LoanCheck, LoanPort, type LoanTarget,
@@ -38,6 +39,32 @@ export class DeskLoanPort extends LoanPort {
   async renew({ patron, barcode, key }: LoanTarget & Keyed, actor: CirculationActor): Promise<RenewResult> {
     const loan = await this.desk.renewByBarcode(await this.desk.personId(patron), barcode, actor, required(key));
     return { loanId: loan.id, barcode: loan.barcode, title: loan.title, dueAt: iso(loan.dueAt) };
+  }
+}
+
+/** Máy ngoài không có việc ở quầy; chỉ để nhật ký ghi đúng mã máy. */
+const outside = (clientId: string): Hand => ({ personId: null, client: `machine:${clientId}`, desk: false, covers: () => false });
+
+@Injectable()
+export class DeskHoldPort extends HoldPort {
+  constructor(@Inject(Desk) private readonly desk: Desk) {
+    super();
+  }
+
+  async place({ patronCode, instanceId, libraryCode }: PlaceHold, clientId: string): Promise<HoldView> {
+    const libraryId = await this.desk.libraryIdByCode(libraryCode);
+    const personId = await this.desk.personId({ code: patronCode });
+    const hold = (await this.desk.placeHold(personId, instanceId, libraryId, outside(clientId), true))!;
+    return { id: hold.id, instanceId, title: hold.title, state: hold.state, pickupLibrary: libraryCode, pickupUntil: hold.pickupUntil ? iso(hold.pickupUntil) : null, etag: holdTag(hold) };
+  }
+
+  async cancel({ holdId, patronCode, ifMatch }: CancelHold, clientId: string): Promise<{ cancelled: true }> {
+    const personId = await this.desk.personId({ code: patronCode });
+    await this.desk.cancelHold(holdId, outside(clientId), personId, null, (hold) => {
+      if (ifMatch === undefined) throw new HttpException({ code: 'precondition_required', message: 'Cần header If-Match' }, 428);
+      if (ifMatch.trim() !== holdTag({ id: holdId, ...hold })) throw new HttpException({ code: 'precondition_failed', message: 'Đặt trước đã đổi, tải lại rồi làm lại' }, 412);
+    });
+    return { cancelled: true };
   }
 }
 

@@ -124,6 +124,9 @@ const record = (tx: Tx, hand: Hand, action: string, resource: string, detail: ob
         INSERT INTO platform.audit_log (actor_kind, action, resource, ip, detail)
         VALUES ('client', ${action}, ${resource}, ${requestIp()}, ${JSON.stringify({ ...detail, client: hand.client })})`);
 
+const note = (tx: Tx, actor: string | Hand, action: string, resource: string, detail: object) =>
+  typeof actor === 'string' ? audit(tx, actor, action, resource, detail) : record(tx, actor, action, resource, detail);
+
 @Injectable()
 export class Desk {
   constructor(
@@ -222,6 +225,15 @@ export class Desk {
       const item = await this.item(tx, barcode);
       if (!item) return decided('unknown_barcode');
       return this.decide(tx, await this.person(tx, personId), item, hand);
+    });
+  }
+
+  /** Mã cơ sở (như `LIB-01`) sang mã nội bộ; không có thì 422. */
+  libraryIdByCode(code: unknown): Promise<string> {
+    return this.db.transaction(async (tx) => {
+      const [found] = typeof code === 'string' ? await tx.query<{ id: string }>(sql`SELECT id FROM iam.library WHERE code = ${code}`) : [];
+      if (!found) throw invalid({ library: 'Không có cơ sở nhận sách với mã này' });
+      return found.id;
     });
   }
 
@@ -557,7 +569,8 @@ export class Desk {
     return rows.map((row) => ({ ...row, ...(row.available === 0 && spare(row.id) && { transfer: true }) }));
   }
 
-  placeHold(personId: string, instanceId: string, libraryId: string, actor: string, publicOnly: boolean) {
+  /** `actor`: mã người (quầy, bạn đọc) hoặc `Hand` của máy ngoài, để nhật ký ghi đúng là máy. */
+  placeHold(personId: string, instanceId: string, libraryId: string, actor: string | Hand, publicOnly: boolean) {
     return this.db.transaction(async (tx) => {
       const person = await this.person(tx, personId);
       if (person.status !== 'active') throw refuse('patron_inactive');
@@ -584,22 +597,24 @@ export class Desk {
         ON CONFLICT (tenant_id, instance_id, person_id) WHERE state IN ('waiting','ready') DO NOTHING RETURNING id`);
       if (!hold) throw refuse('already_held');
       if (await this.features.isOn(INTERBRANCH)) await this.summon(tx, hold.id, instanceId, libraryId);
-      await audit(tx, actor, 'circulation.hold.place', `hold:${hold.id}`, {});
+      await note(tx, actor, 'circulation.hold.place', `hold:${hold.id}`, {});
       return (await this.holdsOf(tx, personId)).find(({ id }) => id === hold.id);
     }).catch(translate);
   }
 
-  cancelHold(holdId: string, actor: string, ownerId: string | null, user: Principal | null) {
+  /** `precondition`: chạy sau khi khoá dòng, để so `If-Match` với đúng trạng thái đang có. */
+  cancelHold(holdId: string, actor: string | Hand, ownerId: string | null, user: Principal | null, precondition?: (hold: { state: string }) => void) {
     return this.db.transaction(async (tx) => {
       const [hold] = await tx.query<{ personId: string; itemId: string | null; state: string; libraryId: string }>(sql`
         SELECT person_id AS "personId", item_id AS "itemId", state, pickup_library AS "libraryId"
           FROM circulation.hold WHERE id = ${holdId} FOR UPDATE`);
       if (!hold || (ownerId !== null && hold.personId !== ownerId)) throw new NotFoundException();
       if (user && !deskAt(user, hold.libraryId)) throw refuse('wrong_library', 403);
+      precondition?.(hold);
       if (hold.state !== 'waiting' && hold.state !== 'ready') throw refuse('not_open');
       await tx.query(sql`UPDATE circulation.hold SET state = 'cancelled' WHERE id = ${holdId}`);
       await this.release(tx, { ...hold, id: holdId });
-      await audit(tx, actor, 'circulation.hold.cancel', `hold:${holdId}`, {});
+      await note(tx, actor, 'circulation.hold.cancel', `hold:${holdId}`, {});
       return { cancelled: true };
     });
   }
