@@ -67,3 +67,18 @@ SELECT pg_temp.must_fail('Không có ảnh trang cho tệp không tồn tại', 
 DELETE FROM repository.file WHERE id = '00000000-0000-0000-0000-0000000000e8';
 SELECT pg_temp.must_be('Xoá tệp dựng trang thì khoá và ảnh trang đi theo',
   NOT EXISTS (SELECT FROM repository.file_key) AND NOT EXISTS (SELECT FROM repository.page_image));
+
+-- Kiểm toàn vẹn tệp (docs/dac-ta/bao-quan-thong-ke.md, mục 3.1)
+INSERT INTO repository.file (id, digital_object_id, version, role, storage_key, media_type, byte_size, sha256, scan_status)
+VALUES ('00000000-0000-0000-0000-0000000000e7', '00000000-0000-0000-0000-0000000000d1', 7, 'original', 'fixity-1', 'application/pdf', 1,
+        sha256('f'), 'clean');
+SELECT pg_temp.must_be('Tệp mới chưa được kiểm, chưa có lease',
+  (SELECT fixity_state = 'unchecked' AND fixity_checked_at IS NULL AND fixity_lease_until IS NULL
+     FROM repository.file WHERE id = '00000000-0000-0000-0000-0000000000e7'));
+SELECT pg_temp.must_fail('Trạng thái kiểm toàn vẹn chỉ nhận giá trị đã định', $q$
+  UPDATE repository.file SET fixity_state = 'broken' WHERE id = '00000000-0000-0000-0000-0000000000e7' $q$, '23514');
+UPDATE repository.file SET fixity_state = 'mismatch', fixity_checked_at = now(), fixity_lease_until = now() + interval '1 hour'
+ WHERE id = '00000000-0000-0000-0000-0000000000e7';
+SELECT pg_temp.must_be('Chỉ mục chọn lô kiểm có mặt',
+  EXISTS (SELECT FROM pg_indexes WHERE schemaname = 'repository' AND indexname = 'file_fixity_due')
+  AND EXISTS (SELECT FROM pg_indexes WHERE schemaname = 'repository' AND indexname = 'file_fixity_urgent'));
