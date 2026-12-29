@@ -308,8 +308,8 @@ describe('Tạp chí định kỳ', () => {
     ]);
     const open = await call(null, 'GET', `/subscriptions/${sub}/holdings?public=1`);
     expect(open.body).toEqual({ enabled: true, summary: full.body.summary, runs: ['v.12:no.1-2 (2030:03-04)', 'v.12:no.5 (2030:08)'] });
-    expect((await call(null, 'GET', `/subscriptions/${sub}/holdings`)).status).toBe(401);
-    expect((await call(reader, 'GET', `/subscriptions/${sub}/holdings`)).status).toBe(403);
+    // Không đủ vai trò mà xin bản đầy đủ thì chỉ nhận bản công khai, không lộ số thiếu hay MARC.
+    for (const token of [null, reader]) expect((await call(token, 'GET', `/subscriptions/${sub}/holdings`)).body).toEqual(open.body);
     // Biểu ghi chưa công bố thì không có holdings công khai.
     await admin.query(`UPDATE catalog.instance SET visibility = 'staff' WHERE id = $1`, [journal]);
     expect((await call(null, 'GET', `/subscriptions/${sub}/holdings?public=1`)).status).toBe(404);

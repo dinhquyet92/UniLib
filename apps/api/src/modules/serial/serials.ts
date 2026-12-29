@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import type { Principal } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
@@ -370,16 +370,15 @@ export class SerialDesk {
   }
 
   /**
-   * Holdings tóm tắt, tính khi đọc. `publicView`: không cần vai trò, chỉ cho biểu ghi đã công bố và chỉ trả khoảng đã nhận,
-   * không có nhà cung cấp, giá hay mã vạch. Bản đầy đủ có thêm số thiếu và MARC 853/863.
+   * Holdings tóm tắt, tính khi đọc. Người có vai trò `serials_clerk` (ứng dụng thủ thư) xem bản đầy đủ: thêm số thiếu và MARC
+   * 853/863. Mọi người khác, hay khi gọi với `?public=1`, chỉ nhận bản công khai: biểu ghi đã công bố, chỉ khoảng đã nhận,
+   * không nhà cung cấp, giá hay mã vạch. Tuyến khai `anyone` nên không từ chối ai; người không đủ vai trò xin bản đầy đủ
+   * được bản công khai, không có gì lộ thêm.
    */
-  async holdings(id: string, user: Principal | null, publicView: boolean) {
+  async holdings(id: string, user: Principal | null, asPublic: boolean) {
     const enabled = await this.features.isOn(FEATURE);
     if (!enabled) return { enabled };
-    if (!publicView) {
-      if (!user) throw new UnauthorizedException();
-      if (user.app !== 'admin' || !user.roles.some(({ role }) => role === ROLE)) throw new ForbiddenException();
-    }
+    const publicView = asPublic || !user || user.app !== 'admin' || !user.roles.some(({ role }) => role === ROLE);
     return this.db.transaction(async (tx) => {
       const subscription = await this.subscription(tx, id, publicView ? null : user);
       if (publicView) {

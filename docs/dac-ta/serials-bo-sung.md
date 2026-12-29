@@ -313,7 +313,7 @@ Năm PR vào `develop` (mỗi PR dưới ~800 dòng mã không tính bài thử;
 - Máy trạng thái mục 3.3: mỗi cạnh một câu `UPDATE ... WHERE status = <cũ>`, sai thì 409 `wrong_status`. Nhận số idempotent theo `requestKey`; mã vạch trùng thì hoàn tác cả việc nhận (409 `barcode_taken`).
 - `catalog/public/item.ts` (tệp mới): `createItem`, `itemsAway`, `withdrawItems`, `changeLoanType`.
 - Ba việc nền 6 giờ, `scope: 'tenant'`: đánh dấu `late` rồi phát `vn.edu.unilib.serial.issue_late.v1` đúng một lần (UPDATE ... RETURNING, `SKIP LOCKED`; số đã đòi quá `claim_after_days` quay lại `late`, hoặc thành `missing` khi đủ `max_claims`); kéo dài dự báo một năm cho đăng ký đang hoạt động đã có số; `loan_after_days`. Sự kiện `issue_arrived` phát mỗi lần nhận số. Cả hai khai `declareWebhookEvent`, nên `packages/sdk/openapi.json` đã sinh lại.
-- Holdings tóm tắt và MARC 853/863 tính khi đọc (`holdings.ts`); `?public=1` không cần đăng nhập, chỉ cho biểu ghi đã công bố, chỉ trả khoảng đã nhận.
+- Holdings tóm tắt và MARC 853/863 tính khi đọc (`holdings.ts`); `?public=1` không cần đăng nhập, chỉ cho biểu ghi đã công bố, chỉ trả khoảng đã nhận. Tuyến khai `anyone` (bài thử gọi chéo không cho từ chối): người không có vai trò mà không thêm `?public=1` cũng chỉ nhận bản công khai, không bị 403.
 - Màn hình `/tap-chi` (danh sách, thêm đăng ký, chi tiết ba thẻ) và bài thử trình duyệt `apps/admin/test/tinh-nang/tap-chi.mjs`; bài thử API `apps/api/test/serial.test.ts`.
 
 **Chưa làm (serials):**
