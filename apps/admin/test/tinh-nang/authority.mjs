@@ -55,7 +55,7 @@ export default async function tenChuan({ open, shot, admin, adminPort, slug, sql
   await page.getByRole('link', { name: 'Bản đồ địa chất thử' }).waitFor();
   await shot(page, 'authority-chi-tiet');
 
-  const two = await catalogue('Giáo trình nền móng thử', 'Dia ky thuat thu');
+  const two = await catalogue('Sách nền móng thử', 'Dia ky thuat thu');
   const subjects = () => sql(`SELECT i.title || '=' || a.label FROM catalog.instance_subject s JOIN catalog.authority a ON (a.tenant_id, a.id) = (s.tenant_id, s.authority_id)
      JOIN catalog.instance i ON (i.tenant_id, i.id) = (s.tenant_id, s.instance_id) WHERE i.id IN ('${one}', '${two}') ORDER BY 1`).trim();
   const before = subjects();
@@ -65,7 +65,7 @@ export default async function tenChuan({ open, shot, admin, adminPort, slug, sql
   await group.getByLabel('Tên giữ lại').selectOption({ label: 'Địa kỹ thuật thử (1 tài liệu)' });
   await shot(page, 'authority-nghi-trung');
   await group.getByRole('button', { name: 'Xem trước' }).click();
-  await page.getByText('Giáo trình nền móng thử').waitFor();
+  await page.getByText('Sách nền móng thử').waitFor();
   await shot(page, 'authority-xem-truoc');
   const confirm = page.getByLabel('Gõ lại số tài liệu bị đổi', { exact: false });
   await confirm.fill('7');
@@ -75,7 +75,7 @@ export default async function tenChuan({ open, shot, admin, adminPort, slug, sql
   await confirm.fill('1');
   await page.getByRole('button', { name: 'Gộp', exact: true }).click();
   await page.getByText('Đã gộp “Dia ky thuat thu” vào “Địa kỹ thuật thử”.', { exact: false }).waitFor();
-  assert.equal(subjects(), 'Bản đồ địa chất thử=Địa kỹ thuật thử\nGiáo trình nền móng thử=Địa kỹ thuật thử');
+  assert.equal(subjects(), 'Bản đồ địa chất thử=Địa kỹ thuật thử\nSách nền móng thử=Địa kỹ thuật thử');
 
   await page.getByRole('link', { name: 'Các lần gộp, hoàn tác' }).click();
   page.once('dialog', (dialog) => void dialog.accept());
