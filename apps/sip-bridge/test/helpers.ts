@@ -26,6 +26,8 @@ const DEFAULTS: Record<string, (body: any) => Answer> = {
   'items/lookup': (b) => [200, { barcode: b.barcode, title: 'Giải tích', state: 'on_loan', dueAt: DUE, library: SESSION.library, here: true }],
   checkout: (b) => [200, { already: false, loanId: '1', barcode: b.barcode, title: 'Đại số tuyến tính', dueAt: DUE }],
   checkin: (b) => [200, { returned: true, barcode: b.barcode, title: 'Đại số', daysLate: 0, fine: 0, hold: null }],
+  'patrons/block': () => [200, { already: false }],
+  'fees/paid': (b) => [200, { accepted: true, already: false, balance: 0, amount: b.amount }],
   renew: (b) => [200, { loanId: '1', barcode: b.barcode, title: 'Đại số', dueAt: DUE }],
 };
 

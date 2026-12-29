@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { isInternalAddress, parseConfig } from '../src/config.js';
-import { KeyBook } from '../src/keys.js';
+import { fingerprintOf } from '../src/keys.js';
 import { hashPassword, parseHash, verifyPassword } from '../src/password.js';
 import { checksum, sipDate } from '../src/protocol.js';
 
@@ -70,17 +70,11 @@ describe('lặt vặt', () => {
     expect(await verifyPassword('abd', hash)).toBe(false);
   });
 
-  it('khoá hết hạn sau 10 phút; bảng khoá có giới hạn', () => {
-    let now = 0;
-    const keys = new KeyBook(2, () => now);
-    const first = keys.keyFor('B1', 's', 'x');
-    now = 599_000;
-    expect(keys.keyFor('B1', 's', 'x')).toBe(first);
-    now = 600_000;
-    const second = keys.keyFor('B1', 's', 'x');
-    expect(second).not.toBe(first);
-    keys.keyFor('B2', 's', 'x');
-    keys.keyFor('B3', 's', 'x');
-    expect(keys.keyFor('B1', 's', 'x')).not.toBe(second);
+  it('dấu vân tay chỉ phụ thuộc trạm và nội dung tin, không phụ thuộc lần chạy', () => {
+    const a = fingerprintOf('tram1', '11NN20261225    101500AO|AASV1|ABB1|');
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(fingerprintOf('tram1', '11NN20261225    101500AO|AASV1|ABB1|')).toBe(a);
+    expect(fingerprintOf('tram2', '11NN20261225    101500AO|AASV1|ABB1|')).not.toBe(a);
+    expect(fingerprintOf('tram1', '11NN20261225    101501AO|AASV1|ABB1|')).not.toBe(a);
   });
 });

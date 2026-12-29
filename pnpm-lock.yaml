@@ -19,6 +19,9 @@ importers:
       '@unilib/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@unilib/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
       '@unilib/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
@@ -71,6 +74,9 @@ importers:
       '@unilib/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@unilib/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
       '@unilib/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -135,6 +141,9 @@ importers:
 
   apps/media-gateway:
     dependencies:
+      '@unilib/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
       '@unilib/storage':
         specifier: workspace:*
         version: link:../../packages/storage
@@ -193,6 +202,9 @@ importers:
       '@unilib/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@unilib/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
       '@unilib/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
@@ -279,6 +291,25 @@ importers:
       typescript:
         specifier: ~7.0.2
         version: 7.0.2
+
+  packages/ops:
+    dependencies:
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(vite@8.4.4(@types/node@22.20.8)(yaml@2.9.1))
 
   packages/sdk:
     devDependencies:

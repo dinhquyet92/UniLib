@@ -12,6 +12,8 @@ export interface Principal {
   /** null: khách, đã đăng nhập nhưng chưa khớp mã sinh viên/cán bộ nào. */
   readonly person: { readonly id: string; readonly fullName: string } | null;
   readonly roles: readonly RoleGrant[];
+  /** Giây Unix lúc người dùng gõ mật khẩu lần cuối (claim auth_time); null: máy chủ định danh không cho biết. */
+  readonly authTime?: number | null;
 }
 
 export const PRINCIPAL = Symbol('principal');

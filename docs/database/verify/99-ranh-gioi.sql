@@ -150,11 +150,37 @@ SELECT pg_temp.must_be('Worker liệt kê được trường, nhưng vẫn qua R
   (SELECT count(*) FROM tenancy.active_tenants()) = 1
   AND (SELECT count(*) > 0 AND bool_and(tenant_id = tenancy.current_tenant()) FROM iam.person));
 RESET ROLE;
+-- Cấu hình đăng nhập lần đầu (tenancy.seed_login_config): chỉ worker, chỉ trường đang 'provisioning' và chưa có dòng 'oidc'.
+INSERT INTO tenancy.tenant (id, slug, name, status) VALUES ('0000000c-0000-0000-0000-000000000000', 'mau3', 'Trường mới', 'provisioning');
+SELECT set_config('app.tenant_id', '0000000c-0000-0000-0000-000000000000', true) \g /dev/null
+SET LOCAL ROLE unilib_app;
+SELECT pg_temp.must_fail('Tài khoản API không tạo được cấu hình đăng nhập lần đầu', $q$ SELECT tenancy.seed_login_config('{}') $q$, '42501');
+RESET ROLE;
+SET LOCAL ROLE unilib_platform;
+SELECT pg_temp.must_fail('Người vận hành nền tảng không tạo được cấu hình đăng nhập lần đầu', $q$ SELECT tenancy.seed_login_config('{}') $q$, '42501');
+RESET ROLE;
+SET LOCAL ROLE unilib_worker;
+SELECT pg_temp.must_fail('Cấu hình đăng nhập lần đầu: khoá lạ bị từ chối', $q$ SELECT tenancy.seed_login_config(
+  '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","client_secret":"x"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập lần đầu: thiếu khoá bắt buộc', $q$ SELECT tenancy.seed_login_config('{"issuer":"https://x.example"}') $q$, '22023');
+SELECT pg_temp.must_fail('Cấu hình đăng nhập lần đầu: có ứng dụng quản trị thì phải khai bước hai', $q$ SELECT tenancy.seed_login_config(
+  '{"issuer":"https://x.example","web_client_id":"w","code_claim":"c","admin_client_id":"a"}') $q$, '22023');
+SELECT tenancy.seed_login_config('{"issuer":"https://idp.mau3.example","web_client_id":"w","code_claim":"c"}');
+SELECT pg_temp.must_be('Cấu hình đăng nhập lần đầu: ghi đúng dòng của trường đang đặt',
+  (SELECT count(*) = 1 AND bool_and(config->>'issuer' = 'https://idp.mau3.example') FROM tenancy.my_integration WHERE kind = 'oidc'));
+SELECT pg_temp.must_fail('Cấu hình đăng nhập lần đầu: có rồi thì không ghi lại', $q$ SELECT tenancy.seed_login_config(
+  '{"issuer":"https://y.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+SELECT set_config('app.tenant_id', '0000000a-0000-0000-0000-000000000000', true) \g /dev/null
+SELECT pg_temp.must_fail('Cấu hình đăng nhập lần đầu: trường đang hoạt động thì không dùng được', $q$ SELECT tenancy.seed_login_config(
+  '{"issuer":"https://y.example","web_client_id":"w","code_claim":"c"}') $q$, 'P0001');
+RESET ROLE;
+DELETE FROM tenancy.integration WHERE tenant_id = '0000000c-0000-0000-0000-000000000000';
+DELETE FROM tenancy.tenant WHERE id = '0000000c-0000-0000-0000-000000000000';
 SELECT pg_temp.must_be('Hàm SECURITY DEFINER: đúng danh sách đã duyệt, khoá search_path, không mở cho PUBLIC',
   (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text COLLATE "C") = ARRAY[
      'platform.drop_expired_audit_partitions()', 'platform.ensure_audit_partitions()',
      'tenancy.active_tenants()', 'tenancy.closing_tenant(text)',
-     'tenancy.mark_exported()', 'tenancy.resolve(text)', 'tenancy.set_login_config(jsonb,jsonb)']
+     'tenancy.mark_exported()', 'tenancy.resolve(text)', 'tenancy.seed_login_config(jsonb)', 'tenancy.set_login_config(jsonb,jsonb)']
      AND bool_and('search_path=""' = ANY (p.proconfig))
      AND NOT bool_or(EXISTS (SELECT FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0))
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

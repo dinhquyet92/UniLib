@@ -52,6 +52,11 @@ export class DeskController {
     return this.desk.pay(id, body ?? {}, user);
   }
 
+  @Post('patrons/:id/card-block/release')
+  releaseCard(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.desk.releaseCard(id, body?.reason, user);
+  }
+
   @Post('patrons/:id/waivers')
   waive(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.desk.waive(id, body ?? {}, user);

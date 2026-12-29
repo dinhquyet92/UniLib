@@ -19,13 +19,13 @@ export function configure<T>(method: Method, path: string, body?: object): Promi
   return sendTo<T>('cau-hinh', method, path, body);
 }
 
-/** Như send, qua cầu nối khác của ứng dụng này, ví dụ 'luan-van'. */
-export async function sendTo<T>(bridge: string, method: Method, path: string, body?: object | Blob): Promise<Sent<T>> {
+/** Như send, qua cầu nối khác của ứng dụng này, ví dụ 'luan-van'. `extra`: header thêm, ví dụ `if-match` của màn hình dùng phiên bản. */
+export async function sendTo<T>(bridge: string, method: Method, path: string, body?: object | Blob, extra: Record<string, string> = {}): Promise<Sent<T>> {
   try {
     const file = body instanceof Blob;
     const response = await fetch(`/api/${bridge}/${path}`, {
       method,
-      headers: { 'x-unilib': '1', ...(body && { 'content-type': file ? 'application/octet-stream' : 'application/json' }) },
+      headers: { 'x-unilib': '1', ...extra, ...(body && { 'content-type': file ? 'application/octet-stream' : 'application/json' }) },
       ...(body && { body: file ? body : JSON.stringify(body) }),
     });
     const data = await response.json().catch(() => ({}));

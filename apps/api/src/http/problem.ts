@@ -10,6 +10,11 @@ const STANDARD = ['type', 'title', 'status', 'detail', 'instance', 'traceId'] as
 
 type Legacy = Record<string, unknown>;
 
+type DeniedHandler = (request: FastifyRequest, reason: string) => void;
+let onDenied: DeniedHandler | null = null;
+/** Module nhật ký (modules/audit) đăng ký để ghi 403 của người hay máy đã xác thực; bộ lọc này không biết CSDL. */
+export const setDeniedHandler = (handler: DeniedHandler | null): void => { onDenied = handler; };
+
 /**
  * Lỗi theo RFC 9457 cộng nguyên các khoá cũ (`code`, `message`, `fields`, `statusCode`, `error`, ...).
  * Chỉ thêm, không bớt: màn hình quản trị, SIP2 và LMS đang đọc các khoá cũ (docs/dac-ta/api-cong-khai.md, mục 3.2).
@@ -64,6 +69,7 @@ export class ProblemFilter implements ExceptionFilter {
     if (unexpected) this.logger.error(`${request.method} ${request.url.split('?')[0]} traceId=${traceId}`, exception instanceof Error ? exception.stack : String(exception));
     // Header do nơi ném lỗi đã đặt (Retry-After, ...) vẫn còn nguyên: chỉ đổi mã, kiểu và thân.
     reply.status(status).type(PROBLEM_TYPE);
+    if (status === 403) onDenied?.(request, typeof legacy.code === 'string' ? legacy.code : 'forbidden');
     if (status === 429) reply.header('cache-control', 'no-store'); // RFC 6585: không được cache
     void reply.send(problemBody(status, legacy, traceId));
   }

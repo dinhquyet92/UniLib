@@ -50,6 +50,20 @@ class KioskController {
     return this.kiosk.checkin(machine, body ?? {});
   }
 
+  @Post('patrons/block')
+  @HttpCode(200)
+  @Header('cache-control', 'no-store')
+  block(@Body() body: Raw | undefined, @CurrentMachine() machine: Machine) {
+    return this.kiosk.blockPatron(machine, body ?? {});
+  }
+
+  @Post('fees/paid')
+  @HttpCode(200)
+  @Header('cache-control', 'no-store')
+  feePaid(@Body() body: Raw | undefined, @CurrentMachine() machine: Machine) {
+    return this.kiosk.feePaid(machine, body ?? {});
+  }
+
   @Post('renew')
   @HttpCode(200)
   @Header('cache-control', 'no-store')
