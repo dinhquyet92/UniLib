@@ -74,7 +74,7 @@ export default async function BulkEditPage({ searchParams }: { searchParams: Pro
         {edits.length === 0 ? (
           <EmptyState title="Chưa có lượt sửa nào">Các lượt bạn tạo sẽ hiện ở đây, kèm nút hoàn tác trong 30 ngày.</EmptyState>
         ) : (
-          <div className="ul-content">
+          <div className="ul-content scroll">
             <table>
               <caption>50 lượt gần nhất</caption>
               <thead><tr><th scope="col">Lúc</th><th scope="col">Người làm</th><th scope="col">Việc</th><th scope="col">Biểu ghi</th><th scope="col">Trạng thái</th></tr></thead>
