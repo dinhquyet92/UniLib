@@ -220,7 +220,8 @@ export class CatalogingService {
     return record;
   }
 
-  private async write(tx: Tx, before: StoredRecord, form: RecordForm, marc: MarcRecord | null): Promise<void> {
+  /** Cũng dùng cho sửa hàng loạt (public/bulk-edit.ts): cùng một đường ghi, cùng updated_at, cùng sự kiện. */
+  async write(tx: Tx, before: StoredRecord, form: RecordForm, marc: MarcRecord | null): Promise<void> {
     await tx.query(sql`
       UPDATE catalog.instance
          SET kind = ${form.kind}, title = ${form.title}, subtitle = ${form.subtitle}, language = ${form.language},
@@ -237,7 +238,7 @@ export class CatalogingService {
     return record;
   }
 
-  private async loadMany(tx: Tx, ids: readonly string[]): Promise<StoredRecord[]> {
+  async loadMany(tx: Tx, ids: readonly string[]): Promise<StoredRecord[]> {
     const rows = await tx.query(sql`
       SELECT id, version, visibility, first_public_at AS "firstPublicAt", created_at AS "createdAt",
              updated_at AS "updatedAt", marc, kind, title, subtitle, language, publisher,
