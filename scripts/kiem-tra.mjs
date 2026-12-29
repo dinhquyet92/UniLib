@@ -1,6 +1,7 @@
 // Mọi kiểm tra trước khi đẩy, thay cho CI khi GitHub Actions không chạy được. Hỏng ở bước nào thì dừng ở bước đó.
 //   pnpm kiem-tra            chạy đủ, bắt buộc trước khi mở pull request
 //   pnpm kiem-tra --nhanh    trong lúc làm: kiểu, lược đồ và bài thử của phần đã đổi; không build, không thử trọn luồng
+//   pnpm kiem-tra --day-du   thêm bài thử của công cụ migration và lấy lại một trường, quét phụ thuộc và bí mật (cần Docker, mạng)
 //   pnpm kiem-tra --dich <nhánh>    so với nhánh khác origin/develop
 // Cần Docker, psql và Chrome (hoặc CHROMIUM_PATH). Kết nối PostgreSQL mặc định là của compose.yaml.
 import { spawn, spawnSync } from 'node:child_process';
@@ -10,7 +11,7 @@ import { clean } from './gen-registry.mjs';
 import { changedSince } from './kiem-tep-dung-chung.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
-const { values: { nhanh, dich } } = parseArgs({ options: { nhanh: { type: 'boolean', default: false }, dich: { type: 'string', default: 'origin/develop' } } });
+const { values: { nhanh, dich, 'day-du': dayDu } } = parseArgs({ options: { nhanh: { type: 'boolean', default: false }, 'day-du': { type: 'boolean', default: false }, dich: { type: 'string', default: 'origin/develop' } } });
 
 const env = { PGHOST: '127.0.0.1', PGPORT: '5432', PGUSER: 'postgres', PGPASSWORD: 'postgres', ...process.env };
 env.TEST_ADMIN_URL ??= `postgres://${encodeURIComponent(env.PGUSER)}:${encodeURIComponent(env.PGPASSWORD)}@${env.PGHOST}:${env.PGPORT}/postgres`;
@@ -56,6 +57,7 @@ async function together(steps) {
 step('Tệp dùng chung', 'node', 'scripts/kiem-tep-dung-chung.mjs', dich);
 step('Liên kết trong tài liệu', 'node', 'scripts/kiem-lien-ket.mjs');
 step('Quy tắc giao diện', 'node', 'scripts/kiem-giao-dien.mjs');
+step('Bảng biến môi trường', 'node', 'scripts/sinh-bien-moi-truong.mjs', '--kiem');
 step('Dịch vụ', 'docker', 'compose', 'up', '-d', '--wait');
 if (spawnSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' }).status !== 0) step('Ảnh bộ xử lý tệp', 'docker', 'build', '-t', IMAGE, 'apps/file-processor');
 else if (changedSince(dich).paths.some((path) => path.startsWith('apps/file-processor/'))) console.log(`Nhánh có sửa apps/file-processor: nhớ dựng lại ảnh ${IMAGE}, bước này không tự dựng khi ảnh đã có`);
@@ -76,5 +78,11 @@ if (nhanh) {
   step('Build', 'pnpm', 'build');
   // Không gọi `pnpm test` vì nó dựng lại packages/, giẫm lên bước trọn luồng đang chạy bản build đó.
   await together([['Bài thử', 'pnpm', '-r', 'test'], ['Trọn luồng', 'scripts/thu-chay.sh']]);
+}
+if (dayDu) {
+  // Chậm hoặc cần mạng nên không nằm trong bản mặc định; chạy trước khi đưa develop lên main hoặc khi đổi công cụ vận hành.
+  step('Công cụ migration', 'node', '--test', 'ops/migrate/migrate.test.mjs');
+  step('Lấy lại một trường', 'node', '--test', 'ops/backup/lay-lai-truong.test.mjs');
+  step('Quét phụ thuộc và bí mật', 'node', 'scripts/quet-bao-mat.mjs', '--nghiem');
 }
 console.log(`\nĐẠT ${nhanh ? '(bản nhanh, chưa đủ để mở pull request)' : 'mọi kiểm tra'}:\n${done.map((name) => `  ${name}`).join('\n')}`);

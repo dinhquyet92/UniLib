@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
  * (không lộ qua `docker inspect`). Bỏ đúng một dấu xuống dòng cuối. Chỉ áp cho các biến chứa bí mật dưới đây
  * (và `OPS_FILE_VARS=A,B` thêm biến khác): `PIP_CONFIG_FILE`, `KUBECONFIG_FILE`... của môi trường không được đụng tới.
  */
-export const FILE_VARS = ['DATABASE_URL', 'MEDIA_GATEWAY_KEY', 'S3_ADMIN_KEY', 'S3_ADMIN_SECRET', 'VALKEY_URL', 'OPENSEARCH_URL', 'SIP_PASSWORD'];
+export const FILE_VARS = ['DATABASE_URL', 'MEDIA_GATEWAY_KEY', 'AUTH_FAILURE_KEY', 'S3_ADMIN_KEY', 'S3_ADMIN_SECRET', 'VALKEY_URL', 'OPENSEARCH_URL', 'SIP_PASSWORD'];
 
 export function loadFileEnv(env: NodeJS.ProcessEnv = process.env): string[] {
   const loaded: string[] = [];
