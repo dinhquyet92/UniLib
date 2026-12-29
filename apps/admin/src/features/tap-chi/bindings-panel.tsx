@@ -27,7 +27,7 @@ export function BindingsPanel({ id, issues, bindings }: { id: string; issues: re
       <h2 id="tc-dong-tap">Đóng tập</h2>
       <h3>Các số đã nhận</h3>
       {arrived.length === 0 ? <p className="empty">Chưa có số nào đã nhận để đóng tập.</p> : (
-        <ul>
+        <ul style={{ listStyle: 'none', padding: 0 }}>
           {arrived.map((issue) => (
             <li key={issue.id}>
               <label>
@@ -45,7 +45,7 @@ export function BindingsPanel({ id, issues, bindings }: { id: string; issues: re
         <Result problem={create.problem} done={create.done} />
         <button type="submit" disabled={create.busy}>Tạo đợt đóng tập</button>
       </form>
-      <h3>Các đợt đóng tập</h3>
+      <h3 style={{ marginTop: '1.5em' }}>Các đợt đóng tập</h3>
       {bindings.length === 0 ? <p className="empty">Chưa có đợt đóng tập nào.</p> : (
         <ul className="records">
           {bindings.map((binding) => (

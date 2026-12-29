@@ -54,7 +54,7 @@ export function ClaimsPanel({ issues, vendorId }: { issues: readonly Issue[]; ve
                     <th scope="row">{issue.label}{issue.note && <small className="muted" style={{ display: 'block', fontWeight: 400 }}>{issue.note}</small>}</th>
                     <td>{showDate(issue.expectedOn)}</td>
                     <td><Tag tone={STATUS_TONES[issue.status]}>{STATUS_NAMES[issue.status]}</Tag>{issue.missingReason && ` (${MISSING_REASONS[issue.missingReason] ?? issue.missingReason})`}{issue.claimCount > 0 && ` · đã đòi ${issue.claimCount} lần`}</td>
-                    <td>{issue.status !== 'missing' && <button type="button" aria-expanded={open === issue.id} onClick={() => { setOpen(open === issue.id ? null : issue.id); setNote(''); setTo('missing'); }}>Ghi nhận khác</button>}</td>
+                    <td>{issue.status !== 'missing' && <button type="button" aria-expanded={open === issue.id} onClick={() => { setOpen(open === issue.id ? null : issue.id); setNote(''); setTo('missing'); }}>Xử lý</button>}</td>
                   </tr>
                   {open === issue.id && (
                     <tr>
