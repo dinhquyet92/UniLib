@@ -377,6 +377,46 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "vn.edu.unilib.invoice.approved.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoá đơn mua đã duyệt
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_invoice_approved_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "vn.edu.unilib.invoice.paid.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoá đơn mua đã thanh toán
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_invoice_paid_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "vn.edu.unilib.loan.created.v1": {
         parameters: {
             query?: never;
@@ -1214,6 +1254,74 @@ export interface operations {
                     id: string;
                     /** @constant */
                     type: "vn.edu.unilib.inventory.discrepancy.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_invoice_approved_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.invoice.approved.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_invoice_paid_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.invoice.paid.v1";
                     source: string;
                     /** Format: date-time */
                     time?: string;
