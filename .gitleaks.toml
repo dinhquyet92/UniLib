@@ -1,0 +1,7 @@
+# Cấu hình gitleaks cho scripts/quet-bao-mat.mjs: thêm luật mặc định, bỏ qua thư mục build (không nằm trong git).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Kết quả build, không nằm trong git"
+paths = ['''(^|/)\.next/''', '''(^|/)node_modules/''', '''(^|/)dist/''']

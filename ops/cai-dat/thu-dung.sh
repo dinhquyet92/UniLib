@@ -31,8 +31,10 @@ pgpw=$(rand 12); apw=$(rand 12); wpw=$(rand 12); ppw=$(rand 12)
 printf 'postgres://thu_app:%s@postgres:5432/unilib' "$apw" > "$tmp/bi-mat/db-app-url"
 printf 'postgres://thu_worker:%s@postgres:5432/unilib' "$wpw" > "$tmp/bi-mat/db-worker-url"
 rand 24 > "$tmp/bi-mat/media-gateway-key"
+rand 24 > "$tmp/bi-mat/auth-failure-key"
 cat > "$tmp/bien.env" <<ENV
 UNILIB_TAG=dev
+DATABASE_TLS=off
 DATA_DIR=$tmp/du-lieu
 SECRETS_DIR=$tmp/bi-mat
 POSTGRES_PASSWORD=$pgpw

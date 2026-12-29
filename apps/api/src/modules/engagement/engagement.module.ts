@@ -3,6 +3,7 @@ import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { Notes } from './notes.js';
+import { engagementData } from './personal-data.js';
 import { Shelves } from './shelves.js';
 
 type Raw = Record<string, unknown>;
@@ -104,5 +105,5 @@ class ShelfController {
   }
 }
 
-@Module({ controllers: [ReadingPositionController, NoteController, ShelfController], providers: [Notes, Shelves] })
+@Module({ controllers: [ReadingPositionController, NoteController, ShelfController], providers: [Notes, Shelves, engagementData] })
 export class EngagementModule {}

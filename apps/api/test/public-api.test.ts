@@ -247,3 +247,98 @@ describe('khai máy (api_admin)', () => {
     expect(row.warnings).toEqual(expect.arrayContaining(['expires_soon', 'no_contact']));
   });
 });
+
+describe('holds:write', () => {
+  let target: string;
+  let other: string;
+  const hold = (code: string, payload: object, t: string) => call(a, `/v1/patrons/${code}/holds`, t, { method: 'POST', payload });
+
+  beforeAll(async () => {
+    await admin.query(`INSERT INTO circulation.rule (tenant_id, priority, max_loans, loan_days, max_renewals, fine_per_day) VALUES ($1, 10, 20, 14, 2, 2000)`, [a.id]);
+    await admin.query(`INSERT INTO iam.affiliation (tenant_id, person_id, kind, valid) VALUES ($1, $2, 'undergraduate', '[2020-01-01,2100-01-01)')`, [a.id, personId]);
+    // một cuốn duy nhất, đang do người khác mượn: đặt trước mới hợp lệ
+    target = randomUUID();
+    await admin.query(`INSERT INTO catalog.instance (tenant_id, id, kind, title, visibility, first_public_at) VALUES ($1, $2, 'book', 'Sách chờ đặt', 'public', now())`, [a.id, target]);
+    const { rows: [{ id: item }] } = await admin.query(`INSERT INTO catalog.item (tenant_id, instance_id, library_id, barcode) VALUES ($1, $2, $3, 'HW1') RETURNING id`, [a.id, target, libraryId]);
+    const { rows: [{ id: lender }] } = await admin.query(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES ($1, 'SV9', 'Người mượn') RETURNING id`, [a.id]);
+    await admin.query(`INSERT INTO circulation.loan (tenant_id, item_id, person_id, library_id, due_at, rule_snapshot) VALUES ($1, $2, $3, $4, now() + interval '5 days', '{}')`, [a.id, item, lender, libraryId]);
+    other = randomUUID();
+    await admin.query(`INSERT INTO catalog.instance (tenant_id, id, kind, title, visibility) VALUES ($1, $2, 'book', 'Bản nội bộ', 'staff')`, [a.id, other]);
+    await machine(a, 'ghi-hold', ['holds:write', 'holds:read']);
+    await machine(a, 'chi-doc-hold', ['holds:read']);
+  });
+
+  it('cần scope holds:write', async () => {
+    const t = await token('chi-doc-hold', 'holds:read');
+    expect((await hold('SV1', { instanceId: target, library: 'MAIN' }, t)).statusCode).toBe(403);
+  });
+
+  it('đặt trước theo luật quầy, huỷ cần If-Match đúng, nhật ký ghi là máy', async () => {
+    const t = await token('ghi-hold', 'holds:write holds:read');
+    expect((await hold('SV1', { instanceId: 'x', library: 'MAIN' }, t)).statusCode).toBe(400);
+    expect((await hold('SV1', { instanceId: target, library: 'KHONG-CO' }, t)).statusCode).toBe(422);
+    expect((await hold('SV1', { instanceId: other, library: 'MAIN' }, t)).statusCode).toBe(404); // không phải biểu ghi công khai
+    const placed = await hold('SV1', { instanceId: target, library: 'MAIN' }, t);
+    expect(placed.statusCode).toBe(201);
+    const view = placed.json();
+    expect(view).toMatchObject({ state: 'waiting', pickupLibrary: 'MAIN', title: 'Sách chờ đặt' });
+    expect(placed.headers.etag).toBe(view.etag);
+    expect((await hold('SV1', { instanceId: target, library: 'MAIN' }, t)).json().code).toBe('already_held');
+
+    const listed = (await call(a, '/v1/patrons/SV1/holds', t)).json().items;
+    expect(listed.find((row: { id: string }) => row.id === view.id).etag).toBe(view.etag);
+
+    const del = (patron: string, headers: Record<string, string> = {}) => call(a, `/v1/holds/${view.id}?patron=${patron}`, t, { method: 'DELETE', headers });
+    expect((await del('SV1')).statusCode).toBe(428);
+    expect((await del('SV1', { 'if-match': '"sai"' })).statusCode).toBe(412);
+    expect((await del('SV9', { 'if-match': view.etag })).statusCode).toBe(404); // đặt trước của người khác
+    expect((await del('SV1', { 'if-match': view.etag })).json()).toEqual({ cancelled: true });
+    expect((await del('SV1', { 'if-match': view.etag })).statusCode).toBe(412); // đã huỷ nên trạng thái đổi, ETag cũ không còn đúng
+
+    const { rows } = await admin.query(`SELECT actor_kind, action, detail->>'client' AS client FROM platform.audit_log WHERE tenant_id = $1 AND action LIKE 'circulation.hold.%' ORDER BY at`, [a.id]);
+    expect(rows).toEqual([
+      { actor_kind: 'client', action: 'circulation.hold.place', client: 'machine:ghi-hold' },
+      { actor_kind: 'client', action: 'circulation.hold.cancel', client: 'machine:ghi-hold' },
+    ]);
+  });
+});
+
+describe('reading-lists:read', () => {
+  let course: string;
+  let draftOnly: string;
+
+  beforeAll(async () => {
+    const mk = async (code: string) => (await admin.query(`INSERT INTO course.course (tenant_id, code, title) VALUES ($1, $2, '{"vi":"Môn thử"}') RETURNING id`, [a.id, code])).rows[0].id as string;
+    [course, draftOnly] = [await mk('RL101'), await mk('RL202')];
+    const instance = async (title: string, visibility: string) => {
+      const id = randomUUID();
+      await admin.query(`INSERT INTO catalog.instance (tenant_id, id, kind, title, visibility, first_public_at) VALUES ($1, $2, 'book', $3, $4, ${visibility === 'public' ? 'now()' : 'NULL'})`, [a.id, id, title, visibility]);
+      return id;
+    };
+    const item = (courseId: string, instanceId: string, requirement: string, position: number) =>
+      admin.query(`INSERT INTO course.reading_item (tenant_id, course_id, instance_id, requirement, matched_by, position) VALUES ($1, $2, $3, $4, 'librarian', $5)`, [a.id, courseId, instanceId, requirement, position]);
+    await item(course, await instance('Giáo trình công khai', 'public'), 'textbook', 1);
+    await item(course, await instance('Tài liệu nội bộ', 'staff'), 'required', 2);
+    await item(draftOnly, await instance('Chỉ có bản nội bộ', 'staff'), 'required', 1);
+    await machine(a, 'doc-rl', ['reading-lists:read']);
+  });
+
+  it('chỉ kể học phần có tài liệu đã công bố, và chỉ tài liệu đó', async () => {
+    const t = await token('doc-rl', 'reading-lists:read');
+    const list = (await call(a, '/v1/reading-lists', t)).json();
+    expect(list.items.map((row: { code: string; items: number }) => [row.code, row.items])).toEqual([['RL101', 1]]);
+    const one = await call(a, `/v1/reading-lists/${course}`, t);
+    expect(one.statusCode).toBe(200);
+    expect(one.json().items.map((row: { title: string; requirement: string }) => [row.title, row.requirement])).toEqual([['Giáo trình công khai', 'textbook']]);
+    expect((await call(a, `/v1/reading-lists/${course}`, t, { headers: { 'if-none-match': one.headers.etag as string } })).statusCode).toBe(304);
+    expect((await call(a, `/v1/reading-lists/${draftOnly}`, t)).statusCode).toBe(404);
+    expect((await call(a, `/v1/reading-lists/${randomUUID()}`, t)).statusCode).toBe(404);
+  });
+
+  it('không dùng chéo trường, và cần scope', async () => {
+    const t = await token('doc-rl', 'reading-lists:read');
+    expect((await call(b, '/v1/reading-lists', t)).statusCode).toBe(403);
+    await machine(a, 'chi-doc-hold2', ['loans:read']);
+    expect((await call(a, '/v1/reading-lists', await token('chi-doc-hold2', 'loans:read'))).statusCode).toBe(403);
+  });
+});

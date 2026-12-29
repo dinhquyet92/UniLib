@@ -347,6 +347,14 @@ Mỗi pull request dưới khoảng 800 dòng, không tính bài thử; vượt 
 
 ## 12. Đã làm / Chưa làm
 
-**Đã làm:** chỉ có đặc tả này, **chưa có mã**. Phần sẵn có từ trước được liệt kê ở mục 2.3.
+**Đã làm (E1, 2026-12-29):**
 
-**Chưa làm:** toàn bộ PR E1 đến E5; phê duyệt của pháp chế (mục 10); nối nhà cung cấp kiểm trùng lặp; gửi tự động tới Thư viện Quốc gia hoặc cổng bảo vệ dữ liệu; đăng nhập lại trước khi xuất; in có đóng dấu; mức "đọc mở, không tải"; xác nhận người đủ điều kiện dùng bản dễ tiếp cận; đối chiếu số lượt dùng học liệu sau khi đợt B có đếm lượt tải.
+- Lược đồ `90-privacy.sql`, migration 0024: `privacy.request`, `request_event`, `consent_event` (hai bảng sau chỉ thêm).
+- Module `privacy`: `GET /v1/me/data`, `POST /v1/me/data/export` (ZIP có `du-lieu.json`, CSV từng bảng, tối đa 3 lần mỗi ngày, ô công thức bị vô hiệu), `PUT .../consents/:purpose`, `POST .../requests` (sửa, xoá, hạn chế, phản đối; hạn 10, 20, 15 ngày; phản hồi trong 2 ngày làm việc tính theo giờ Việt Nam), huỷ yêu cầu. Cờ `privacy_requests` tắt thì 404. `@RecentAuth` cho xuất và gửi yêu cầu (có tác dụng khi `STEP_UP=on`).
+- Hợp đồng `declarePersonalData` ở `privacy/public/source.ts`; 12 nguồn: `iam`, `circulation`, `access`, `copy-request`, `engagement`, `notification`, `space`, `assistant`, `payment`, `course`, `sis`, `repository`. Bài thử `privacy.test.ts` đối chiếu mọi khoá ngoại tới `iam.person` với các nguồn khai, nên bảng mới có cột người mà không khai sẽ làm bài thử hỏng.
+- Đồng ý theo mục đích: `history` đồng bộ với `iam.person.keep_history` (cũ chép thành phiên bản `cu`, nút giữ lịch sử ở quầy cũng ghi vết); `ai` được kiểm trước khi gọi nhà cung cấp, chỉ khi trường đã bật `privacy_requests`.
+- Trang `/tai-khoan/du-lieu` (Việt, Anh) và mục liên kết ở trang tài khoản.
+
+**Quyết định đã đặt:** `catalog.authority` miễn khai nguồn tới E2 (thông tin trích dẫn, quyết định cách ẩn ở E2). `optional_mail`, `personalisation` mới chỉ lưu lựa chọn, chưa có tính năng đọc.
+
+**Chưa làm:** E2 (hàng chờ người phụ trách, xoá và ẩn danh, chống sống lại, lưu giữ, sự cố, gia hạn); E3 đến E5 (hạn chế công bố, bộ đếm, duyệt theo khoa, báo cáo theo thông tư, gói gửi Thư viện Quốc gia, mẫu hồ sơ); phê duyệt của pháp chế (mục 10), nhất là câu chữ bốn mục đồng ý, mô tả `keep` của từng nguồn và căn cứ `basis`; nối nhà cung cấp kiểm trùng lặp; gửi tự động tới Thư viện Quốc gia hoặc cổng bảo vệ dữ liệu; in có đóng dấu; mức "đọc mở, không tải"; xác nhận người đủ điều kiện dùng bản dễ tiếp cận; đối chiếu lượt dùng học liệu sau khi đợt B có đếm lượt tải. Chưa thử bằng trình duyệt thật (tải ZIP, axe) và chưa thử `STEP_UP=on`.

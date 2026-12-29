@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Module, Param, Post, Put, Query } from '@nestjs/common';
-import { Access, CurrentUser, type Principal, RoleRegistry } from '../../auth/public.js';
+import { Access, CurrentUser, type Principal, RecentAuth, RoleRegistry } from '../../auth/public.js';
 import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { LoginSettings } from './login-settings.js';
@@ -13,7 +13,7 @@ type Raw = Record<string, unknown>;
  */
 @Controller('v1/tenant-admin')
 @Access({ roles: [ADMIN] })
-class TenantAdminController {
+export class TenantAdminController {
   constructor(
     @Inject(StaffRoles) private readonly roles: StaffRoles,
     @Inject(LoginSettings) private readonly login: LoginSettings,
@@ -30,11 +30,13 @@ class TenantAdminController {
   }
 
   @Post('roles')
+  @RecentAuth()
   grant(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.roles.grant(body ?? {}, user.person!.id);
   }
 
   @Post('roles/:id/revoke')
+  @RecentAuth()
   @HttpCode(200)
   async revoke(@Param('id') id: string, @CurrentUser() user: Principal) {
     await this.roles.revoke(id, user.person!.id);
@@ -47,6 +49,7 @@ class TenantAdminController {
   }
 
   @Put('login')
+  @RecentAuth()
   loginSave(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.login.save(body ?? {}, user.person!.id);
   }

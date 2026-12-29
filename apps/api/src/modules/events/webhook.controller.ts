@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
-import { Access, CurrentUser, type Principal } from '../../auth/public.js';
+import { Access, CurrentUser, type Principal, RecentAuth } from '../../auth/public.js';
 import { declareWebhookEvent } from './public/webhooks.js';
 import { Webhooks } from './webhooks.js';
 
@@ -18,21 +18,25 @@ export class WebhookController {
   }
 
   @Post()
+  @RecentAuth()
   create(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.webhooks.create(body ?? {}, user.person!.id);
   }
 
   @Put(':id')
+  @RecentAuth()
   update(@Param('id', ID) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.webhooks.update(id, body ?? {}, user.person!.id);
   }
 
   @Delete(':id')
+  @RecentAuth()
   remove(@Param('id', ID) id: string, @CurrentUser() user: Principal) {
     return this.webhooks.remove(id, user.person!.id);
   }
 
   @Post(':id/key')
+  @RecentAuth()
   @HttpCode(200)
   rotate(@Param('id', ID) id: string, @CurrentUser() user: Principal) {
     return this.webhooks.rotate(id, user.person!.id);

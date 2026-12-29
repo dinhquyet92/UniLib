@@ -33,7 +33,7 @@ Không dựng ảnh trên máy ảo chạy thật: bước dựng cần vài GB 
 
 Việc nhờ quản trị máy PostgreSQL: tạo CSDL `unilib` (chủ là tài khoản cài đặt), cho phép địa chỉ máy ảo trong `pg_hba.conf` bằng `hostssl`, đưa tệp CA cho UniLib, mở cổng 5432 từ máy ảo.
 
-Chuỗi kết nối có TLS nằm ở hai tệp trong `SECRETS_DIR`: `db-app-url` (tài khoản thuộc `unilib_app`) và `db-worker-url` (thuộc `unilib_worker`), kèm tệp CA `pg-ca.pem`; xem `bien.mau`. Ứng dụng đọc qua `DATABASE_URL_FILE`, nên mật khẩu không nằm trong `bien.env` hay `docker inspect`.
+Chuỗi kết nối nằm ở hai tệp trong `SECRETS_DIR`: `db-app-url` (tài khoản thuộc `unilib_app`) và `db-worker-url` (thuộc `unilib_worker`); ứng dụng đọc qua `DATABASE_URL_FILE`, nên mật khẩu không nằm trong `bien.env` hay `docker inspect`. TLS đặt bằng `DATABASE_TLS=verify` (mặc định của compose; tham số `sslmode` trong chuỗi bị bỏ qua) và tệp CA `pg-ca.pem` ở cùng thư mục (`DATABASE_CA_FILE`); `off` chỉ để thử. `PLATFORM_DATABASE_URL` của `unilib-admin` thì dùng `?sslmode=verify-full&sslrootcert=<tệp>` trong chuỗi.
 
 Sao lưu và migrate qua mạng: chạy ảnh `tools` trên máy ảo, đặt `PGHOST`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE`, `PGSSLROOTCERT`; xem [`ops/backup`](../../ops/backup/README.md) và [migration](../database/migrations/README.md). Bản sao lưu chạy ở máy PostgreSQL (pgBackRest hoặc tương đương) là việc của nơi quản trị máy đó; ngoài ra phải sao lưu `SECRETS_DIR` và `DATA_DIR` của máy ảo (không có khoá bọc thì ảnh trang đã mã hoá không đọc lại được).
 
@@ -86,6 +86,7 @@ cp ops/cai-dat/bien.mau bien.env && chmod 600 bien.env     # rồi sửa
 mkdir -m 700 bi-mat                                        # khoá bọc nội dung, khoá S3, OIDC, chuỗi kết nối, CA của PostgreSQL
 for f in content-kek-1.key content-cache-1.key; do head -c 32 /dev/urandom > bi-mat/$f; done
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/media-gateway-key
+head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/auth-failure-key    # web và admin báo đăng nhập hỏng cho API
 # rồi tạo bi-mat/db-app-url, db-worker-url, pg-ca.pem (xem bien.mau); chmod 600
 cp ops/cai-dat/Caddyfile.mau Caddyfile                     # sửa tên miền
 
@@ -144,6 +145,6 @@ Worker chạy mỗi tệp trong một container dùng một lần bằng `docker
 
 ## Đã làm và chưa làm
 
-**Đã làm:** `unilib-admin` (init-secrets, tenant create/list/check/suspend/resume/close/activate/login-init/admin-add, proxy-config; 11 bài thử, thử với SeaweedFS thật và qua `thu-dung.sh`), migration `0009-seed-login-config`; `Dockerfile` (api, web, admin, media-gateway, sip-bridge, tools), `.dockerignore`, `compose.prod.yaml`, `compose.thu.yaml`, `Caddyfile.mau`, `bien.mau`, `thu-dung.sh`, `dung-anh.sh`, `kiem-postgres.sh` (thử với PostgreSQL 17 và 18, tài khoản đủ và thiếu quyền), `packages/ops` (cổng ops, log JSON, `*_FILE`, chặn cấu hình localhost; 14 bài thử; ngắt Valkey, OpenSearch, ClamAV trong compose cho `/readyz` đúng).
+**Đã làm:** [bảng biến môi trường](bien-moi-truong.md) tự sinh và kiểm trong `pnpm kiem-tra`, `pnpm kiem-tra --day-du` (bài thử migration, lấy lại một trường, quét `pnpm audit` và gitleaks), [runbook](runbook.md) (chưa diễn tập trên máy thật), `unilib-admin` (init-secrets, tenant create/list/check/suspend/resume/close/activate/login-init/admin-add, proxy-config; 11 bài thử, thử với SeaweedFS thật và qua `thu-dung.sh`), migration `0009-seed-login-config`; `Dockerfile` (api, web, admin, media-gateway, sip-bridge, tools), `.dockerignore`, `compose.prod.yaml`, `compose.thu.yaml`, `Caddyfile.mau`, `bien.mau`, `thu-dung.sh`, `dung-anh.sh`, `kiem-postgres.sh` (thử với PostgreSQL 17 và 18, tài khoản đủ và thiếu quyền), `packages/ops` (cổng ops, log JSON, `*_FILE`, chặn cấu hình localhost; 14 bài thử; ngắt Valkey, OpenSearch, ClamAV trong compose cho `/readyz` đúng).
 
-**Chưa làm:** mẫu alert và dashboard Grafana, `trace_id` trong log, nhãn `tenant` của việc nền; `tenant delete` đủ các bước (xuất, `purge_tenant` hai người, dọn ngoài CSDL: hiện chỉ `tenant close`), `tenant rotate-s3`, dựng chỉ mục trống lúc tạo trường (chạy `node dist/worker.js --reindex <mã>`); bảng biến môi trường, `--day-du`, runbook (PR 4); TLS theo yêu cầu; đo trên tải thật; hiệu năng HDD; bộ xử lý tệp trong compose.
+**Chưa làm:** mẫu alert và dashboard Grafana, `trace_id` trong log, nhãn `tenant` của việc nền; `tenant delete` đủ các bước (xuất, `purge_tenant` hai người, dọn ngoài CSDL: hiện chỉ `tenant close`), `tenant rotate-s3`, dựng chỉ mục trống lúc tạo trường (chạy `node dist/worker.js --reindex <mã>`); TLS theo yêu cầu; đo trên tải thật; hiệu năng HDD; bộ xử lý tệp trong compose.

@@ -4,9 +4,11 @@ UNILIB_TAG=dev
 SECRETS_DIR=./bi-mat
 
 # PostgreSQL ở MÁY KHÁC: kiểm trước bằng ops/cai-dat/kiem-postgres.sh. Chuỗi kết nối KHÔNG để ở đây mà ở hai tệp
-# trong SECRETS_DIR (chmod 600), mỗi tệp một dòng, dùng TLS có xác thực máy chủ:
-#   db-app-url     postgres://tai_khoan_api:MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
-#   db-worker-url  postgres://tai_khoan_worker:MAT_KHAU@pg.noi-bo:5432/unilib?sslmode=verify-full&sslrootcert=/run/secrets/unilib/pg-ca.pem
+# trong SECRETS_DIR (chmod 600), mỗi tệp một dòng. TLS KHÔNG đặt trong chuỗi (tham số sslmode bị bỏ qua): dùng DATABASE_TLS
+# (mặc định verify ở compose: mã hoá và kiểm chứng chỉ, tên máy) cùng tệp CA pg-ca.pem:
+#   db-app-url     postgres://tai_khoan_api:MAT_KHAU@pg.noi-bo:5432/unilib
+#   db-worker-url  postgres://tai_khoan_worker:MAT_KHAU@pg.noi-bo:5432/unilib
+#DATABASE_TLS=verify
 # và media-gateway-key (chuỗi ngẫu nhiên từ 32 ký tự, `head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'`).
 # Tệp CA của PostgreSQL đặt cùng thư mục: pg-ca.pem.
 
