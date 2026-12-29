@@ -51,10 +51,11 @@ export class SerialDesk {
 
   async vendors() {
     const enabled = await this.features.isOn(FEATURE);
-    if (!enabled) return { enabled, vendors: [] };
+    if (!enabled) return { enabled, vendors: [], libraries: [] };
     return this.db.transaction(async (tx) => ({
       enabled,
       vendors: await tx.query(sql`SELECT id, code, name FROM acquisition.vendor WHERE active ORDER BY name, id`),
+      libraries: await tx.query(sql`SELECT id, code, name FROM iam.library ORDER BY code`),
     }));
   }
 
