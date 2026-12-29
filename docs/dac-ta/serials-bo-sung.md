@@ -303,3 +303,61 @@ Năm PR vào `develop` (mỗi PR dưới ~800 dòng mã không tính bài thử;
 **Đã làm:** chỉ có tệp đặc tả này. **Chưa có mã**, chưa có schema, migration, màn hình nào.
 
 **Chưa làm:** toàn bộ mục 3 đến 7 (5 PR ở mục 9). Ngoài phạm vi F1: in nhãn, ILL, ERM/KBART, EDIFACT và PDF đơn đặt, tự gửi thư đòi số cho nhà cung cấp, xuất MARC Holdings qua OAI, tự chuyển số dư khi rollover, bỏ phiếu ủng hộ đề nghị mua, tách vai trò kế toán, cổng xuất sang kế toán, tích hợp "Dữ liệu của tôi".
+
+### Tạp chí định kỳ (serials): PR 1 và PR 2, nhánh `claude/f1-serial`
+
+**Đã làm:**
+
+- Module `apps/api/src/modules/serial` (vai trò `serials_clerk` order 75, theo cơ sở; cờ `serials` mặc định tắt: đọc trả `enabled: false`, ghi trả 409 `feature_off`). Mọi endpoint của mục 3.6 phần serials có `@Access`: đăng ký (thêm, sửa, huỷ), chu kỳ (`PUT .../pattern`, `preview: true` để xem thử 5 số mà không ghi), sinh số dự kiến, danh sách số, nhận số, đánh dấu thiếu hay không phát hành, đòi số, CSV đòi số theo nhà cung cấp, đóng tập (tạo, gửi, nhận về), holdings, và hai tuyến đọc phụ `GET /v1/serials/vendors-lite` (mã, tên nhà cung cấp và cơ sở, chỉ đọc `acquisition.vendor`) và `GET /v1/serials/journals?q=` (tìm biểu ghi `journal` theo nhan đề hay ISSN).
+- Hàm thuần `nextIssue` và `preview` ở `forecast.ts`; đổi chu kỳ chỉ xoá và sinh lại số còn `expected`.
+- Máy trạng thái mục 3.3: mỗi cạnh một câu `UPDATE ... WHERE status = <cũ>`, sai thì 409 `wrong_status`. Nhận số idempotent theo `requestKey`; mã vạch trùng thì hoàn tác cả việc nhận (409 `barcode_taken`).
+- `catalog/public/item.ts` (tệp mới): `createItem`, `itemsAway`, `withdrawItems`, `changeLoanType`.
+- Ba việc nền 6 giờ, `scope: 'tenant'`: đánh dấu `late` rồi phát `vn.edu.unilib.serial.issue_late.v1` đúng một lần (UPDATE ... RETURNING, `SKIP LOCKED`; số đã đòi quá `claim_after_days` quay lại `late`, hoặc thành `missing` khi đủ `max_claims`); kéo dài dự báo một năm cho đăng ký đang hoạt động đã có số; `loan_after_days`. Sự kiện `issue_arrived` phát mỗi lần nhận số. Cả hai khai `declareWebhookEvent`, nên `packages/sdk/openapi.json` đã sinh lại.
+- Holdings tóm tắt và MARC 853/863 tính khi đọc (`holdings.ts`); `?public=1` không cần đăng nhập, chỉ cho biểu ghi đã công bố, chỉ trả khoảng đã nhận. Tuyến khai `anyone` (bài thử gọi chéo không cho từ chối): người không có vai trò mà không thêm `?public=1` cũng chỉ nhận bản công khai, không bị 403.
+- Màn hình `/tap-chi` (danh sách, thêm đăng ký, chi tiết ba thẻ) và bài thử trình duyệt `apps/admin/test/tinh-nang/tap-chi.mjs`; bài thử API `apps/api/test/serial.test.ts`.
+
+**Chưa làm (serials):**
+
+- Hiển thị holdings công khai ở trang tài liệu của cổng bạn đọc (`apps/web`); API đã có `?public=1`.
+- Thư nhắc nhân viên khi có số chậm: F1 chỉ hiện trên màn hình và qua webhook.
+- Tập đóng chưa lưu danh sách số: lược đồ chỉ cho gắn `binding_id` khi số đã `bound`, nên các số của tập truyền lại ở bước `return` (bước `send` chỉ kiểm tra rồi ghi nhật ký). Nếu muốn giữ danh sách từ lúc gom, cần thêm cột hay bảng ở lược đồ.
+- Bài thử trình duyệt kiểm bản in số báo ở màn hình biên mục; chưa kiểm ở quầy mượn trả. Bài thử API kiểm `loan_type = 'reference'` và việc nền đổi sang `standard`, chưa gọi quầy thật.
+- Chỉ thị của 853/863 đặt `00` theo mục 3.2, chưa đối chiếu với phần mềm MARC Holdings thật; `$w` chỉ có mã cho các chu kỳ đơn giản, chu kỳ lạ ghi chú ở `$z` của 853.
+- Số phụ trương, số ghép, mục lục (`kind` khác `regular`): lược đồ có, API chưa tạo; holdings chỉ tính số thường.
+- Không tự gửi thư đòi số, không in nhãn, không đặt trước theo từng số (như mục 1).
+
+### Nhà cung cấp và hoá đơn
+
+**Đã làm** (module `invoice`, màn hình `/nha-cung-cap`; bài thử `apps/api/test/invoice.test.ts`, `apps/admin/test/tinh-nang/nha-cung-cap.mjs`):
+
+- Nhà cung cấp, năm tài chính (khai, mở, đóng, mở lại có lý do), quỹ ba cấp, gán quỹ, hoá đơn, gắn nhà cung cấp cho đơn đặt, xuất đơn CSV và trang in.
+- Mọi thay đổi quỹ, gán quỹ và hoá đơn của một năm xếp hàng ở dòng `fiscal_year`. Thứ tự khoá: hoá đơn, đề nghị, năm, quỹ.
+- Đã chi của một đề nghị: hoá đơn đã duyệt thay giá nhận của **đúng số bản đã lập hoá đơn**; bản đã nhận mà chưa có hoá đơn vẫn tính theo giá nhận bình quân. Tiền hoá đơn tính vào quỹ ghi ở dòng hoá đơn.
+- Ai sửa hoá đơn chưa duyệt thì thành người nhập, nên không tự duyệt phần mình sửa.
+- Duyệt làm quỹ vượt số phân bổ thì **cảnh báo, không chặn**, cũng như đơn thuộc nhà cung cấp khác.
+- Năm đã đóng chặn quỹ, gán quỹ, nhập, duyệt và huỷ hoá đơn; vẫn ghi được thanh toán vì không đổi số chi.
+- Sao cấu trúc quỹ khai luôn năm đích nếu chưa có, và từ chối nếu năm đích đã có quỹ.
+
+**Chưa làm:**
+
+- `extra_amount` (vận chuyển, thuế) không trừ vào quỹ nào; muốn trừ thì nhập thành một dòng.
+- Số hoá đơn đã huỷ không nhập lại được cho cùng nhà cung cấp (ràng buộc `UNIQUE` tính cả hoá đơn đã huỷ).
+- Đề nghị nhận một phần rồi huỷ phần còn lại thì không lập được hoá đơn nối với đề nghị; phải lập hoá đơn trước khi huỷ.
+- Đơn đặt chưa có số đơn ngắn, tệp dùng mã UUID. Chưa có PDF, EDIFACT, tự gửi thư, cổng kế toán.
+
+### Đề nghị mua của bạn đọc
+
+**Đã làm** (module `modules/suggestion`, không sửa `acquisitions.ts`, `acquisition.module.ts`, `public/spend.ts`):
+- API ở mục 3.6: `POST /v1/suggestions`, `GET /v1/suggestions`, `POST .../:id/withdraw`, `GET /v1/suggestions/check`, `GET /v1/suggestion-queue`, `POST /v1/suggestion-queue/:id/accept|decline|duplicate`. Dùng cờ `acquisitions`; tắt thì `GET` báo `enabled: false`, ghi trả 409 `feature_off`. Hạn mức, chống gửi lại 180 ngày, `requestKey`, chuẩn hoá ISBN/ISSN, cắt lý do 500 ký tự, nhật ký không chứa chữ bạn đọc viết. Tệp mới: `acquisition/public/requests.ts` (tạo đề nghị mua, tra đề nghị cùng ISBN), `catalog/public/lookup.ts` (tra theo ISBN/ISSN và `catalog.title_key`).
+- Mẫu thư `suggestion_decided` và `suggestion_arrived` (không chứa nhan đề, không chứa lời nhắn của thủ thư); consumer của `vn.edu.unilib.order.received.v1` báo khi đề nghị mua đã nhận đủ. Consumer đọc đề nghị với tư cách người đã chấp nhận (còn vai trò `acquisitions`), vì RLS chỉ cho chủ đề nghị và vai trò này đọc.
+- Cổng bạn đọc: phần "Đề nghị mua của tôi" (`order` 320) và trang `/tai-khoan/de-nghi-mua` (Việt, Anh; cùng chỗ với các trang con của Tài khoản như `/tai-khoan/luan-van`, ngôn ngữ theo cookie hay tiền tố).
+- Ứng dụng thủ thư: `/de-nghi-mua` (`order` 415, nhóm "Bổ sung và tài nguyên").
+- Bài thử: `apps/api/test/suggestion.test.ts`, `apps/admin/test/tinh-nang/de-nghi-mua.mjs` (gồm luồng bạn đọc gửi, thủ thư chấp nhận).
+
+**Chưa làm:**
+- Tích hợp `person_suggestion` vào "Dữ liệu của tôi" (xuất, ẩn danh) của đợt E: bảng này cần có trong danh sách đó.
+- Chọn khoa ở biểu mẫu bạn đọc (API đã nhận `unitCode`, giao diện chưa hiện).
+- Huỷ thư `suggestion_arrived` khi đề nghị mua gốc bị huỷ: `acquisition.request` huỷ không phát sự kiện nên chưa có chỗ bắt; hiện chỉ huỷ thư khi bạn đọc rút đề nghị và thay thư "đã chấp nhận" chưa gửi khi sách về.
+- Trạng thái `reviewing` chưa có thao tác chuyển sang (chỉ `submitted` và `reviewing` đều xử lý được).
+- Giảng viên xác định bằng `iam.affiliation` loại `lecturer` đang hiệu lực; chưa có cách khác.
+- Giới hạn theo IP (đợt D).

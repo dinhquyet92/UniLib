@@ -1,0 +1,7 @@
+.so { text-align: right; white-space: nowrap; }
+.cap1 { padding-left: var(--s5); }
+.cap2 { padding-left: var(--s7); }
+.hang { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.hang select { flex: 1 1 200px; min-width: 0; }
+.dong { min-width: 0; margin: 0 0 var(--s4); padding: var(--s4); border: 1px solid var(--line); }
+.dong legend { padding: 0 var(--s2); font-weight: 600; }
