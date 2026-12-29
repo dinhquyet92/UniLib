@@ -22,12 +22,13 @@ CREATE TABLE space.booking (
   tenant_id   uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
   id          uuid NOT NULL DEFAULT uuidv7(),
   room_id     uuid NOT NULL,
-  person_id   uuid NOT NULL,
+  person_id   uuid,                      -- NULL sau khi xoá dữ liệu cá nhân (chỉ khi không còn hiệu lực)
   slot        tstzrange NOT NULL CHECK (NOT isempty(slot)
                 AND NOT lower_inf(slot) AND NOT upper_inf(slot)),
   state       text NOT NULL DEFAULT 'booked' CHECK (state IN
               ('booked','checked_in','no_show','cancelled')),
   created_at  timestamptz NOT NULL DEFAULT now(),
+  CHECK (person_id IS NOT NULL OR state <> 'booked'),
   CONSTRAINT no_double_booking
     EXCLUDE USING gist (tenant_id WITH =, room_id WITH =, slot WITH &&)
     WHERE (state IN ('booked','checked_in')),

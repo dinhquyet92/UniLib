@@ -42,12 +42,13 @@ CREATE TABLE access.digital_loan (
   id                uuid NOT NULL DEFAULT uuidv7(),
   licence_id        uuid NOT NULL,
   digital_object_id uuid NOT NULL,
-  person_id         uuid NOT NULL,
+  person_id         uuid,                    -- NULL sau khi xoá dữ liệu cá nhân (chỉ khi đã đóng)
   starts_at         timestamptz NOT NULL DEFAULT now(),
   due_at            timestamptz NOT NULL,
   ended_at          timestamptz,             -- trả sớm hoặc hết hạn (worker đóng)
   lcp_licence_id    text,                    -- khi cấp bản đọc ngoại tuyến
   CHECK (due_at > starts_at),
+  CHECK (person_id IS NOT NULL OR ended_at IS NOT NULL),
   PRIMARY KEY (tenant_id, id),
   FOREIGN KEY (tenant_id, licence_id) REFERENCES access.licence,
   FOREIGN KEY (tenant_id, digital_object_id) REFERENCES repository.digital_object,
