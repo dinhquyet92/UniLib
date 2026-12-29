@@ -1,0 +1,33 @@
+/* Báo cáo thư viện và gói gửi Thư viện Quốc gia (docs/dac-ta/phap-ly-vn.md, mục 3.7, 3.8). Chỉ dùng biến của @unilib/ui. */
+.table th, .table td { vertical-align: top; overflow-wrap: anywhere; }
+.table tbody th { max-width: 360px; font-weight: 600; }
+.table small { display: block; margin-top: 2px; color: var(--muted); font-size: 15px; font-weight: 400; }
+.box { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--radius); }
+.box > h2, .box > h3 { margin-bottom: 12px; }
+.box + .box { margin-top: 16px; }
+.narrow { max-width: 640px; }
+.sub { color: var(--muted); }
+.hash { font-family: ui-monospace, Consolas, monospace; font-size: 15px; overflow-wrap: anywhere; }
+.list { margin: 0; padding: 0; list-style: none; }
+.list > li { padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.list p { margin: 4px 0; }
+.check { display: flex; gap: 12px; min-height: 44px; padding: 8px 0; }
+.check input { flex: none; width: 22px; height: 22px; accent-color: var(--primary); }
+.signs { display: none; }
+
+@page { size: A4; margin: 15mm; }
+@media print {
+  /* body đứng đầu để thắng các luật cùng tên trong globals.css, tệp nạp sau tệp này. */
+  :global(body) { font-size: 11pt; }
+  :global(body .shell) { display: block; min-height: 0; }
+  :global(body .shell > nav), :global(.skip), .screen { display: none !important; }
+  :global(body .shell > main) { max-width: none; padding: 0; }
+  :global(body .ul-crumbs), :global(body .ul-pagehead .ul-actions) { display: none; }
+  .table { min-width: 0 !important; font-size: 9pt; }
+  .table small { font-size: 8pt; }
+  .table thead { display: table-header-group; }
+  .table tr { break-inside: avoid; }
+  .table th, .table td { padding: 4px 6px 4px 0; }
+  .signs { display: flex; justify-content: space-between; margin-top: 12mm; break-inside: avoid; text-align: center; }
+  .signs p { width: 45%; min-height: 32mm; }
+}
