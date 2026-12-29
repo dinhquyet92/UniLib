@@ -98,6 +98,8 @@ jobs:
       - name: Ảnh bộ xử lý tệp cách ly (OCR, làm sạch PDF)
         run: docker build -t unilib/file-processor:dev apps/file-processor
       - run: pnpm typecheck
+      - name: Cài xmllint (bài thử XSD của oai_openaire và sitemap)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils
       - name: Bài thử gọi chéo trường, đăng nhập, tìm kiếm
         run: pnpm test
       - run: pnpm build

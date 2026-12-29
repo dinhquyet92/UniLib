@@ -3,6 +3,9 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { Cite } from '../../../../../components/cite';
 import { Cover } from '../../../../../components/cover';
 import { HoldButton } from '../../../../../components/hold-button';
+import { LicenceBlock } from '../../../../../components/licence-block';
+import { pdfUrlOf } from '../../../../../features/seo/pdf';
+import { CopyRequestBlock } from '../../../../../features/copy-request/request-block';
 import { SaveToShelf } from '../../../../../features/ghi-chu/save-button';
 import { currentHost } from '../../../../../lib/auth';
 import { brand } from '../../../../../lib/brand';
@@ -11,6 +14,7 @@ import { citation, type Instance, instance } from '../../../../../lib/catalog';
 import { documentPath, kindLabel, languageLabel } from '../../../../../lib/labels';
 import { refusal, usage } from '../../../../../lib/reading';
 import { readings } from '../../../../../lib/reading-api';
+import { rightsOf } from '../../../../../lib/rights';
 
 type Props = { params: Promise<{ lang: string; id: string; slug?: string[] }> };
 
@@ -32,6 +36,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = await instance(id);
   if (!item) return {};
   const names = authors(item);
+  const identifier = (scheme: string) => item.identifiers.find((one) => one.scheme === scheme)?.value;
+  const [doi, isbn, issn] = [identifier('doi'), identifier('isbn'), identifier('issn')];
+  const canonical = await address(documentPath(item.id, item.title));
+  const pdf = await pdfUrlOf(item.id);
   return {
     title: item.title,
     description: pick(item.abstract, lang)?.slice(0, 300),
@@ -39,13 +47,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       canonical: await address(documentPath(item.id, item.title, lang)),
       languages: { vi: await address(documentPath(item.id, item.title, 'vi')), en: await address(documentPath(item.id, item.title, 'en')) },
     },
-    // Google Scholar đọc các thẻ này.
+    // Google Scholar đọc các thẻ này (Highwire). citation_pdf_url chỉ khi PDF mở cho mọi người; trang vẫn có tóm tắt cho các trường hợp còn lại.
     other: {
       citation_title: item.title,
       citation_author: names,
       ...(item.publishedYear && { citation_publication_date: String(item.publishedYear) }),
       ...(item.publisher && { citation_publisher: item.publisher }),
       citation_language: item.language,
+      citation_abstract_html_url: canonical,
+      ...(doi && { citation_doi: doi }),
+      ...(item.subjects.length > 0 && { citation_keywords: item.subjects.join('; ') }),
+      ...(isbn && { citation_isbn: isbn }),
+      ...(issn && { citation_issn: issn }),
+      ...(item.kind === 'thesis' && { citation_dissertation_institution: (await brand()).schoolName.vi }),
+      ...(pdf && { citation_pdf_url: pdf }),
     },
   };
 }
@@ -60,7 +75,7 @@ export default async function DocumentPage({ params, searchParams }: Props & { s
   // Nhan đề đổi thì địa chỉ cũ chuyển hướng vĩnh viễn, liên kết đã chia sẻ không hỏng.
   if (`/${lang}/tai-lieu/${id}${slug ? `/${slug.join('/')}` : ''}` !== path) permanentRedirect(path);
 
-  const [online, cited] = await Promise.all([readings(item.id), citation(item.id)]);
+  const [online, cited, rights] = await Promise.all([readings(item.id), citation(item.id), rightsOf(item.id)]);
   const onShelf = item.copies.filter(({ state }) => state === 'on_shelf').length;
   const names = authors(item);
   const facts: [string, string | null][] = [
@@ -146,6 +161,8 @@ export default async function DocumentPage({ params, searchParams }: Props & { s
               )}
               {online.length + item.copies.length === 0 && <p>{t.nothing}</p>}
             </section>
+            {rights && <LicenceBlock rights={rights} language={item.language} />}
+            <CopyRequestBlock instanceId={item.id} back={path} outcome={typeof query['ban-sao'] === 'string' ? query['ban-sao'] : undefined} />
             {item.copies.length > 0 && (
               <section>
                 <h2>{t.print}</h2>

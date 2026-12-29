@@ -7,6 +7,7 @@ import { search, type SearchPage, type SearchResult } from '../../../lib/catalog
 import { DEFAULT_LANG, dict, isLang, type Lang, locale } from '../../../i18n';
 import { documentPath, kindGroupLabel, kindLabel, languageLabel, onlineLabel } from '../../../lib/labels';
 
+const FACET_SIZE = 20; // khớp FACET_SIZE ở API (discovery/query.ts)
 type Params = Promise<Record<string, string | string[] | undefined>>;
 type Props = { params: Promise<{ lang: string }>; searchParams: Params };
 const FORM = 'tim-kiem';
@@ -14,7 +15,7 @@ const FORM = 'tim-kiem';
 async function read(searchParams: Params): Promise<URLSearchParams> {
   const raw = await searchParams;
   const query = new URLSearchParams();
-  for (const name of ['q', 'kind', 'unit', 'period', 'lang', 'ready', 'sort', 'page']) {
+  for (const name of ['q', 'kind', 'unit', 'author', 'subject', 'collection', 'period', 'lang', 'ready', 'sort', 'page']) {
     for (const value of [raw[name] ?? []].flat()) if (value) query.append(name, value);
   }
   return query;
@@ -61,7 +62,7 @@ export default async function SearchResults({ params, searchParams }: Props) {
 function Results({ page, query, lang }: { page: SearchPage; query: URLSearchParams; lang: Lang }) {
   const t = dict(lang).results;
   const number = new Intl.NumberFormat(locale(lang));
-  const filtered = ['kind', 'unit', 'period', 'lang', 'ready'].some((name) => query.has(name));
+  const filtered = ['kind', 'unit', 'author', 'subject', 'collection', 'period', 'lang', 'ready'].some((name) => query.has(name));
   const pages = Math.min(50, Math.ceil(page.total / page.pageSize));
   const at = (number: number) => {
     const next = new URLSearchParams(query);
@@ -120,9 +121,12 @@ function Filters({ facets, query, lang }: { facets: NonNullable<SearchPage['face
   const t = dict(lang).results;
   const number = new Intl.NumberFormat(locale(lang));
   const year = new Date().getFullYear();
-  const groups = [
+  const groups: { name: string; legend: string; options: { key: string; label: string; count: number }[]; more?: string }[] = [
     { name: 'kind', legend: t.legend.kind, options: facets.kinds.map(({ key, count }) => ({ key, count, label: kindGroupLabel(key, lang) })) },
     { name: 'unit', legend: t.legend.unit, options: (facets.units ?? []).map(({ key, count, label }) => ({ key, count, label })) },
+    { name: 'author', legend: t.legend.author, options: facets.authors ?? [], more: '/vi/duyet-kho/tac-gia' },
+    { name: 'subject', legend: t.legend.subject, options: facets.subjects ?? [], more: '/vi/duyet-kho/chu-de' },
+    { name: 'collection', legend: t.legend.collection, options: facets.collections ?? [], more: '/vi/bo-suu-tap' },
     {
       name: 'period',
       legend: t.legend.period,
@@ -143,7 +147,7 @@ function Filters({ facets, query, lang }: { facets: NonNullable<SearchPage['face
         <input type="checkbox" className="visually-hidden" />
         <span>{t.filters}</span>
       </label>
-      {groups.map(({ name, legend, options }) => {
+      {groups.map(({ name, legend, options, more }) => {
         const chosen = query.getAll(name);
         const shown = options.filter(({ key, count }) => count > 0 || chosen.includes(key));
         return shown.length > 0 && (
@@ -156,6 +160,8 @@ function Filters({ facets, query, lang }: { facets: NonNullable<SearchPage['face
                 <small>{number.format(count)}</small>
               </label>
             ))}
+            {/* Nhóm đã đủ 20 mục thì còn nữa: danh sách đầy đủ nằm ở trang Duyệt kho. */}
+            {more && options.length >= FACET_SIZE && <a className="facet-more" href={more}>{t.more}</a>}
           </fieldset>
         );
       })}

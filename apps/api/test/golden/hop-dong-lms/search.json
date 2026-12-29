@@ -1,0 +1,340 @@
+{
+  "type": "discover",
+  "query": null,
+  "scope": null,
+  "_links": {
+    "self": {
+      "href": "http://{KHO}/server/api/discover/search/objects"
+    }
+  },
+  "_embedded": {
+    "searchResult": {
+      "page": {
+        "number": 0,
+        "size": 10,
+        "totalPages": 1,
+        "totalElements": 3
+      },
+      "_links": {
+        "self": {
+          "href": "http://{KHO}/server/api/discover/search/objects"
+        }
+      },
+      "_embedded": {
+        "objects": [
+          {
+            "type": "discover",
+            "hitHighlights": {},
+            "_links": {
+              "indexableObject": {
+                "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000003"
+              }
+            },
+            "_embedded": {
+              "indexableObject": {
+                "id": "00000000-0000-7000-8000-000000000003",
+                "uuid": "00000000-0000-7000-8000-000000000003",
+                "name": "Sách chỉ có bản in",
+                "handle": "{PREFIX}/3",
+                "metadata": {
+                  "dc.title": [
+                    {
+                      "value": "Sách chỉ có bản in",
+                      "language": "vi",
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.type": [
+                    {
+                      "value": "Book",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.identifier.uri": [
+                    {
+                      "value": "http://{WEB}/handle/{PREFIX}/3",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.language.iso": [
+                    {
+                      "value": "vi",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ]
+                },
+                "inArchive": true,
+                "discoverable": true,
+                "withdrawn": false,
+                "lastModified": "2026-03-01T10:00:00.654Z",
+                "entityType": null,
+                "type": "item",
+                "_links": {
+                  "self": {
+                    "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000003"
+                  },
+                  "bundles": {
+                    "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000003?embed=bundles/bitstreams"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "discover",
+            "hitHighlights": {},
+            "_links": {
+              "indexableObject": {
+                "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000002"
+              }
+            },
+            "_embedded": {
+              "indexableObject": {
+                "id": "00000000-0000-7000-8000-000000000002",
+                "uuid": "00000000-0000-7000-8000-000000000002",
+                "name": "Luận văn chưa được mở",
+                "handle": "{PREFIX}/2",
+                "metadata": {
+                  "dc.title": [
+                    {
+                      "value": "Luận văn chưa được mở",
+                      "language": "vi",
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.date.issued": [
+                    {
+                      "value": "2025",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.type": [
+                    {
+                      "value": "Thesis",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.format.mimetype": [
+                    {
+                      "value": "application/pdf",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.identifier.uri": [
+                    {
+                      "value": "http://{WEB}/handle/{PREFIX}/2",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.language.iso": [
+                    {
+                      "value": "vi",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ]
+                },
+                "inArchive": true,
+                "discoverable": true,
+                "withdrawn": false,
+                "lastModified": "2026-03-01T10:00:00.654Z",
+                "entityType": null,
+                "type": "item",
+                "_links": {
+                  "self": {
+                    "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000002"
+                  },
+                  "bundles": {
+                    "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000002?embed=bundles/bitstreams"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "type": "discover",
+            "hitHighlights": {},
+            "_links": {
+              "indexableObject": {
+                "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000001"
+              }
+            },
+            "_embedded": {
+              "indexableObject": {
+                "id": "00000000-0000-7000-8000-000000000001",
+                "uuid": "00000000-0000-7000-8000-000000000001",
+                "name": "Giải tích 1: Hàm một biến",
+                "handle": "{PREFIX}/1",
+                "metadata": {
+                  "dc.title": [
+                    {
+                      "value": "Giải tích 1: Hàm một biến",
+                      "language": "vi",
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.contributor.author": [
+                    {
+                      "value": "Nguyễn Văn A",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    },
+                    {
+                      "value": "Trần Thị B",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 1
+                    }
+                  ],
+                  "dc.subject": [
+                    {
+                      "value": "Giải tích",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.description.abstract": [
+                    {
+                      "value": "Giáo trình giải tích.",
+                      "language": "vi",
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    },
+                    {
+                      "value": "A calculus text.",
+                      "language": "en",
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 1
+                    }
+                  ],
+                  "dc.publisher": [
+                    {
+                      "value": "Nhà xuất bản Đại học",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.date.issued": [
+                    {
+                      "value": "2024",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.type": [
+                    {
+                      "value": "Book",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.format.mimetype": [
+                    {
+                      "value": "application/pdf",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.identifier.uri": [
+                    {
+                      "value": "http://{WEB}/handle/{PREFIX}/1",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.identifier.doi": [
+                    {
+                      "value": "https://doi.org/10.1234/gt1",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.identifier.isbn": [
+                    {
+                      "value": "9786040000012",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ],
+                  "dc.language.iso": [
+                    {
+                      "value": "vi",
+                      "language": null,
+                      "authority": null,
+                      "confidence": -1,
+                      "place": 0
+                    }
+                  ]
+                },
+                "inArchive": true,
+                "discoverable": true,
+                "withdrawn": false,
+                "lastModified": "2026-03-01T10:00:00.654Z",
+                "entityType": null,
+                "type": "item",
+                "_links": {
+                  "self": {
+                    "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000001"
+                  },
+                  "bundles": {
+                    "href": "http://{KHO}/server/api/core/items/00000000-0000-7000-8000-000000000001?embed=bundles/bitstreams"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

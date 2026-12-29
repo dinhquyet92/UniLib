@@ -1,5 +1,5 @@
 export const vi = {
-  nav: { search: 'Tìm tài liệu', login: 'Đăng nhập', logout: 'Đăng xuất', guest: 'Khách', main: 'Chính', switchTo: 'English', switchLabel: 'Chuyển sang tiếng Anh' },
+  nav: { browse: 'Duyệt kho', search: 'Tìm tài liệu', login: 'Đăng nhập', logout: 'Đăng xuất', guest: 'Khách', main: 'Chính', switchTo: 'English', switchLabel: 'Chuyển sang tiếng Anh' },
   home: {
     heading: 'Tìm sách, luận văn và học liệu của trường',
     latest: (library: string) => `Xem tài liệu mới nhất của ${library}`,
@@ -25,7 +25,8 @@ export const vi = {
     sort: 'Sắp xếp',
     relevance: 'Phù hợp nhất',
     newest: 'Mới nhất',
-    simple: 'Tìm kiếm đầy đủ đang tạm gián đoạn. Hiện chỉ tìm theo nhan đề, tác giả, ISBN và chưa dùng được bộ lọc.',
+    more: 'Xem thêm',
+    simple: 'Tìm kiếm đầy đủ đang tạm gián đoạn. Hiện chỉ tìm theo nhan đề, tác giả, ISBN; các bộ lọc (loại, khoa, tác giả, chủ đề, bộ sưu tập, năm, ngôn ngữ) tạm ẩn và chưa áp dụng.',
     loose: 'Không có tài liệu nào khớp đúng từ bạn gõ. Dưới đây là các kết quả gần giống.',
     none: 'Không tìm thấy tài liệu nào. Hãy thử ít từ hơn hoặc kiểm tra lại chính tả',
     clear: 'bỏ hết bộ lọc',
@@ -37,7 +38,7 @@ export const vi = {
     filters: 'Bộ lọc',
     readyNow: 'Chỉ hiện đọc được ngay',
     apply: 'Áp dụng bộ lọc',
-    legend: { kind: 'Loại tài liệu', unit: 'Khoa', period: 'Năm', lang: 'Ngôn ngữ' },
+    legend: { kind: 'Loại tài liệu', unit: 'Khoa', author: 'Tác giả', subject: 'Chủ đề', collection: 'Bộ sưu tập', period: 'Năm', lang: 'Ngôn ngữ' },
     before: (year: number) => `Trước ${year}`,
     matchAt: (page: number, more: number) => `Khớp ở trang ${page}${more > 0 ? ` và ${more} trang khác` : ''}`,
     onShelf: (n: number) => `Còn ${n} bản trên kệ`,

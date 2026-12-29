@@ -34,6 +34,10 @@ export interface SearchPage {
     readonly periods: { key: string; count: number; from?: number; to?: number }[];
     readonly languages: { key: string; count: number }[];
     readonly units?: { key: string; label: string; count: number }[];
+    /** 20 mục đầu theo số lượng, mục đang chọn lên đầu kể cả số 0. key: "a:…"/"n:…" (tác giả), mã chủ đề, mã bộ sưu tập. */
+    readonly authors?: { key: string; label: string; count: number }[];
+    readonly subjects?: { key: string; label: string; count: number }[];
+    readonly collections?: { key: string; label: string; count: number }[];
   } | null;
   readonly results: SearchResult[];
 }

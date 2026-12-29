@@ -56,6 +56,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </a>
             <nav aria-label={t.main}>
               <a href={`/${lang}/tim-kiem`}>{t.search}</a>
+              <a href="/vi/duyet-kho">{t.browse}</a>
               <a href={`/api/lang?to=${otherLang(lang)}&back=${encodeURIComponent(path)}`} lang={otherLang(lang)} hrefLang={otherLang(lang)} aria-label={t.switchLabel}>{t.switchTo}</a>
               {user ? (
               <>

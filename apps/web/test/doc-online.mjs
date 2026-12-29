@@ -118,7 +118,7 @@ export async function docOnline({ hosts: [A, B], slugs, secrets, sql, idp, port,
     await guest.goto(url(A, `/vi/doc/${read.taiLieuSo}`));
     await guest.getByRole('heading', { name: 'Bạn cần đăng nhập để đọc' }).waitFor();
     await guest.goto(url(A, `/vi/tai-lieu/${embargo.instanceId}`));
-    await guest.getByText('Mở từ ngày 01/09/2099').waitFor();
+    await guest.getByText('Mở từ ngày 01/09/2099', { exact: true }).first().waitFor();
     await guest.goto(url(A, `/vi/doc/${embargo.taiLieuSo}`));
     await guest.getByRole('heading', { name: 'Tài liệu này sẽ mở từ ngày 01/09/2099' }).waitFor();
     await shot(guest, 'chua-mo');

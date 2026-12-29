@@ -116,6 +116,10 @@ details { margin-top: 12px; }
 summary { min-height: 44px; padding: 8px 0; color: var(--primary); font-weight: 600; cursor: pointer; }
 .series { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 0 0 18px; padding: 14px 18px 18px; border: 1px solid var(--line); }
 .series legend { padding: 0 6px; }
+.rights { min-width: 0; margin: 0 0 18px; padding: 14px 18px 18px; border: 1px solid var(--line); }
+.rights legend { padding: 0 6px; }
+.rights .hint, .rights label { overflow-wrap: anywhere; }
+.rights input, .rights textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
 .series label { flex: 1 1 140px; margin: 0; }
 .scroll { overflow-x: auto; }
 table { width: 100%; min-width: 760px; border-collapse: collapse; text-align: left; }

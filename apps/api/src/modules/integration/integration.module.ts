@@ -5,6 +5,9 @@ import { AccessModule } from '../access/public.js';
 import { PublicApi, release } from '../openapi/public.js';
 import { CatalogModule } from '../catalog/public.js';
 import { DiscoveryModule } from '../discovery/public.js';
+import { Database } from '../../database/database.js';
+import { Browse } from '../catalog/public/browse.js';
+import { DspaceCollectionsController } from './dspace-collections.controller.js';
 import { DspaceController } from './dspace.controller.js';
 import { OaiController } from './oai.controller.js';
 import { SiteReader } from './site.js';
@@ -45,7 +48,7 @@ class WellKnownController {
         // Hai giao diện này ở tên miền kho, nên kèm địa chỉ đầy đủ.
         ...(site && {
           dspace: { version: '7', path: '/server/api', url: `${site.server}/api` },
-          oai: { version: '2.0', path: '/server/oai/request', url: `${site.server}/oai/request`, metadataPrefixes: ['oai_dc'] },
+          oai: { version: '2.0', path: '/server/oai/request', url: `${site.server}/oai/request`, metadataPrefixes: ['oai_dc', 'oai_openaire'] },
         }),
       },
     };
@@ -54,7 +57,7 @@ class WellKnownController {
 
 @Module({
   imports: [AccessModule, CatalogModule, DiscoveryModule],
-  controllers: [WellKnownController, DspaceController, OaiController],
-  providers: [SiteReader],
+  controllers: [WellKnownController, DspaceController, DspaceCollectionsController, OaiController],
+  providers: [SiteReader, { provide: Browse, inject: [Database], useFactory: (db: Database) => new Browse(db) }],
 })
 export class IntegrationModule {}

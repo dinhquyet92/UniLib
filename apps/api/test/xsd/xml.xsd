@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bản tự viết, chỉ có thuộc tính xml:lang. Chưa kiểm với XSD chính thức (http://www.w3.org/2001/xml.xsd): mạng bị chặn lúc viết, không tải được. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="http://www.w3.org/XML/1998/namespace" xml:lang="en">
+  <xs:attribute name="lang" type="xs:language"/>
+</xs:schema>

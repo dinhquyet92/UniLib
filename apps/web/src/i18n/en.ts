@@ -1,7 +1,7 @@
 import type { Dict } from './vi';
 
 export const en: Dict = {
-  nav: { search: 'Find documents', login: 'Sign in', logout: 'Sign out', guest: 'Guest', main: 'Main', switchTo: 'Tiếng Việt', switchLabel: 'Switch to Vietnamese' },
+  nav: { browse: 'Browse', search: 'Find documents', login: 'Sign in', logout: 'Sign out', guest: 'Guest', main: 'Main', switchTo: 'Tiếng Việt', switchLabel: 'Switch to Vietnamese' },
   home: {
     heading: 'Find books, theses and learning materials of the university',
     latest: (library: string) => `See the newest documents of ${library}`,
@@ -27,7 +27,8 @@ export const en: Dict = {
     sort: 'Sort by',
     relevance: 'Best match',
     newest: 'Newest',
-    simple: 'Full search is temporarily unavailable. Only title, author and ISBN can be searched now, and filters do not work.',
+    more: 'See more',
+    simple: 'Full search is temporarily unavailable. Only title, author and ISBN can be searched now; filters (type, faculty, author, subject, collection, year, language) are hidden and not applied.',
     loose: 'No document matches exactly what you typed. These are the closest results.',
     none: 'No documents found. Try fewer words or check the spelling',
     clear: 'clear all filters',
@@ -39,7 +40,7 @@ export const en: Dict = {
     filters: 'Filters',
     readyNow: 'Readable now only',
     apply: 'Apply filters',
-    legend: { kind: 'Type', unit: 'Faculty', period: 'Year', lang: 'Language' },
+    legend: { kind: 'Type', unit: 'Faculty', author: 'Author', subject: 'Subject', collection: 'Collection', period: 'Year', lang: 'Language' },
     before: (year: number) => `Before ${year}`,
     matchAt: (page: number, more: number) => `Match on page ${page}${more > 0 ? ` and ${more} more` : ''}`,
     onShelf: (n: number) => `${n} on the shelf`,
