@@ -8,6 +8,7 @@ const SLUG = /^[a-z][a-z0-9]{1,20}$/;
 /** Chừa chỗ cho tệp metadata, manifest và để ổ không đầy tới mức hỏng các việc khác. */
 const RESERVE_BYTES = 64 * 1024 * 1024;
 
+/** Thư mục gói xuất hàng loạt (đường dẫn tuyệt đối trên máy chạy worker, quyền 0700, ngoài thư mục web). Không đặt: chưa xuất gói được. */
 export const bulkDir = (env: NodeJS.ProcessEnv = process.env): string | null => env.BULK_DIR?.trim() || null;
 
 /**

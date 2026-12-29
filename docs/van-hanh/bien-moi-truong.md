@@ -10,6 +10,7 @@ Mỗi biến một dòng. "Dịch vụ" là ứng dụng có đọc biến đó 
 | `API_URL` | admin; media-gateway; web; cổng ops (mọi dịch vụ) | `http://127.0.0.1:3001` | Địa chỉ nội bộ của API (ví dụ http://api:3000). Web, admin, media-gateway gọi API qua đây, kèm header Host của trường. Máy thật bắt buộc khai: ảnh Docker từ chối khởi động nếu trỏ về máy này. |
 | `ASSISTANT_PROVIDER` | api, worker | (không) | Nhà cung cấp mô hình cho trợ lý AI (docs/dac-ta/assistant.md). Không đặt: trợ lý chạy chế độ không có mô hình. |
 | `AUTH_FAILURE_KEY` | admin; api, worker; web | (không) | Khoá riêng để hai cổng Next báo đăng nhập hỏng (POST /v1/auth/failures). Không đặt: endpoint đóng. |
+| `BULK_DIR` | api, worker | (không) | Thư mục gói xuất hàng loạt (đường dẫn tuyệt đối trên máy chạy worker, quyền 0700, ngoài thư mục web). Không đặt: chưa xuất gói được. |
 | `CLAMD_HOST` | api, worker; cổng ops (mọi dịch vụ) | `127.0.0.1` | Máy chạy ClamAV (clamd) quét virus tệp nạp vào. Máy thật phải khai (ảnh Docker từ chối nếu trỏ về máy này). |
 | `CLAMD_PORT` | api, worker; cổng ops (mọi dịch vụ) | `3310` | Cổng clamd. |
 | `CSP_MODE` | admin; web | (không) | Chế độ Content-Security-Policy của web và admin: report (mặc định, chỉ báo cáo), enforce (chặn), off. |
