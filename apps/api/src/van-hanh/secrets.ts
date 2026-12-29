@@ -28,6 +28,8 @@ export async function initSecrets(dir: string): Promise<{ file: string; result: 
   else out.push({ file: 'content-cache-<v>.key', result: 'đã có' });
   await make('media-gateway-key', () => randomBytes(24).toString('hex'));
   // Khoá để web và admin báo đăng nhập hỏng cho API (POST /v1/auth/failures); không có thì endpoint đóng và nhật ký thiếu các lần hỏng.
+  // HMAC nhận ra người đã yêu cầu xoá (đợt E2). KHÔNG xoay và phải sao lưu: mất là không còn nhận ra hồ sơ đã xoá, đổi là coi như chưa từng xoá.
+  await make('privacy-key', () => randomBytes(24).toString('hex'));
   await make('auth-failure-key', () => randomBytes(24).toString('hex'));
   return out;
 }

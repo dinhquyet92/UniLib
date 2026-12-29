@@ -33,6 +33,7 @@ Tệp bí mật nằm ở `SECRETS_DIR` (mode 0600). Dịch vụ đọc lúc kh�
 | Bí mật | Cách xoay | Lưu ý |
 |---|---|---|
 | Mật khẩu `unilib_app`, `unilib_worker` | `ALTER ROLE ... PASSWORD` ở PostgreSQL, ghi chuỗi mới vào `db-app-url`, `db-worker-url`, khởi động lại `api`, `worker` | Làm lần lượt từng tài khoản; có khoảng vài giây kết nối lỗi |
+| `privacy-key` | **Không xoay.** Đổi hay mất khoá thì hệ thống không còn nhận ra người đã yêu cầu xoá, nên người đó có thể bị coi như chưa từng xoá | Chỉ thay khi có lệnh của người phụ trách dữ liệu cá nhân; xem mục 4 |
 | `media-gateway-key`, `auth-failure-key` | Tạo giá trị mới (24 byte hex) vào đúng tệp, khởi động lại **cả hai phía** cùng lúc (api với media-gateway; api với web và admin) | Vé phát tệp đang mở bị mất, người đọc phải mở lại |
 | Khoá bọc nội dung `content-kek-<v>.key` | Thêm tệp **phiên bản mới** (`content-kek-2.key`, 32 byte ngẫu nhiên), **giữ tệp cũ** để đọc dữ liệu cũ | Xoá khoá cũ là mất ảnh trang đã bọc bằng nó. Chưa có lệnh bọc lại dữ liệu cũ |
 | `content-cache-<v>.key` | Như trên | Cache mất thì sinh lại được |
@@ -50,7 +51,7 @@ Sao lưu gồm **bốn** thứ, thiếu một là không khôi phục đủ:
 
 1. CSDL PostgreSQL (máy khác): `pg_dump` hoặc pgBackRest ở phía máy PostgreSQL (mẫu `ops/backup/pgbackrest.mau.conf`, **chưa thử**).
 2. SeaweedFS (tệp tài liệu): thư mục dữ liệu của dịch vụ `seaweedfs`; sao chép khi dừng ghi, hoặc dùng bản sao của lớp lưu trữ.
-3. `SECRETS_DIR` (khoá bọc nội dung, chuỗi kết nối): **mất khoá bọc là mất nội dung**. Lưu ở nơi khác máy ảo, có mã hoá.
+3. `SECRETS_DIR` (khoá bọc nội dung, chuỗi kết nối, `privacy-key`): **mất khoá bọc là mất nội dung; mất `privacy-key` là không còn nhận ra hồ sơ đã xoá** (dữ liệu đã xoá không lấy lại được, nhưng người đó có thể bị xử lý như người mới). Lưu ở nơi khác máy ảo, có mã hoá.
 4. `bien.env` và `Caddyfile`.
 
 Khôi phục một trường (xoá nhầm, sai dữ liệu) mà không đụng trường khác:

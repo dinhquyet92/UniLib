@@ -133,11 +133,11 @@ it('Chạy thử (--thu) không ghi gì', async () => {
 
 it('init-secrets không ghi đè khoá đã có, tệp mode 0600', async () => {
   const folder = join(dir, 'chu');
-  expect((await initSecrets(folder)).map((r) => r.result)).toEqual(['đã tạo', 'đã tạo', 'đã tạo', 'đã tạo']);
+  expect((await initSecrets(folder)).map((r) => r.result)).toEqual(['đã tạo', 'đã tạo', 'đã tạo', 'đã tạo', 'đã tạo']);
   const kek = await readFile(join(folder, 'content-kek-1.key'));
   expect(kek).toHaveLength(32);
   expect((await stat(join(folder, 'content-kek-1.key'))).mode & 0o777).toBe(0o600);
-  expect((await initSecrets(folder)).map((r) => r.result)).toEqual(['đã có', 'đã có', 'đã có', 'đã có']);
+  expect((await initSecrets(folder)).map((r) => r.result)).toEqual(['đã có', 'đã có', 'đã có', 'đã có', 'đã có']);
   expect((await readFile(join(folder, 'content-kek-1.key'))).equals(kek)).toBe(true);
 });
 

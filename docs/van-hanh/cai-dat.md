@@ -87,6 +87,7 @@ mkdir -m 700 bi-mat                                        # khoá bọc nội d
 for f in content-kek-1.key content-cache-1.key; do head -c 32 /dev/urandom > bi-mat/$f; done
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/media-gateway-key
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/auth-failure-key    # web và admin báo đăng nhập hỏng cho API
+head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/privacy-key         # nhận ra người đã yêu cầu xoá; KHÔNG xoay, phải sao lưu (runbook mục 4)
 # rồi tạo bi-mat/db-app-url, db-worker-url, pg-ca.pem (xem bien.mau); chmod 600
 cp ops/cai-dat/Caddyfile.mau Caddyfile                     # sửa tên miền
 

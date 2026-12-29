@@ -9,7 +9,7 @@ SECRETS_DIR=./bi-mat
 #   db-app-url     postgres://tai_khoan_api:MAT_KHAU@pg.noi-bo:5432/unilib
 #   db-worker-url  postgres://tai_khoan_worker:MAT_KHAU@pg.noi-bo:5432/unilib
 #DATABASE_TLS=verify
-# và media-gateway-key (chuỗi ngẫu nhiên từ 32 ký tự, `head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'`).
+# và privacy-key (khoá nhận ra người đã yêu cầu xoá dữ liệu: tạo một lần, KHÔNG xoay, sao lưu cùng SECRETS_DIR), media-gateway-key (chuỗi ngẫu nhiên từ 32 ký tự, `head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'`).
 # Tệp CA của PostgreSQL đặt cùng thư mục: pg-ca.pem.
 
 # Kho tệp trên máy này (SeaweedFS một nút). Đặt DATA_DIR vào ổ có nhiều dung lượng.

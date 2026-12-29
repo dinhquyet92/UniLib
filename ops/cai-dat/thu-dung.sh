@@ -32,6 +32,7 @@ printf 'postgres://thu_app:%s@postgres:5432/unilib' "$apw" > "$tmp/bi-mat/db-app
 printf 'postgres://thu_worker:%s@postgres:5432/unilib' "$wpw" > "$tmp/bi-mat/db-worker-url"
 rand 24 > "$tmp/bi-mat/media-gateway-key"
 rand 24 > "$tmp/bi-mat/auth-failure-key"
+rand 24 > "$tmp/bi-mat/privacy-key"
 cat > "$tmp/bien.env" <<ENV
 UNILIB_TAG=dev
 DATABASE_TLS=off
