@@ -53,3 +53,9 @@ SET LOCAL app.tenant_id = '0000000a-0000-0000-0000-000000000000';
 SELECT pg_temp.must_be('API đọc được số đã gom', (SELECT total_requests FROM analytics.item_usage_daily WHERE day = '2026-01-05') = 1);
 INSERT INTO analytics.usage_event (id, at, instance_id, kind, subject_hash, bot) VALUES
   ('81000000-0000-0000-0000-000000000002', '2026-01-05T06:00Z', '81000000-0000-0000-0000-0000000000b1', 'investigation', substr(sha256('ai'), 1, 16), true);
+
+INSERT INTO analytics.sushi_client (name, customer_id, requestor_id, api_key_hash, key_last4) VALUES ('Bên thu thập', 'kho-1', 'ben-1', sha256('khoa'), 'abcd');
+SELECT pg_temp.must_fail('Khoá SUSHI phải là băm 32 byte, không lưu nguyên văn được', $q$
+  INSERT INTO analytics.sushi_client (name, customer_id, requestor_id, api_key_hash, key_last4) VALUES ('x', 'kho-2', 'ben-1', 'khoa-nguyen-van', 'abcd') $q$, '23514');
+SELECT pg_temp.must_fail('Hai bên thu thập không trùng customer_id', $q$
+  INSERT INTO analytics.sushi_client (name, customer_id, requestor_id, api_key_hash, key_last4) VALUES ('x', 'kho-1', 'ben-2', sha256('k2'), 'abcd') $q$, '23505');
