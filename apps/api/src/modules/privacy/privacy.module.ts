@@ -4,6 +4,7 @@ import { Access, CurrentUser, type Principal, RecentAuth } from '../../auth/publ
 import { declareFeature, Features } from '../events/public/features.js';
 import { iamPersonalData } from './iam-source.js';
 import { PersonalData } from './public/source.js';
+import { Incidents } from './incidents.js';
 import { Officer } from './officer.js';
 import { Privacy } from './privacy.js';
 import { PersonalDataRegistry } from './registry.js';
@@ -151,6 +152,66 @@ class OfficerController {
   }
 }
 
+/** Sổ sự cố dữ liệu cá nhân, đồng hồ 72 giờ (mục 3.5). Hệ thống không tự báo cơ quan nhà nước. */
+@Controller('v1/privacy/incidents')
+@Access({ roles: ['privacy_officer'] })
+class IncidentController {
+  constructor(
+    @Inject(Incidents) private readonly incidents: Incidents,
+    @Inject(Features) private readonly features: Features,
+  ) {}
+
+  private async on(): Promise<void> {
+    if (!(await this.features.isOn(FEATURE))) throw new NotFoundException();
+  }
+
+  @Get()
+  async list() {
+    await this.on();
+    return this.incidents.list();
+  }
+
+  @Post()
+  async create(@Body() body: Raw | undefined, @CurrentUser() { person }: Principal) {
+    await this.on();
+    return this.incidents.create(body ?? {}, person!.id);
+  }
+
+  @Get(':id')
+  async detail(@Param('id', ParseUUIDPipe) id: string) {
+    await this.on();
+    return this.incidents.detail(id);
+  }
+
+  @Post(':id/assess')
+  @HttpCode(200)
+  async assess(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() { person }: Principal) {
+    await this.on();
+    return this.incidents.assess(id, body?.version, body ?? {}, person!.id);
+  }
+
+  @Post(':id/approve-no-report')
+  @HttpCode(200)
+  async approve(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() { person }: Principal) {
+    await this.on();
+    return this.incidents.approveNoReport(id, body?.version, person!.id);
+  }
+
+  @Post(':id/reported')
+  @HttpCode(200)
+  async reported(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() { person }: Principal) {
+    await this.on();
+    return this.incidents.reported(id, body?.version, body?.receipt, person!.id);
+  }
+
+  @Post(':id/subjects-notified')
+  @HttpCode(200)
+  async notified(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() { person }: Principal) {
+    await this.on();
+    return this.incidents.subjectsNotified(id, body?.version, person!.id);
+  }
+}
+
 /** Gỡ dấu "đã xoá" khi người đó quay lại học. */
 @Controller('v1/privacy/identities')
 @Access({ roles: ['privacy_officer'] })
@@ -170,9 +231,9 @@ class IdentityController {
 
 @Module({
   imports: [DiscoveryModule],
-  controllers: [MyDataController, OfficerController, IdentityController],
+  controllers: [MyDataController, OfficerController, IdentityController, IncidentController],
   providers: [
-    Privacy, Officer, PersonalDataRegistry, iamPersonalData,
+    Privacy, Officer, Incidents, PersonalDataRegistry, iamPersonalData,
     declareFeature(FEATURE, 'Dữ liệu của tôi', 'Bạn đọc xem, tải về, đổi lựa chọn đồng ý và gửi yêu cầu sửa, xoá dữ liệu cá nhân của mình. Cần pháp chế của trường duyệt câu chữ trước khi bật.'),
   ],
   exports: [Privacy, PersonalDataRegistry],
