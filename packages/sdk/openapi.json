@@ -1292,6 +1292,106 @@
         }
       }
     },
+    "vn.edu.unilib.invoice.approved.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_invoice_approved_v1",
+        "security": [],
+        "summary": "Hoá đơn mua đã duyệt",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.invoice.approved.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.invoice.paid.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_invoice_paid_v1",
+        "security": [],
+        "summary": "Hoá đơn mua đã thanh toán",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.invoice.paid.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
     "vn.edu.unilib.loan.created.v1": {
       "post": {
         "operationId": "webhook_vn_edu_unilib_loan_created_v1",
