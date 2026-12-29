@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, HttpException, Inject, Injectabl
 import type { Principal } from '../../auth/public.js';
 import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { requestIp } from '../../http/request-context.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
 import { DeskCatalog, actorOf, audit, invalid } from '../catalog/public.js';
 import { Features } from '../events/public/features.js';
@@ -40,6 +41,7 @@ export const MESSAGES: Record<Refusal, string> = {
   not_open: 'Lượt mượn hoặc đặt trước này đã đóng',
   not_blocked: 'Lượt mượn này không bị chặn, hãy quét lại để cho mượn',
   self_approval: 'Không tự duyệt yêu cầu của chính mình, hãy nhờ quản lý khác',
+  card_blocked: 'Thẻ đang bị chặn, hãy gặp thủ thư ở quầy',
 };
 
 export const refuse = (code: Refusal, status = 409, message = MESSAGES[code]) => new HttpException({ code, message }, status);
@@ -118,8 +120,8 @@ const record = (tx: Tx, hand: Hand, action: string, resource: string, detail: ob
   hand.personId !== null
     ? audit(tx, hand.personId, action, resource, detail)
     : tx.query(sql`
-        INSERT INTO platform.audit_log (actor_kind, action, resource, detail)
-        VALUES ('client', ${action}, ${resource}, ${JSON.stringify({ ...detail, client: hand.client })})`);
+        INSERT INTO platform.audit_log (actor_kind, action, resource, ip, detail)
+        VALUES ('client', ${action}, ${resource}, ${requestIp()}, ${JSON.stringify({ ...detail, client: hand.client })})`);
 
 @Injectable()
 export class Desk {
@@ -155,12 +157,14 @@ export class Desk {
       const rules = await this.rules(tx);
       const loans = await this.openLoans(tx, personId);
       const balance = await this.balance(tx, personId);
-      const blocks = this.blocks(person, affiliations, loans, balance, rules);
+      const cardBlock = await this.cardBlockOf(tx, personId);
+      const blocks = this.blocks(person, affiliations, loans, balance, rules, cardBlock !== null);
       return {
         person: { id: person.id, fullName: person.fullName, code: person.externalId, email: person.email, status: person.status },
         affiliations,
         balance,
         blocks: blocks.map((code) => ({ code, message: MESSAGES[code] })),
+        cardBlock,
         loans: await Promise.all(loans.map(async (loan) => ({ ...(await this.loanView(tx, loan)) }))),
         holds: await this.holdsOf(tx, personId),
         ledger: await this.ledger(tx, personId),
@@ -340,7 +344,7 @@ export class Desk {
     const rules = await this.rules(tx);
     const loans = await this.openLoans(tx, person.id);
     const balance = await this.balance(tx, person.id);
-    const block = this.blocks(person, affiliations, loans, balance, rules).find((code) => !waived.has(code));
+    const block = this.blocks(person, affiliations, loans, balance, rules, (await this.cardBlockOf(tx, person.id)) !== null).find((code) => !waived.has(code));
     if (block) return decided(block);
     const rule = pickRule(rules, { libraryId, affiliations, loanType: item.loanType });
     if (!rule) return decided('no_rule');
@@ -356,8 +360,9 @@ export class Desk {
   }
 
   /** Các lý do chặn chung của bạn đọc. Mức nợ cho phép lấy theo luật của sách thường ở mọi cơ sở. */
-  private blocks(person: Person, affiliations: string[], loans: Loan[], balance: number, rules: Rule[]): Refusal[] {
+  private blocks(person: Person, affiliations: string[], loans: Loan[], balance: number, rules: Rule[], cardBlocked = false): Refusal[] {
     const out: Refusal[] = [];
+    if (cardBlocked) out.push('card_blocked');
     if (person.status !== 'active') out.push('patron_inactive');
     if (!affiliations.length) out.push('no_affiliation');
     const general = rules.filter((rule) => rule.libraryId === null);
@@ -365,6 +370,57 @@ export class Desk {
     if (balance > limit) out.push('has_debt');
     if (loans.some((loan) => loan.overdue)) out.push('has_overdue');
     return out;
+  }
+
+  // ------------------------------------------------------------------ chặn thẻ
+  /** Dòng chặn thẻ chưa gỡ của bạn đọc, null nếu không bị chặn. */
+  private async cardBlockOf(tx: Tx, personId: string) {
+    const [row] = await tx.query<{ id: string; reason: string; retained: boolean; at: string; library: string | null; byMachine: boolean }>(sql`
+      SELECT b.id, b.reason, b.card_retained AS retained, b.created_at AS at, l.code AS library, b.client_id IS NOT NULL AS "byMachine"
+        FROM circulation.card_block b LEFT JOIN iam.library l ON (l.tenant_id, l.id) = (b.tenant_id, b.library_id)
+       WHERE b.person_id = ${personId} AND b.released_at IS NULL`);
+    return row ?? null;
+  }
+
+  /**
+   * Chặn thẻ do trạm báo (SIP2 lệnh 01) hoặc thủ thư. Báo lần hai khi đang chặn là lặp lại, không thêm dòng. Chặn mượn, gia hạn,
+   * đặt trước; chỉ thủ thư gỡ được (`releaseCard`).
+   */
+  blockCard(personId: string, actor: CirculationActor, input: { reason: string; retained: boolean }) {
+    const hand = handOf(actor);
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      await lockPerson(tx, person.id);
+      const machine = actor.kind === 'machine';
+      const [fresh] = await tx.query<{ id: string }>(sql`
+        INSERT INTO circulation.card_block (person_id, library_id, client_id, card_retained, reason)
+        VALUES (${person.id}, ${machine ? actor.libraryId : null}, ${machine ? await this.machineId(tx, actor.clientId) : null}, ${input.retained}, ${input.reason})
+        ON CONFLICT (tenant_id, person_id) WHERE released_at IS NULL DO NOTHING RETURNING id`);
+      if (fresh) await record(tx, hand, 'circulation.card.block', `person:${person.id}`, { reason: input.reason, retained: input.retained });
+      return { already: !fresh };
+    });
+  }
+
+  /** Thủ thư gỡ chặn ở quầy, bắt buộc ghi lý do. */
+  releaseCard(personId: string, reasonRaw: unknown, user: Principal) {
+    const reason = typeof reasonRaw === 'string' ? reasonRaw.normalize('NFC').trim() : '';
+    if (!reason || reason.length > 255 || /\p{C}/u.test(reason)) throw invalid({ reason: 'Hãy ghi lý do gỡ chặn (tối đa 255 ký tự)' });
+    const actor = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const person = await this.person(tx, personId);
+      await lockPerson(tx, person.id);
+      const [done] = await tx.query<{ id: string }>(sql`
+        UPDATE circulation.card_block SET released_at = now(), released_by = ${actor}, release_reason = ${reason}
+         WHERE person_id = ${person.id} AND released_at IS NULL RETURNING id`);
+      if (!done) throw refuse('not_blocked', 409, 'Thẻ này không bị chặn');
+      await audit(tx, actor, 'circulation.card.release', `person:${person.id}`, { reason });
+      return { released: true };
+    });
+  }
+
+  private async machineId(tx: Tx, clientId: string): Promise<string | null> {
+    const [row] = await tx.query<{ id: string }>(sql`SELECT id FROM iam.machine_client WHERE client_id = ${clientId}`);
+    return row?.id ?? null;
   }
 
   // ------------------------------------------------------------------ trả
@@ -449,6 +505,7 @@ export class Desk {
   private async whyNotRenew(tx: Tx, loan: Loan): Promise<Refusal | null> {
     const person = await this.person(tx, loan.personId);
     if (person.status !== 'active') return 'patron_inactive';
+    if (await this.cardBlockOf(tx, loan.personId)) return 'card_blocked';
     if (loan.overdue) return 'overdue';
     if (loan.renewals >= loan.rule.maxRenewals) return 'no_renewals_left';
     if ((await this.balance(tx, loan.personId)) > loan.rule.maxDebt) return 'has_debt';
@@ -503,6 +560,7 @@ export class Desk {
     return this.db.transaction(async (tx) => {
       const person = await this.person(tx, personId);
       if (person.status !== 'active') throw refuse('patron_inactive');
+      if (await this.cardBlockOf(tx, personId)) throw refuse('card_blocked');
       const [instance] = await tx.query<{ visibility: string }>(sql`SELECT visibility FROM catalog.instance WHERE id = ${instanceId}`);
       if (!instance || (publicOnly && instance.visibility !== 'public')) throw new NotFoundException();
       await lockPerson(tx, personId);

@@ -13,6 +13,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     valkeyUrl: env.VALKEY_URL || null,
     /** Khoá băm IP và mã người trước khi vào Valkey. Đặt giá trị riêng ở máy thật. */
     rateLimitSalt: env.RATE_LIMIT_SALT || 'unilib-rate-limit',
+    /** on: thao tác nhạy cảm đòi đăng nhập lại trong 15 phút (claim auth_time). Bật sau khi xác minh WSO2 đưa claim này vào access token. */
+    stepUp: env.STEP_UP === 'on',
+    /** Khoá riêng để hai cổng Next báo đăng nhập hỏng (POST /v1/auth/failures). Không đặt: endpoint đóng. */
+    authFailureKey: secret('AUTH_FAILURE_KEY', env.AUTH_FAILURE_KEY),
     /** Bật khi Caddy không đặt Strict-Transport-Security (docs/dac-ta/api-cong-khai.md, mục 3.8). */
     hsts: env.HSTS === 'on',
     /** Không đặt: tìm kiếm chạy ở chế độ đơn giản trên PostgreSQL. */

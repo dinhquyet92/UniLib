@@ -24,6 +24,8 @@ export interface AuthHandlersOptions {
   readonly tenantOf: (host: string) => Promise<AuthTenant | null>;
   /** Báo cho API nối tài khoản với hồ sơ của trường. Lỗi thì không mở phiên. */
   readonly link: (host: string, tokens: { accessToken: string; idToken: string }) => Promise<LinkResult>;
+  /** Báo đăng nhập hỏng để API ghi nhật ký (không kèm tên đăng nhập). Lỗi ở đây bị bỏ qua, không làm chậm hay hỏng trang đăng nhập. */
+  readonly onFailure?: (host: string, reason: string) => Promise<void>;
   /** Chỉ cho máy phát triển và bài thử: chạy qua http, cookie không có Secure. */
   readonly insecure?: boolean;
 }
@@ -79,13 +81,23 @@ export class AuthHandlers {
     return redirect(url.href, [this.cookie('login', id, LOGIN_TTL)]);
   }
 
+  private report(host: string, reason: string): void {
+    const { onFailure } = this.options;
+    if (!onFailure) return;
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, 2000).unref());
+    void Promise.race([onFailure(host, reason), timeout]).catch(() => undefined);
+  }
+
   /** GET /api/auth/callback */
   async callback(request: Request): Promise<Response> {
     const site = await this.site(request);
     if (!site) return notFound();
     const { origin, host, tenant } = site;
     const clear = this.cookie('login', '', 0);
-    const fail = (reason: string) => redirect(`${origin}/?dang-nhap=${reason}`, [clear]);
+    const fail = (reason: string) => {
+      this.report(host, reason);
+      return redirect(`${origin}/?dang-nhap=${reason}`, [clear]);
+    };
 
     const loginId = this.readCookie(request, 'login');
     const raw = loginId && (await this.options.store.take(this.loginKey(tenant, loginId)));

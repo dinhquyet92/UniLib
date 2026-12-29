@@ -2,7 +2,7 @@ import { verify } from 'node:crypto';
 import { connect } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checksum } from '../src/protocol.js';
-import { harness } from './helpers.js';
+import { harness, SESSION } from './helpers.js';
 
 let h: Awaited<ReturnType<typeof harness>>;
 const start = async (options?: Parameters<typeof harness>[0]) => (h = await harness(options));
@@ -262,7 +262,7 @@ describe('gọi API', () => {
     expect(out.fields.AF).toBe('Không nối được máy chủ thư viện, hãy mang sách ra quầy');
     const tries = h.calls.filter((call) => call.path === 'checkout');
     expect(tries).toHaveLength(2);
-    expect(tries[0]!.body.key).toBe(tries[1]!.body.key);
+    expect(tries[0]!.body.fingerprint).toBe(tries[1]!.body.fingerprint);
     expect((await station.send('9900802.00')).raw[2]).toBe('N');
     h.answers.session = () => [200, { library: { id: 'l1', code: 'CS1', name: 'TT' } }];
     expect((await station.send('9900802.00')).raw[2]).toBe('Y');
@@ -275,20 +275,21 @@ describe('gọi API', () => {
     expect((await (await h.station()).renew('SV1', 'B1')).ok).toBe(true);
     const tries = h.calls.filter((call) => call.path === 'renew');
     expect(tries).toHaveLength(2);
-    expect(tries[0]!.body.key).toBe(tries[1]!.body.key);
+    expect(tries[0]!.body.fingerprint).toBe(tries[1]!.body.fingerprint);
   });
 
-  it('gửi lại tin dùng lại khoá; thao tác khác trên cuốn đó thì khoá mới', async () => {
+  it('dấu vân tay chỉ đổi khi nội dung tin đổi; cầu nối không giữ sổ nào', async () => {
     await start();
     const station = await h.station();
-    const checkin = `09N${DATE}${DATE}AP|AO|ABB1|AC|`;
+    const again = CHECKOUT.replace('ABB1', 'ABB2');
     await station.send(CHECKOUT);
     await station.send(CHECKOUT);
-    await station.send(checkin);
-    await station.send(CHECKOUT);
-    const [first, again, , later] = h.calls.slice(1).map((call) => call.body.key as string);
-    expect(again).toBe(first);
-    expect(later).not.toBe(first);
+    await station.send(again);
+    const [first, repeated, other] = h.calls.slice(1).map((call) => call.body.fingerprint as string);
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    expect(repeated).toBe(first);
+    expect(other).not.toBe(first);
+    expect(h.calls.every((call) => call.body?.key === undefined)).toBe(true);
   });
 
   it('API trả 401 thì xin token mới một lần', async () => {
@@ -324,5 +325,68 @@ describe('gọi API', () => {
     await start({ secretAuth: true });
     await h.station();
     expect(h.tokens[0]!.headers.authorization).toBe(`Basic ${Buffer.from('client-1:bi-mat').toString('base64')}`);
+  });
+});
+
+describe('lệnh tuỳ chọn: 01 chặn thẻ, 37 thu phí', () => {
+  const enable = (...commands: string[]) => { h.answers.session = () => [200, { ...SESSION, commands }]; };
+
+  it('tắt mặc định: cờ BX là N và lệnh bị bỏ qua; bật theo trạm thì cờ thành Y', async () => {
+    await start();
+    const off = await h.station();
+    expect((await off.send('9900802.00')).raw).toContain('BXYYYNYYYYYNYNNNYN|');
+    off.close();
+    enable('01', '37');
+    const on = await h.station();
+    expect((await on.send('9900802.00')).raw).toContain('BXYYYYYYYYYYYNNNYN|');
+    enable('37');
+    const some = await h.station();
+    expect((await some.send('9900802.00')).raw).toContain('BXYYYNYYYYYYYNNNYN|');
+  });
+
+  it('01: gọi API chặn thẻ rồi trả 24 kèm lời nhắn khi hỏng', async () => {
+    await start();
+    enable('01');
+    const station = await h.station();
+    h.answers['patrons/lookup'] = (b) => [200, { code: b.code, name: 'Đức', blocks: [{ code: 'card_blocked', message: 'Thẻ đang bị chặn' }], openLoans: 0, overdueLoans: 0, holdsReady: 0, holdsWaiting: 0, balance: 0 }];
+    const out = await station.block('SV1', true);
+    expect(out.code).toBe('24');
+    expect(out.raw.slice(2, 16)).toBe('YY Y          ');
+    expect(out.fields).toMatchObject({ AA: 'SV1', AF: 'Thẻ đang bị chặn' });
+    expect(h.calls.find((call) => call.path === 'patrons/block')?.body).toEqual({ patron: 'SV1', retained: true });
+    h.answers['patrons/block'] = () => [409, { code: 'command_off', message: 'Trạm này chưa được bật lệnh này' }];
+    expect((await station.block('SV1')).fields.AF).toBe('Trạm này chưa được bật lệnh này');
+  });
+
+  it('37: chỉ VND, số nguyên dương, cần BK; kết quả 38', async () => {
+    await start();
+    enable('37');
+    const station = await h.station();
+    const ok = await station.feePaid('SV1', '15000', 'GD-1');
+    expect(ok.code).toBe('38');
+    expect(ok.ok).toBe(true);
+    expect(h.calls.find((call) => call.path === 'fees/paid')?.body).toEqual({ patron: 'SV1', amount: 15000, currency: 'VND', reference: 'GD-1' });
+    const before = h.calls.length;
+    for (const [amount, ref, currency] of [['15000.50', 'GD', 'VND'], ['0', 'GD', 'VND'], ['abc', 'GD', 'VND'], ['1000', '', 'VND'], ['1000', 'GD', 'USD']] as const) {
+      const bad = await station.feePaid('SV1', amount, ref, currency);
+      expect(bad.ok).toBe(false);
+      expect(bad.fields.AF).toBeTruthy();
+    }
+    expect(h.calls).toHaveLength(before); // không gọi API với dữ liệu sai
+    h.answers['fees/paid'] = () => [422, { code: 'over_balance', message: 'Số tiền lớn hơn số nợ' }];
+    const over = await station.feePaid('SV1', '99999999', 'GD-2');
+    expect([over.ok, over.fields.AF]).toEqual([false, 'Số tiền lớn hơn số nợ']);
+  });
+
+  it('lệnh chưa bật thì không gọi API', async () => {
+    await start();
+    const c = await raw();
+    c.socket.write(`${sealed('9300CNtram1|COmat-khau|')}\r\n`);
+    expect(await c.next()).toBe(sealed('941'));
+    c.socket.write(`${sealed(`01N${DATE}AO|AL|AASV1|AC|`)}\r`);
+    c.socket.write(`${sealed(`37${DATE}0100VNDAO|AASV1|BV1000|BKX|`)}\r`);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(paths()).toEqual(['session']); // bị bỏ qua, không trả lời
+    c.socket.destroy();
   });
 });

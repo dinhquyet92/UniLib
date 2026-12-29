@@ -219,3 +219,112 @@ describe('Trạm', () => {
     expect(rows).toEqual([{ actor_kind: 'client', detail: { client: 'machine:tram-1' } }]);
   });
 });
+
+describe('Lệnh SIP2 tuỳ chọn: chặn thẻ (01) và thu phí (37)', () => {
+  const stationId = async (clientId: string) => (await call('/v1/self-service/stations', manager)).body.stations.find((s: { clientId: string }) => s.clientId === clientId).id as string;
+  const enable = async (clientId: string, sipCommands: string[]) => call(`/v1/self-service/stations/${await stationId(clientId)}`, manager, { sipCommands }, { method: 'PUT' });
+
+  it('Tắt mặc định theo trạm; bật là do quản lý, và chỉ nhận lệnh có hỗ trợ', async () => {
+    const person = await reader();
+    expect((await kiosk('session')).body.commands).toEqual([]);
+    for (const [path, body] of [['patrons/block', { patron: person.code }], ['fees/paid', { patron: person.code, amount: 1000, currency: 'VND', reference: 'x' }]] as const) {
+      const reply = await kiosk(path, body);
+      expect(reply.status).toBe(409);
+      expect(reply.body.code).toBe('command_off');
+    }
+    expect((await enable('tram-1', ['15'])).status).toBe(422); // 15 chờ tài liệu của hãng máy
+    expect((await enable('tram-1', ['37', '01', '01'])).status).toBe(200);
+    expect((await kiosk('session')).body.commands).toEqual(['01', '37']);
+    expect((await call('/v1/self-service/stations', manager)).body.stations.find((s: { clientId: string }) => s.clientId === 'tram-1').sipCommands).toEqual(['01', '37']);
+    expect((await kiosk('session', undefined, 'tram-2')).body.commands).toEqual([]); // trạm khác không đổi
+    await enable('tram-1', []);
+    expect((await kiosk('session')).body.commands).toEqual([]);
+  });
+
+  it('01 chặn mượn, gia hạn, đặt trước; báo lần hai là lặp lại; chỉ thủ thư gỡ, bắt buộc lý do', async () => {
+    await enable('tram-1', ['01']);
+    const person = await reader();
+    const first = await book();
+    expect((await lend(person.code, first.barcode)).status).toBe(200);
+    const blocked = await kiosk('patrons/block', { patron: person.code, retained: true });
+    expect(blocked.body).toEqual({ already: false });
+    expect((await kiosk('patrons/block', { patron: person.code })).body).toEqual({ already: true });
+    expect((await kiosk('patrons/lookup', { code: person.code })).body.blocks).toEqual([{ code: 'card_blocked', message: expect.any(String) }]);
+
+    const refused = await lend(person.code, (await book()).barcode);
+    expect([refused.status, refused.body.code]).toEqual([409, 'card_blocked']);
+    const renew = await kiosk('renew', { patron: person.code, barcode: first.barcode, key: randomUUID() });
+    expect([renew.status, renew.body.code]).toEqual([409, 'card_blocked']);
+
+    const rows = (await admin.query(`SELECT action, ip FROM platform.audit_log WHERE tenant_id = $1 AND action LIKE 'circulation.card.%'`, [a.id])).rows;
+    expect(rows.filter((row) => row.action === 'circulation.card.block')).toHaveLength(1);
+
+    expect((await call(`/v1/circulation/patrons/${person.id}/card-block/release`, desk, {})).status).toBe(422);
+    expect((await call(`/v1/circulation/patrons/${person.id}/card-block/release`, desk, { reason: 'Bạn đọc đã xuất trình thẻ' })).body).toEqual({ released: true });
+    expect((await call(`/v1/circulation/patrons/${person.id}/card-block/release`, desk, { reason: 'Lần hai' })).status).toBe(409);
+    expect((await lend(person.code, (await book()).barcode)).status).toBe(200);
+    expect((await kiosk('patrons/block', { patron: person.code })).body).toEqual({ already: false }); // chặn lại được sau khi đã gỡ
+    await enable('tram-1', []);
+  });
+
+  it('37 chỉ nhận VND, số nguyên dương, có mã giao dịch; không quá số nợ; gửi lại không ghi hai lần', async () => {
+    await enable('tram-1', ['37']);
+    const person = await reader();
+    await admin.query(`INSERT INTO circulation.ledger (tenant_id, person_id, kind, amount) VALUES ($1, $2, 'fine', 9000)`, [a.id, person.id]);
+    const pay = (extra: object) => kiosk('fees/paid', { patron: person.code, amount: 4000, currency: 'VND', reference: 'TXN-1', ...extra });
+    expect((await pay({ currency: 'USD' })).status).toBe(422);
+    expect((await pay({ amount: 10.5 })).status).toBe(422);
+    expect((await pay({ amount: -5 })).status).toBe(422);
+    expect((await pay({ reference: undefined })).status).toBe(422);
+    const over = await pay({ amount: 9001, reference: 'TXN-2' });
+    expect([over.status, over.body.code]).toEqual([422, 'over_balance']);
+    expect((await pay({})).body).toEqual({ accepted: true, already: false, balance: 5000 });
+    expect((await pay({})).body).toEqual({ accepted: true, already: true, balance: 5000 });
+    const long = 'T'.repeat(150);
+    expect((await pay({ amount: 1000, reference: long })).body.balance).toBe(4000);
+    const { rows } = await admin.query(`SELECT external_ref FROM circulation.ledger WHERE person_id = $1 AND kind = 'payment' ORDER BY created_at`, [person.id]);
+    expect(rows.map((row) => row.external_ref[0] + row.external_ref.length)).toEqual(['s9', 's64']);
+    await enable('tram-1', []);
+  });
+});
+
+describe('Dấu vân tay thay khoá idempotency', () => {
+  const FP = (n: string) => n.padEnd(64, '0');
+
+  it('cùng dấu vân tay cùng khoá: gửi lại (kể cả sau khi cầu nối khởi động lại) không mượn hai lần; thao tác khác thì đổi khoá', async () => {
+    const person = await reader();
+    const item = await book();
+    const body = { patron: person.code, barcode: item.barcode, fingerprint: FP('a') };
+    const first = await kiosk('checkout', body);
+    expect(first.status).toBe(200);
+    expect(first.body.already).toBe(false);
+    expect((await kiosk('checkout', body)).body).toEqual(first.body); // cùng khoá: nhận lại đúng kết quả cũ
+    const keyOf = async () => (await admin.query(`SELECT key, fingerprint FROM circulation.kiosk_operation WHERE tenant_id = $1 AND barcode = $2`, [a.id, item.barcode])).rows[0];
+    const k1 = await keyOf();
+    await kiosk('checkout', body);
+    expect(await keyOf()).toEqual(k1);
+    // Thao tác khác trên cuốn đó (trả sách): khoá đổi.
+    expect((await kiosk('checkin', { barcode: item.barcode, fingerprint: FP('b') })).status).toBe(200);
+    const k2 = await keyOf();
+    expect(k2.key).not.toBe(k1.key);
+    // Mượn lại bằng đúng tin cũ (đồng hồ thiết bị đứng yên): không nhận lại kết quả cũ.
+    const again = await kiosk('checkout', body);
+    expect(again.status).toBe(200);
+    expect(again.body.already).toBe(false);
+    expect((await keyOf()).key).not.toBe(k2.key);
+  });
+
+  it('quá 10 phút thì dùng khoá mới; dấu vân tay sai dạng bị từ chối; vẫn nhận `key` của cầu nối cũ', async () => {
+    const person = await reader();
+    const item = await book();
+    const body = { patron: person.code, barcode: item.barcode, fingerprint: FP('c') };
+    expect((await kiosk('checkout', body)).status).toBe(200);
+    const before = (await admin.query(`SELECT key FROM circulation.kiosk_operation WHERE tenant_id = $1 AND barcode = $2`, [a.id, item.barcode])).rows[0].key;
+    await admin.query(`UPDATE circulation.kiosk_operation SET at = now() - interval '11 minutes' WHERE tenant_id = $1 AND barcode = $2`, [a.id, item.barcode]);
+    await kiosk('checkout', body);
+    expect((await admin.query(`SELECT key FROM circulation.kiosk_operation WHERE tenant_id = $1 AND barcode = $2`, [a.id, item.barcode])).rows[0].key).not.toBe(before);
+    expect((await kiosk('checkout', { ...body, fingerprint: 'khong-hop-le' })).status).toBe(422);
+    expect((await kiosk('checkout', { patron: person.code, barcode: item.barcode, key: randomUUID() })).status).toBe(200);
+    expect((await kiosk('checkout', { patron: person.code, barcode: item.barcode })).status).toBe(422); // thiếu cả hai
+  });
+});
