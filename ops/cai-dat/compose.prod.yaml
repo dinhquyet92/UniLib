@@ -82,7 +82,7 @@ services:
       CLAMD_HOST: clamav
       # Bộ xử lý tệp cách ly (OCR, làm sạch PDF) chạy bằng `docker run` từ worker nên cần quyền gọi docker.
       # Gắn docker.sock vào container là quyền root trên máy: vì thế mặc định TẮT (tệp có mã chạy bị từ chối,
-      # tệp quét không có lớp chữ). Muốn bật: chạy worker ngoài container (xem README.md mục "Bộ xử lý tệp").
+      # tệp quét không có lớp chữ). Muốn bật: ops/cai-dat/ocr/bat-ocr.sh cai (worker chạy ngoài container, docs/van-hanh/cai-dat.md mục 8).
       FILE_PROCESSOR_IMAGE: ${FILE_PROCESSOR_IMAGE:-}
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${WORKER_HEAP_MB:-320}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]

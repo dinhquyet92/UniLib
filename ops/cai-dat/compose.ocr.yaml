@@ -1,0 +1,14 @@
+# Chồng lên compose.prod.yaml khi bật OCR: worker chạy THẲNG trên máy ảo (systemd, Podman không root), không trong container,
+# nên container `worker` không khởi động nữa và các dịch vụ nó cần mở cổng trên 127.0.0.1 (chỉ máy này nối được).
+# Không dùng thẳng: chạy `ops/cai-dat/ocr/bat-ocr.sh cai`, nó gọi compose với tệp này. Tắt: `bat-ocr.sh tat`.
+services:
+  worker:
+    profiles: ["worker-trong-container"]   # không bật trừ khi gọi --profile worker-trong-container
+  seaweedfs:
+    ports: ["127.0.0.1:8333:8333"]
+  clamav:
+    ports: ["127.0.0.1:3310:3310"]
+  valkey:
+    ports: ["127.0.0.1:6379:6379"]
+  opensearch:
+    ports: ["127.0.0.1:9200:9200"]
