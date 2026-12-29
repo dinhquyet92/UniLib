@@ -138,6 +138,12 @@ CREATE TRIGGER loan_not_lent_out BEFORE INSERT ON circulation.loan
 -- viện của cơ sở đó thấy. Yêu cầu cho mượn không có bạn đọc nào, và quầy phải thấy thì trigger loan_not_lent_out mới chặn được.
 CREATE POLICY owner_only ON ill.request
   USING (person_id = nullif(current_setting('app.person_id', true), '')::uuid);
+-- Bạn đọc xoá dữ liệu của mình: được bỏ liên kết và đánh dấu đã ẩn danh, không được sửa gì khác thành NULL.
+-- UPDATE đòi cả dòng mới phải qua chính sách đọc, nên dòng đã ẩn danh (không còn người nào) phải đọc được.
+CREATE POLICY anonymised_read ON ill.request FOR SELECT USING (person_id IS NULL AND anonymized_at IS NOT NULL);
+CREATE POLICY anonymise_own ON ill.request FOR UPDATE
+  USING (person_id = nullif(current_setting('app.person_id', true), '')::uuid)
+  WITH CHECK (person_id IS NULL AND anonymized_at IS NOT NULL);
 CREATE POLICY lender_read ON ill.request FOR SELECT USING (role = 'lender');
 CREATE POLICY librarian ON ill.request
   USING (EXISTS (SELECT FROM iam.role_grant g
