@@ -13,3 +13,12 @@ export async function instanceEvent(tx: Tx, what: 'published' | 'updated' | 'wit
       FROM catalog.instance
      WHERE id = ${instanceId} AND (${what} <> 'updated' OR visibility = 'public')`);
 }
+
+/** Như instanceEvent 'updated', cho nhiều biểu ghi một lúc: thao tác hàng loạt không ghi từng dòng một. */
+export async function instancesUpdated(tx: Tx, instanceIds: readonly string[]): Promise<void> {
+  if (instanceIds.length === 0) return;
+  await tx.query(sql`
+    INSERT INTO platform.outbox (type, subject, data)
+    SELECT 'vn.edu.unilib.instance.updated.v1', 'instances/' || id, jsonb_build_object('instanceId', id)
+      FROM catalog.instance WHERE id = ANY (${instanceIds}::uuid[]) AND visibility = 'public' ORDER BY id`);
+}

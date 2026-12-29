@@ -3,6 +3,7 @@ import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { Features } from '../events/public/features.js';
 import { declareWebhookEvent } from '../events/public/webhooks.js';
+import { ErmModule } from './erm.module.js';
 import { Eresources } from './eresources.js';
 
 type Raw = Record<string, unknown>;
@@ -47,6 +48,7 @@ class EresourceController {
 
 /** Cơ sở dữ liệu mua (docs/dac-ta/eresource.md). */
 @Module({
+  imports: [ErmModule],
   controllers: [EresourceController],
   providers: [
     declareWebhookEvent('vn.edu.unilib.eresource.expiring.v1', 'Cơ sở dữ liệu sắp hết hạn'),

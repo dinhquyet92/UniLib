@@ -976,6 +976,7 @@ function translate(error: unknown): never {
   const code = (error as { code?: string; constraint?: string }).code;
   if (code === 'UL201') throw refuse('held_for_other');
   if (code === 'UL204' || code === 'UL205') throw refuse('not_loanable', 409, IN_TRANSIT);
+  if (code === 'UL206') throw refuse('not_loanable', 409, 'Cuốn này đang cho thư viện khác mượn (liên thư viện)'); // docs/database/schema/44-ill.sql
   const constraint = (error as { constraint?: string }).constraint;
   if (code === '23505' && constraint === 'one_open_loan_per_item') throw refuse('already_on_loan');
   // Hai người cùng gửi một mã giao dịch cho hai bạn đọc khác nhau.

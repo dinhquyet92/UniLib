@@ -1,0 +1,9 @@
+/* Liên thư viện của tôi (docs/dac-ta/ill-nhan-authority.md, mục 4). */
+.ill-form { display: grid; justify-items: start; gap: var(--s2); max-width: 640px; margin-top: var(--s4); }
+.ill-form label { font-weight: 600; }
+.ill-form input, .ill-form select, .ill-form textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; }
+.ill-form textarea { resize: vertical; }
+.ill-form button { margin-top: var(--s2); }
+.ill-new > summary { list-style: none; }
+.ill-new > summary::-webkit-details-marker { display: none; }
+.ill-note { white-space: pre-line; }

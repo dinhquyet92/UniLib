@@ -1211,6 +1211,56 @@
         }
       }
     },
+    "vn.edu.unilib.eresource.cancel_by.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_eresource_cancel_by_v1",
+        "security": [],
+        "summary": "Thoả thuận CSDL sắp tới hạn báo huỷ",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.eresource.cancel_by.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
     "vn.edu.unilib.eresource.expiring.v1": {
       "post": {
         "operationId": "webhook_vn_edu_unilib_eresource_expiring_v1",
@@ -1237,6 +1287,56 @@
                   },
                   "type": {
                     "const": "vn.edu.unilib.eresource.expiring.v1"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "time": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Đã nhận"
+          }
+        }
+      }
+    },
+    "vn.edu.unilib.eresource.licence_expiring.v1": {
+      "post": {
+        "operationId": "webhook_vn_edu_unilib_eresource_licence_expiring_v1",
+        "security": [],
+        "summary": "Hợp đồng CSDL sắp hết hạn",
+        "description": "UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.",
+        "requestBody": {
+          "content": {
+            "application/cloudevents+json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "specversion",
+                  "id",
+                  "type",
+                  "source"
+                ],
+                "properties": {
+                  "specversion": {
+                    "const": "1.0"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "vn.edu.unilib.eresource.licence_expiring.v1"
                   },
                   "source": {
                     "type": "string"

@@ -1,0 +1,17 @@
+/* Liên thư viện (docs/dac-ta/ill-nhan-authority.md, mục 4). */
+.ill-filters label { display: grid; gap: var(--s1); flex: 1 1 200px; font-weight: 600; }
+.ill-late { color: var(--bad-fg); font-weight: 600; }
+#ill-phi, #ill-dong-thoi-gian { margin-top: var(--s5); }
+.ill-list th .muted { font-weight: 400; }
+.ill-act { margin-top: var(--s4); padding: var(--s4); border: 1px solid var(--line); background: var(--surface-2); }
+.ill-act > p { margin: 0 0 var(--s3); }
+.ill-text { white-space: pre-line; overflow-wrap: anywhere; }
+.ill-slip { display: none; }
+.ill-partners > li > form { flex: 1 0 100%; }
+/* In phiếu: chỉ còn tờ phiếu kẹp theo sách. */
+@media print {
+  .shell > nav, .skip, .ul-page { display: none !important; }
+  .shell > main { max-width: none; padding: 0; }
+  .ill-slip { display: block; }
+  .ill-slip h1 { margin-bottom: var(--s4); }
+}
