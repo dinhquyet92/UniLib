@@ -303,3 +303,25 @@ Năm PR vào `develop` (mỗi PR dưới ~800 dòng mã không tính bài thử;
 **Đã làm:** chỉ có tệp đặc tả này. **Chưa có mã**, chưa có schema, migration, màn hình nào.
 
 **Chưa làm:** toàn bộ mục 3 đến 7 (5 PR ở mục 9). Ngoài phạm vi F1: in nhãn, ILL, ERM/KBART, EDIFACT và PDF đơn đặt, tự gửi thư đòi số cho nhà cung cấp, xuất MARC Holdings qua OAI, tự chuyển số dư khi rollover, bỏ phiếu ủng hộ đề nghị mua, tách vai trò kế toán, cổng xuất sang kế toán, tích hợp "Dữ liệu của tôi".
+
+### Tạp chí định kỳ (serials): PR 1 và PR 2, nhánh `claude/f1-serial`
+
+**Đã làm:**
+
+- Module `apps/api/src/modules/serial` (vai trò `serials_clerk` order 75, theo cơ sở; cờ `serials` mặc định tắt: đọc trả `enabled: false`, ghi trả 409 `feature_off`). Mọi endpoint của mục 3.6 phần serials có `@Access`: đăng ký (thêm, sửa, huỷ), chu kỳ (`PUT .../pattern`, `preview: true` để xem thử 5 số mà không ghi), sinh số dự kiến, danh sách số, nhận số, đánh dấu thiếu hay không phát hành, đòi số, CSV đòi số theo nhà cung cấp, đóng tập (tạo, gửi, nhận về), holdings, và hai tuyến đọc phụ `GET /v1/serials/vendors-lite` (mã, tên nhà cung cấp và cơ sở, chỉ đọc `acquisition.vendor`) và `GET /v1/serials/journals?q=` (tìm biểu ghi `journal` theo nhan đề hay ISSN).
+- Hàm thuần `nextIssue` và `preview` ở `forecast.ts`; đổi chu kỳ chỉ xoá và sinh lại số còn `expected`.
+- Máy trạng thái mục 3.3: mỗi cạnh một câu `UPDATE ... WHERE status = <cũ>`, sai thì 409 `wrong_status`. Nhận số idempotent theo `requestKey`; mã vạch trùng thì hoàn tác cả việc nhận (409 `barcode_taken`).
+- `catalog/public/item.ts` (tệp mới): `createItem`, `itemsAway`, `withdrawItems`, `changeLoanType`.
+- Ba việc nền 6 giờ, `scope: 'tenant'`: đánh dấu `late` rồi phát `vn.edu.unilib.serial.issue_late.v1` đúng một lần (UPDATE ... RETURNING, `SKIP LOCKED`; số đã đòi quá `claim_after_days` quay lại `late`, hoặc thành `missing` khi đủ `max_claims`); kéo dài dự báo một năm cho đăng ký đang hoạt động đã có số; `loan_after_days`. Sự kiện `issue_arrived` phát mỗi lần nhận số. Cả hai khai `declareWebhookEvent`, nên `packages/sdk/openapi.json` đã sinh lại.
+- Holdings tóm tắt và MARC 853/863 tính khi đọc (`holdings.ts`); `?public=1` không cần đăng nhập, chỉ cho biểu ghi đã công bố, chỉ trả khoảng đã nhận.
+- Màn hình `/tap-chi` (danh sách, thêm đăng ký, chi tiết ba thẻ) và bài thử trình duyệt `apps/admin/test/tinh-nang/tap-chi.mjs`; bài thử API `apps/api/test/serial.test.ts`.
+
+**Chưa làm (serials):**
+
+- Hiển thị holdings công khai ở trang tài liệu của cổng bạn đọc (`apps/web`); API đã có `?public=1`.
+- Thư nhắc nhân viên khi có số chậm: F1 chỉ hiện trên màn hình và qua webhook.
+- Tập đóng chưa lưu danh sách số: lược đồ chỉ cho gắn `binding_id` khi số đã `bound`, nên các số của tập truyền lại ở bước `return` (bước `send` chỉ kiểm tra rồi ghi nhật ký). Nếu muốn giữ danh sách từ lúc gom, cần thêm cột hay bảng ở lược đồ.
+- Bài thử trình duyệt kiểm bản in số báo ở màn hình biên mục; chưa kiểm ở quầy mượn trả. Bài thử API kiểm `loan_type = 'reference'` và việc nền đổi sang `standard`, chưa gọi quầy thật.
+- Chỉ thị của 853/863 đặt `00` theo mục 3.2, chưa đối chiếu với phần mềm MARC Holdings thật; `$w` chỉ có mã cho các chu kỳ đơn giản, chu kỳ lạ ghi chú ở `$z` của 853.
+- Số phụ trương, số ghép, mục lục (`kind` khác `regular`): lược đồ có, API chưa tạo; holdings chỉ tính số thường.
+- Không tự gửi thư đòi số, không in nhãn, không đặt trước theo từng số (như mục 1).
