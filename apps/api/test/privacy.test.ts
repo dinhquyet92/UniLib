@@ -134,6 +134,8 @@ describe('Độ phủ nguồn dữ liệu cá nhân', () => {
   // Cột chỉ nhân viên làm việc, là vết thao tác chứ không phải dữ liệu của bạn đọc.
   const STAFF_TRAIL = /^(created_by|updated_by|decided_by|released_by|received_by|started_by|closed_by|scanned_by|approved_by|imported_by|resolved_by|off_by|requested_by|actor_id|granted_by|assignee_id|advisor_id)$/;
   const EXEMPT: Record<string, string> = {
+    'catalog.authority_merge': 'Vết nhân viên gộp và hoàn tác authority (merged_by, undone_by), không phải dữ liệu bạn đọc.',
+    'eresource.agreement': 'owner_id là nhân viên phụ trách hợp đồng CSDL, không phải dữ liệu bạn đọc.',
     'catalog.authority': 'Bản ghi tác giả nối với người: thông tin trích dẫn, không phải dữ liệu dùng dịch vụ (đợt E2 quyết định cách ẩn).',
   };
 

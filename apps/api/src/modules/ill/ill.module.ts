@@ -4,6 +4,7 @@ import { actorOf } from '../catalog/public.js';
 import { declareFeature } from '../events/public/features.js';
 import { ILL_LIBRARIAN, type Raw } from './input.js';
 import { IllNotices } from './notices.js';
+import { illPersonalData } from './personal-data.js';
 import { Partners } from './partners.js';
 import { FEATURE, IllRequests } from './requests.js';
 import { TEMPLATES } from './templates.js';
@@ -118,7 +119,7 @@ class MyIllController {
 @Module({
   controllers: [IllController, MyIllController],
   providers: [
-    IllRequests, Partners, IllNotices, ...TEMPLATES,
+    IllRequests, Partners, IllNotices, ...TEMPLATES, illPersonalData,
     declareFeature(FEATURE, 'Liên thư viện', 'Bạn đọc nhờ thư viện mượn sách hoặc xin bản sao ở thư viện ngoài; thủ thư theo dõi cả sách mượn về lẫn sách cho thư viện ngoài mượn.'),
   ],
 })
