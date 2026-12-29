@@ -50,6 +50,7 @@ services:
       DATABASE_TLS: ${DATABASE_TLS:-verify}                    # verify: mã hoá và kiểm chứng chỉ lẫn tên máy; off chỉ để thử
       DATABASE_CA_FILE: /run/secrets/unilib/pg-ca.pem
       DATABASE_POOL_MAX: ${API_POOL_MAX:-10}
+      BULK_DIR: /var/lib/unilib/xuat                          # api chỉ cần biết đã đặt; thư mục thật gắn ở worker
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.0.0/24}
@@ -78,6 +79,7 @@ services:
       DATABASE_CA_FILE: /run/secrets/unilib/pg-ca.pem
       OPS_SERVICE: worker
       DATABASE_POOL_MAX: ${WORKER_POOL_MAX:-5}
+      BULK_DIR: /var/lib/unilib/xuat                          # gói xuất hàng loạt; thư mục trên máy ảo là BULK_HOST_DIR
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
       # Bộ xử lý tệp cách ly (OCR, làm sạch PDF) chạy bằng `docker run` từ worker nên cần quyền gọi docker.
@@ -85,7 +87,7 @@ services:
       # tệp quét không có lớp chữ). Muốn bật: ops/cai-dat/ocr/bat-ocr.sh cai (worker chạy ngoài container, docs/van-hanh/cai-dat.md mục 8).
       FILE_PROCESSOR_IMAGE: ${FILE_PROCESSOR_IMAGE:-}
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${WORKER_HEAP_MB:-320}
-    volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
+    volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro", "${BULK_HOST_DIR:-./du-lieu/xuat}:/var/lib/unilib/xuat"]
     healthcheck: *hc
     mem_limit: ${MEM_WORKER:-512m}
     cpus: ${CPU_WORKER:-1.0}

@@ -33,6 +33,7 @@ Tệp bí mật nằm ở `SECRETS_DIR` (mode 0600). Dịch vụ đọc lúc kh�
 | Bí mật | Cách xoay | Lưu ý |
 |---|---|---|
 | Mật khẩu `unilib_app`, `unilib_worker` | `ALTER ROLE ... PASSWORD` ở PostgreSQL, ghi chuỗi mới vào `db-app-url`, `db-worker-url`, khởi động lại `api`, `worker` | Làm lần lượt từng tài khoản; có khoảng vài giây kết nối lỗi |
+| `privacy-key` | **Không xoay.** Đổi hay mất khoá thì hệ thống không còn nhận ra người đã yêu cầu xoá, nên người đó có thể bị coi như chưa từng xoá | Chỉ thay khi có lệnh của người phụ trách dữ liệu cá nhân; xem mục 4 |
 | `media-gateway-key`, `auth-failure-key` | Tạo giá trị mới (24 byte hex) vào đúng tệp, khởi động lại **cả hai phía** cùng lúc (api với media-gateway; api với web và admin) | Vé phát tệp đang mở bị mất, người đọc phải mở lại |
 | Khoá bọc nội dung `content-kek-<v>.key` | Thêm tệp **phiên bản mới** (`content-kek-2.key`, 32 byte ngẫu nhiên), **giữ tệp cũ** để đọc dữ liệu cũ | Xoá khoá cũ là mất ảnh trang đã bọc bằng nó. Chưa có lệnh bọc lại dữ liệu cũ |
 | `content-cache-<v>.key` | Như trên | Cache mất thì sinh lại được |
@@ -50,7 +51,7 @@ Sao lưu gồm **bốn** thứ, thiếu một là không khôi phục đủ:
 
 1. CSDL PostgreSQL (máy khác): `pg_dump` hoặc pgBackRest ở phía máy PostgreSQL (mẫu `ops/backup/pgbackrest.mau.conf`, **chưa thử**).
 2. SeaweedFS (tệp tài liệu): thư mục dữ liệu của dịch vụ `seaweedfs`; sao chép khi dừng ghi, hoặc dùng bản sao của lớp lưu trữ.
-3. `SECRETS_DIR` (khoá bọc nội dung, chuỗi kết nối): **mất khoá bọc là mất nội dung**. Lưu ở nơi khác máy ảo, có mã hoá.
+3. `SECRETS_DIR` (khoá bọc nội dung, chuỗi kết nối, `privacy-key`): **mất khoá bọc là mất nội dung; mất `privacy-key` là không còn nhận ra hồ sơ đã xoá** (dữ liệu đã xoá không lấy lại được, nhưng người đó có thể bị xử lý như người mới). Lưu ở nơi khác máy ảo, có mã hoá.
 4. `bien.env` và `Caddyfile`.
 
 Khôi phục một trường (xoá nhầm, sai dữ liệu) mà không đụng trường khác:
@@ -68,7 +69,7 @@ Diễn tập mỗi quý: `node ops/backup/dien-tap.mjs` (đã chạy ở CSDL t�
 |---|---|
 | Một dịch vụ chết | `docker compose ps`, `docker compose logs --tail 200 <dịch vụ>`; `up -d <dịch vụ>`. Log là JSON một dòng; lọc `level` và `msg` |
 | `/readyz` 503 | Thân trả JSON từng thành phần: sửa thành phần được nêu (PostgreSQL, S3, Valkey, ClamAV). OpenSearch chết thì api vẫn phục vụ, tìm kiếm chạy chế độ đơn giản trên PostgreSQL |
-| Hết ổ đĩa | `docker system df`; dọn ảnh cũ (`docker image prune`), không xoá volume. Kiểm `clamav-db` và dữ liệu OpenSearch |
+| Hết ổ đĩa | `docker system df`; dọn ảnh cũ (`docker image prune`), không xoá volume. Kiểm `clamav-db`, dữ liệu OpenSearch và thư mục gói xuất `BULK_DIR` (`/srv/unilib/xuat`; xoá gói đã giao, worker từ chối xuất khi không đủ chỗ) |
 | Máy ảo mất | Dựng máy mới theo mục 1 với **cùng `SECRETS_DIR`** và `bien.env`; CSDL ở máy khác còn nguyên; khôi phục SeaweedFS từ bản sao lưu. Sau đó `tenant check` từng trường rồi dựng lại chỉ mục tìm kiếm: `node dist/worker.js --reindex <mã>` (OpenSearch chỉ là chỉ mục, dữ liệu gốc ở PostgreSQL) |
 | Máy PostgreSQL mất | Khôi phục theo công cụ sao lưu của máy đó, rồi kiểm `kiem-postgres.sh`; api và worker tự nối lại khi máy chủ lên |
 | Lộ bí mật | Xoay ngay theo mục 3; nghi lộ khoá bọc nội dung thì báo người phụ trách dữ liệu, vì không bọc lại được tự động |
