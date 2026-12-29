@@ -53,7 +53,7 @@ export async function unused(tx: Tx, months: number, limit: number): Promise<{ t
   const read = await tx.query<{ id: string }>(sql`SELECT DISTINCT instance_id AS id FROM analytics.reading_daily WHERE day >= ${cutoff}::date`);
   const digital = await tx.query<{ id: string }>(sql`SELECT DISTINCT instance_id AS id FROM repository.digital_object`);
   const rows = await tx.query<UnusedItem & { total: number }>(sql`
-    SELECT i.id AS "instanceId", i.title, i.kind, i.published_year AS year, c.copies, count(*) OVER ()::int AS total
+    SELECT i.id AS "instanceId", repository.shown_title(i.tenant_id, i.id, i.title) AS title, i.kind, i.published_year AS year, c.copies, count(*) OVER ()::int AS total
       FROM catalog.instance i
       CROSS JOIN LATERAL (SELECT count(*)::int AS copies FROM catalog.item t WHERE t.instance_id = i.id AND t.condition = 'normal') c
      WHERE i.visibility <> 'withdrawn' AND i.created_at < ${cutoff}::date
@@ -102,7 +102,7 @@ export async function dashboard(tx: Tx, months: number) {
 
   const used = [...new Set([...loanBy.keys(), ...readBy.keys()])].filter(Boolean);
   const described = await tx.query<{ id: string; title: string; kind: string }>(sql`
-    SELECT id, title, kind FROM catalog.instance WHERE id = ANY (${used}::uuid[])`);
+    SELECT id, repository.shown_title(tenant_id, id, title) AS title, kind FROM catalog.instance WHERE id = ANY (${used}::uuid[])`);
   const card = new Map(described.map((c) => [c.id, c]));
   const copies = await tx.query<{ kind: string; n: number }>(sql`
     SELECT i.kind, count(*)::int AS n FROM catalog.item t JOIN catalog.instance i ON (i.tenant_id, i.id) = (t.tenant_id, t.instance_id)

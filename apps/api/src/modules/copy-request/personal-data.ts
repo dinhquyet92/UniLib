@@ -19,7 +19,7 @@ export const copyRequestPersonalData = declarePersonalData({
   tables: ['access.copy_request'],
   export: async (tx, personId) => {
     const rows = await tx.query<{ title: string; label: string; reason: string | null; status: string; declineReason: string | null; validUntil: When; downloadsLeft: number | null; createdAt: When; decidedAt: When }>(sql`
-      SELECT i.title, o.label, r.reason, r.status, r.decline_reason AS "declineReason", r.valid_until AS "validUntil",
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, o.label, r.reason, r.status, r.decline_reason AS "declineReason", r.valid_until AS "validUntil",
              r.downloads_left AS "downloadsLeft", r.created_at AS "createdAt", r.decided_at AS "decidedAt"
         FROM access.copy_request r
         JOIN repository.digital_object o ON (o.tenant_id, o.id) = (r.tenant_id, r.digital_object_id)

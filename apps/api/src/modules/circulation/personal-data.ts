@@ -22,27 +22,27 @@ export const circulationPersonalData = declarePersonalData({
   tables: ['circulation.loan', 'circulation.hold', 'circulation.ledger', 'circulation.override', 'circulation.card_block'],
   export: async (tx, personId) => {
     const loans = await tx.query<{ title: string; barcode: string; library: Record<string, string>; checkedOutAt: When; dueAt: When; returnedAt: When; renewals: number }>(sql`
-      SELECT i.title, it.barcode, l.name AS library, o.checked_out_at AS "checkedOutAt", o.due_at AS "dueAt", o.returned_at AS "returnedAt", o.renewals
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, it.barcode, l.name AS library, o.checked_out_at AS "checkedOutAt", o.due_at AS "dueAt", o.returned_at AS "returnedAt", o.renewals
         FROM circulation.loan o
         JOIN catalog.item it ON (it.tenant_id, it.id) = (o.tenant_id, o.item_id)
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (it.tenant_id, it.instance_id)
         JOIN iam.library l ON (l.tenant_id, l.id) = (o.tenant_id, o.library_id)
        WHERE o.person_id = ${personId} ORDER BY o.checked_out_at DESC LIMIT ${EXPORT_LIMIT}`);
     const holds = await tx.query<{ title: string; library: Record<string, string>; state: string; placedAt: When; pickupUntil: When }>(sql`
-      SELECT i.title, l.name AS library, h.state, h.placed_at AS "placedAt", h.pickup_until AS "pickupUntil"
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, l.name AS library, h.state, h.placed_at AS "placedAt", h.pickup_until AS "pickupUntil"
         FROM circulation.hold h
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (h.tenant_id, h.instance_id)
         JOIN iam.library l ON (l.tenant_id, l.id) = (h.tenant_id, h.pickup_library)
        WHERE h.person_id = ${personId} ORDER BY h.placed_at DESC LIMIT ${EXPORT_LIMIT}`);
     const ledger = await tx.query<{ kind: string; amount: string; title: string | null; createdAt: When }>(sql`
-      SELECT g.kind, g.amount, i.title, g.created_at AS "createdAt"
+      SELECT g.kind, g.amount, repository.shown_title(i.tenant_id, i.id, i.title) AS title, g.created_at AS "createdAt"
         FROM circulation.ledger g
         LEFT JOIN circulation.loan o ON (o.tenant_id, o.id) = (g.tenant_id, g.loan_id)
         LEFT JOIN catalog.item it ON (it.tenant_id, it.id) = (o.tenant_id, o.item_id)
         LEFT JOIN catalog.instance i ON (i.tenant_id, i.id) = (it.tenant_id, it.instance_id)
        WHERE g.person_id = ${personId} ORDER BY g.created_at DESC LIMIT ${EXPORT_LIMIT}`);
     const overrides = await tx.query<{ title: string; blocks: string[]; state: string; requestedAt: When; decidedAt: When }>(sql`
-      SELECT i.title, v.blocks, v.state, v.requested_at AS "requestedAt", v.decided_at AS "decidedAt"
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, v.blocks, v.state, v.requested_at AS "requestedAt", v.decided_at AS "decidedAt"
         FROM circulation.override v
         JOIN catalog.item it ON (it.tenant_id, it.id) = (v.tenant_id, v.item_id)
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (it.tenant_id, it.instance_id)

@@ -11,6 +11,13 @@ import { OnlineDocuments } from './online-documents.js';
 import { PageRendering } from './page-render.js';
 import { Reprocessing } from './reprocess.js';
 import { RepositoryController } from './repository.controller.js';
+import { declareFeature, Features } from '../events/public/features.js';
+import { declareWebhookEvent } from '../events/public/webhooks.js';
+import { Notifier } from '../notification/public/notify.js';
+import { OpenPeriods } from './open-period.js';
+import { PublicationRulesController, RestrictionsController } from './restrictions.controller.js';
+import { FEATURE, Restrictions } from './restrictions.js';
+import { TEMPLATES } from './templates.js';
 import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
 import { Submissions } from './submissions.js';
 import { SubmissionTargets, SubmissionTargetsController } from './targets.js';
@@ -24,11 +31,29 @@ const storage = (identity: 'upload' | 'worker') => {
   return new ObjectStorage(s3Endpoint, secretsDir, identity);
 };
 
+// Lệnh phụ (ingest, render-pages...) chỉ nạp module này, không có cờ và thông báo: coi như tính năng tắt.
+const OPTIONAL = [{ token: Features, optional: true }, { token: Notifier, optional: true }];
+const OFF = { isOn: async () => false } as unknown as Features;
+const SILENT = { send: async () => undefined } as unknown as Notifier;
+
 @Module({
   imports: [AccessModule],
-  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController],
+  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController, RestrictionsController, PublicationRulesController],
   providers: [
     repositoryData,
+    ...TEMPLATES,
+    declareFeature(FEATURE, 'Hạn chế công bố và công khai toàn văn luận văn', 'Người nộp đề nghị hạn chế công bố, hỏi bí mật nhà nước trước khi nộp, và đếm thời gian khách đọc được toàn văn. Quy tắc nạp sẵn chưa xác minh với văn bản gốc, trường tự kiểm và sửa được.'),
+    declareWebhookEvent('vn.edu.unilib.submission.public_period_met.v1', 'Toàn văn đủ thời gian công khai'),
+    {
+      provide: Restrictions,
+      inject: [Database, ...OPTIONAL],
+      useFactory: (db: Database, features: Features | null, notifier: Notifier | null) => new Restrictions(db, features ?? OFF, notifier ?? SILENT),
+    },
+    {
+      provide: OpenPeriods,
+      inject: [Database, ...OPTIONAL],
+      useFactory: (db: Database, features: Features | null, notifier: Notifier | null) => new OpenPeriods(db, features ?? OFF, notifier ?? SILENT),
+    },
     SubmissionTargets,
     {
       provide: Reprocessing,
@@ -65,8 +90,9 @@ const storage = (identity: 'upload' | 'worker') => {
     },
     {
       provide: Submissions,
-      inject: [Database, Policies, Uploads, Addresses],
-      useFactory: (db: Database, policies: Policies, uploads: Uploads, addresses: Addresses) => new Submissions(db, policies, uploads, addresses),
+      inject: [Database, Policies, Uploads, Addresses, Restrictions, OpenPeriods],
+      useFactory: (db: Database, policies: Policies, uploads: Uploads, addresses: Addresses, restrictions: Restrictions, periods: OpenPeriods) =>
+        new Submissions(db, policies, uploads, addresses, restrictions, periods),
     },
   ],
   exports: [Uploads, Ingestion, Reprocessing, PageRendering],

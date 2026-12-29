@@ -46,8 +46,8 @@ export class AuthorityMerges {
       this.assertMergeable(pair);
       const { from, into, counts } = pair;
       const samples = await tx.query(sql`
-        SELECT id, title, visibility FROM catalog.instance
-         WHERE id IN (SELECT instance_id FROM catalog.contribution WHERE authority_id = ${fromId}
+        SELECT id, title, visibility FROM catalog.instance i
+         WHERE i.id NOT IN (SELECT repository.hidden_instances()) AND id IN (SELECT instance_id FROM catalog.contribution WHERE authority_id = ${fromId}
                       UNION SELECT instance_id FROM catalog.instance_subject WHERE authority_id = ${fromId})
          ORDER BY visibility = 'public' DESC, id DESC LIMIT ${SAMPLES}`);
       const { variants, sameAs } = additions(from, into);

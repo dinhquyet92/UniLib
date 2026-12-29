@@ -191,7 +191,7 @@ export class Desk {
   readyHolds(libraryId: string) {
     return this.db.transaction((tx) => tx.query(sql`
       SELECT h.id, h.pickup_until AS "pickupUntil", p.full_name AS "fullName", p.external_id AS code,
-             i.barcode, c.title, h.pickup_until < now() AS expired
+             i.barcode, repository.shown_title(c.tenant_id, c.id, c.title) AS title, h.pickup_until < now() AS expired
         FROM circulation.hold h
         JOIN iam.person p ON (p.tenant_id, p.id) = (h.tenant_id, h.person_id)
         JOIN catalog.item i ON (i.tenant_id, i.id) = (h.tenant_id, h.item_id)
@@ -207,7 +207,8 @@ export class Desk {
     return this.db.transaction(async (tx) => {
       const found = await tx.query<{ id: string; title: string; year: number | null }>(sql`
         SELECT c.id, c.title, c.published_year AS year FROM catalog.instance c
-         WHERE EXISTS (SELECT FROM catalog.item i WHERE i.instance_id = c.id AND i.condition = 'normal' AND i.loan_type <> 'reference')
+         WHERE c.id NOT IN (SELECT repository.hidden_instances())
+           AND EXISTS (SELECT FROM catalog.item i WHERE i.instance_id = c.id AND i.condition = 'normal' AND i.loan_type <> 'reference')
            AND (public.unaccent(lower(c.title)) LIKE public.unaccent(lower(${pattern}))
                 OR EXISTS (SELECT FROM catalog.item i WHERE i.instance_id = c.id AND i.barcode = ${text}))
          ORDER BY c.title, c.id LIMIT 10`);
@@ -864,7 +865,7 @@ export class Desk {
 
   private history(tx: Tx, personId: string) {
     return tx.query(sql`
-      SELECT o.id, c.title, c.id AS "instanceId", o.checked_out_at AS "checkedOutAt", o.returned_at AS "returnedAt", o.outcome
+      SELECT o.id, repository.shown_title(c.tenant_id, c.id, c.title) AS title, c.id AS "instanceId", o.checked_out_at AS "checkedOutAt", o.returned_at AS "returnedAt", o.outcome
         FROM circulation.loan o JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)
         JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
        WHERE o.person_id = ${personId} AND o.returned_at IS NOT NULL ORDER BY o.returned_at DESC, o.id LIMIT 100`);
@@ -886,7 +887,7 @@ export class Desk {
 
   private async item(tx: Tx, barcode: string): Promise<Item | null> {
     const [item] = await tx.query<Item>(sql`
-      SELECT i.id, i.instance_id AS "instanceId", i.library_id AS "libraryId", i.barcode, i.loan_type AS "loanType", i.condition, c.title
+      SELECT i.id, i.instance_id AS "instanceId", i.library_id AS "libraryId", i.barcode, i.loan_type AS "loanType", i.condition, repository.shown_title(c.tenant_id, c.id, c.title) AS title
         FROM catalog.item i JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
        WHERE i.barcode = ${barcode} OR i.rfid_uid = ${barcode} ORDER BY i.barcode = ${barcode} DESC LIMIT 1`);
     return item ?? null;
@@ -918,7 +919,7 @@ export class Desk {
 
   private async loanView(tx: Tx, loan: Loan) {
     const [info] = (await tx.query<{ barcode: string; title: string; instanceId: string; checkedOutAt: string; library: Record<string, string> }>(sql`
-      SELECT i.barcode, c.title, c.id AS "instanceId", o.checked_out_at AS "checkedOutAt", l.name AS library
+      SELECT i.barcode, repository.shown_title(c.tenant_id, c.id, c.title) AS title, c.id AS "instanceId", o.checked_out_at AS "checkedOutAt", l.name AS library
         FROM circulation.loan o JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)
         JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
         JOIN iam.library l ON (l.tenant_id, l.id) = (o.tenant_id, o.library_id)
@@ -931,7 +932,7 @@ export class Desk {
 
   private holdsOf(tx: Tx, personId: string) {
     return tx.query<{ id: string; title: string; instanceId: string; state: string; pickupUntil: string | null; library: Record<string, string>; position: number | null; placedAt: string; inTransit: boolean }>(sql`
-      SELECT h.id, c.title, c.id AS "instanceId", h.state, h.pickup_until AS "pickupUntil", l.name AS library, h.placed_at AS "placedAt",
+      SELECT h.id, repository.shown_title(c.tenant_id, c.id, c.title) AS title, c.id AS "instanceId", h.state, h.pickup_until AS "pickupUntil", l.name AS library, h.placed_at AS "placedAt",
              EXISTS (SELECT FROM circulation.transfer t WHERE (t.tenant_id, t.hold_id) = (h.tenant_id, h.id) AND t.state IN ('requested','in_transit')) AS "inTransit",
              CASE WHEN h.state = 'waiting' THEN (SELECT count(*)::int FROM circulation.hold q
                     WHERE (q.tenant_id, q.instance_id, q.pickup_library) = (h.tenant_id, h.instance_id, h.pickup_library)
@@ -944,7 +945,7 @@ export class Desk {
   private async ledger(tx: Tx, personId: string) {
     const rows = await tx.query<{ id: string; kind: string; amount: string; note: string | null; receipt: string | null; createdAt: string; title: string | null }>(sql`
       SELECT g.id, g.kind, g.amount, g.note, g.external_ref AS receipt, g.created_at AS "createdAt",
-             CASE WHEN o.person_id IS NOT NULL THEN c.title END AS title
+             CASE WHEN o.person_id IS NOT NULL THEN repository.shown_title(c.tenant_id, c.id, c.title) END AS title
         FROM circulation.ledger g
         LEFT JOIN circulation.loan o ON (o.tenant_id, o.id) = (g.tenant_id, g.loan_id)
         LEFT JOIN catalog.item i ON (i.tenant_id, i.id) = (o.tenant_id, o.item_id)

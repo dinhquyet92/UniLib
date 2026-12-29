@@ -54,6 +54,8 @@ export class CatalogingService {
            -- Luận văn đang nộp, duyệt là việc của kho số; công bố xong mới vào danh sách biên mục (docs/13).
            AND NOT EXISTS (SELECT FROM repository.submission s
                             WHERE (s.tenant_id, s.instance_id) = (i.tenant_id, i.id) AND s.state <> 'published')
+           -- Tài liệu bị ẩn (hạn chế công bố) không hiện ở biên mục, kể cả bản xuất và lịch sử.
+           AND i.id NOT IN (SELECT repository.hidden_instances())
            AND (${q} = '' OR (cardinality(${patterns}::text[]) > 0 AND title_key LIKE ALL (${patterns}))
                 OR id IN (SELECT instance_id FROM catalog.identifier WHERE value = ANY (${number}))
                 OR id IN (SELECT instance_id FROM catalog.item WHERE barcode IN (${q}, ${q.toUpperCase()}))
@@ -178,8 +180,8 @@ export class CatalogingService {
       const { patterns } = await this.terms(tx, q);
       if (!patterns.length) return [];
       const rows = await tx.query<{ label: string }>(sql`
-        SELECT DISTINCT label, length(label) FROM catalog.authority
-         WHERE kind = 'subject' AND lower(public.unaccent(label)) LIKE ALL (${patterns})
+        SELECT DISTINCT label, length(label) FROM catalog.authority a
+         WHERE kind = 'subject' AND a.id NOT IN (SELECT repository.hidden_headings()) AND lower(public.unaccent(label)) LIKE ALL (${patterns})
          ORDER BY length(label), label LIMIT 10`);
       return rows.map(({ label }) => label);
     });
@@ -254,7 +256,7 @@ export class CatalogingService {
                     WHERE s.tenant_id = i.tenant_id AND s.instance_id = i.id ORDER BY 1) AS subjects,
              coalesce((SELECT jsonb_agg(jsonb_build_object('scheme', scheme, 'value', value) ORDER BY scheme, value)
                 FROM catalog.identifier d WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id), '[]') AS identifiers
-        FROM catalog.instance i WHERE id = ANY (${ids}::uuid[])`);
+        FROM catalog.instance i WHERE id = ANY (${ids}::uuid[]) AND i.id NOT IN (SELECT repository.hidden_instances())`);
     return rows.map((row) => {
       const values = (scheme: string) =>
         (row.identifiers as { scheme: string; value: string }[]).filter((d) => d.scheme === scheme).map(({ value }) => value);

@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { Principal } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
@@ -6,6 +6,8 @@ import type { Addresses } from '../../tenancy/addresses.js';
 import { parsePolicy, type Policies, type PolicySettings, today } from '../access/public.js';
 import { grantReview } from '../access/public/review.js';
 import { actorOf, audit, createThesisRecord, invalid, publishThesisRecord, renameThesisRecord } from '../catalog/public.js';
+import type { OpenPeriods, PeriodView } from './open-period.js';
+import { dateOf, holds, MASK, RESTRICTED, type Restrictions, type SubmissionRestriction } from './restrictions.js';
 import { type FieldErrors, metadataOf, missing, parseMetadata, type SubmissionMetadata } from './submission-form.js';
 import { MAX_BYTES, PART_BYTES, type Uploads, type UploadView } from './uploads.js';
 
@@ -52,12 +54,21 @@ export interface SubmissionView {
   readonly events: SubmissionEvent[];
   /** Quyền đọc thủ thư đã đặt khi duyệt; chỉ thủ thư thấy. */
   readonly access: { readonly settings: PolicySettings | null } | null;
-  readonly can: { readonly edit: boolean; readonly submit: boolean; readonly advise: boolean; readonly decide: boolean; readonly publish: boolean };
+  /** Đề nghị hay hạn chế công bố mới nhất (docs/dac-ta/phap-ly-vn.md, mục 3.6). */
+  readonly restriction: SubmissionRestriction | null;
+  /** Thời gian công khai toàn văn. null: trường chưa bật, hoặc GVHD đang xem. */
+  readonly period: PeriodView | null;
+  readonly can: {
+    readonly edit: boolean; readonly submit: boolean; readonly advise: boolean; readonly decide: boolean; readonly publish: boolean;
+    readonly proposeRestriction: boolean; readonly cancelRestriction: boolean; readonly confirmRestriction: boolean;
+  };
   readonly limits: { readonly maxBytes: number; readonly partBytes: number; readonly today: string };
 }
 export interface SubmissionSummary {
   readonly id: string;
+  /** "Đề tài hạn chế" khi restricted và người xem không có vai trò repository_restricted. */
   readonly title: string;
+  readonly restricted: boolean;
   readonly state: SubmissionState;
   readonly target: string;
   readonly submitter: string;
@@ -88,6 +99,8 @@ export class Submissions {
     private readonly policies: Policies,
     private readonly uploads: Uploads,
     private readonly addresses: Addresses,
+    private readonly restrictions: Restrictions,
+    private readonly periods: OpenPeriods,
   ) {}
 
   targets() {
@@ -106,12 +119,27 @@ export class Submissions {
   }
 
   /** Hàng chờ của thư viện. Bản nháp chưa từng nộp thì thư viện không thấy. */
-  queue(state: SubmissionState | null): Promise<SubmissionSummary[]> {
-    return this.db.transaction((tx) => summaries(tx, { state, oldestFirst: true }));
+  queue(state: SubmissionState | null, user: Principal): Promise<SubmissionSummary[]> {
+    return this.db.transaction((tx) => summaries(tx, { state, oldestFirst: true, mask: !holds(user, RESTRICTED) }));
   }
 
-  create(body: { targetId?: unknown }, user: Principal): Promise<SubmissionView> {
+  /** Loại nhận nộp và việc có phải hỏi bí mật nhà nước trước khi soạn không. */
+  async start() {
+    return { askStateSecret: await this.restrictions.enabled() };
+  }
+
+  /**
+   * stateSecret: "Đề tài có thuộc phạm vi bí mật nhà nước không?", hỏi trước khi nhập nhan đề. Trả lời có thì không tạo gì,
+   * không ghi gì, kể cả nhật ký. Trường đã bật tính năng thì bắt buộc trả lời.
+   */
+  async create(body: { targetId?: unknown; stateSecret?: unknown }, user: Principal): Promise<SubmissionView> {
     const me = actorOf(user);
+    if (body.stateSecret === true) {
+      throw new ConflictException({ code: 'state_secret', message: 'Không nộp đề tài thuộc phạm vi bí mật nhà nước qua hệ thống này. Hãy nộp trực tiếp theo hướng dẫn của trường.' });
+    }
+    if (body.stateSecret !== false && (await this.restrictions.enabled())) {
+      throw invalid({ stateSecret: 'Hãy trả lời câu hỏi về bí mật nhà nước trước' });
+    }
     if (typeof body.targetId !== 'string' || !UUID.test(body.targetId)) throw invalid({ targetId: 'Hãy chọn loại tài liệu nộp' });
     return this.db.transaction(async (tx) => {
       const [target] = await tx.query<{ collectionId: string }>(sql`
@@ -135,10 +163,10 @@ export class Submissions {
     return this.db.transaction(async (tx) => this.view(tx, id, await this.viewerOf(tx, id, user)));
   }
 
-  getForLibrary(id: string): Promise<SubmissionView> {
+  getForLibrary(id: string, user: Principal): Promise<SubmissionView> {
     return this.db.transaction(async (tx) => {
-      await this.libraryRow(tx, id, false);
-      return this.view(tx, id, 'library');
+      await this.libraryRow(tx, id, false, user);
+      return this.view(tx, id, 'library', holds(user, RESTRICTED));
     });
   }
 
@@ -226,6 +254,53 @@ export class Submissions {
     });
   }
 
+  /** Người nộp đề nghị hạn chế công bố. Làm được cả khi đang duyệt hay đã công bố, trừ bản đã bị từ chối. */
+  proposeRestriction(id: string, body: Record<string, unknown>, user: Principal): Promise<SubmissionView> {
+    const me = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const row = await this.own(tx, id, me);
+      await this.restrictions.assertEnabled();
+      if (row.state === 'rejected') throw busy('Bản nộp đã bị từ chối');
+      await this.restrictions.propose(tx, row.instanceId, me, body);
+      return this.view(tx, id, 'submitter');
+    });
+  }
+
+  cancelRestriction(id: string, user: Principal): Promise<SubmissionView> {
+    const me = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const row = await this.own(tx, id, me);
+      await this.restrictions.cancel(tx, row.instanceId, me);
+      return this.view(tx, id, 'submitter');
+    });
+  }
+
+  confirmRestriction(id: string, body: Record<string, unknown>, user: Principal): Promise<SubmissionView> {
+    const me = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const row = await this.row(tx, id, true);
+      if (!row || row.advisorId !== me || row.submittedAt === null) throw new NotFoundException();
+      await this.restrictions.confirm(tx, row.instanceId, me, body);
+      return this.view(tx, id, 'advisor');
+    });
+  }
+
+  /** Ngày thông báo tuyển sinh của khoá, để biết quy tắc công khai toàn văn nào áp dụng. Trống: chưa biết. */
+  setAdmissionNotice(id: string, body: { admissionNoticeOn?: unknown; version?: unknown }, user: Principal): Promise<SubmissionView> {
+    const me = actorOf(user);
+    const raw = body.admissionNoticeOn;
+    const day = raw === null || raw === '' ? null : dateOf(raw);
+    if (day === null && raw !== null && raw !== '') throw invalid({ admissionNoticeOn: 'Hãy chọn ngày thông báo tuyển sinh' });
+    return this.db.transaction(async (tx) => {
+      const row = await this.libraryRow(tx, id, true, user);
+      await this.restrictions.assertEnabled();
+      await this.expect(tx, row, body.version, 'library', user);
+      await tx.query(sql`UPDATE repository.submission SET admission_notice_on = ${day}, version = version + 1, updated_at = now() WHERE id = ${id}`);
+      await audit(tx, me, 'repository.submission.admission_notice', id, { admissionNoticeOn: day });
+      return this.view(tx, id, 'library', holds(user, RESTRICTED));
+    });
+  }
+
   /** Thủ thư sửa siêu dữ liệu trước khi duyệt. */
   correct(id: string, body: { metadata?: unknown; version?: unknown }, user: Principal): Promise<SubmissionView> {
     const me = actorOf(user);
@@ -234,15 +309,15 @@ export class Submissions {
     const errors = missing(parsed.metadata);
     if (Object.keys(errors).length) throw invalid(errors);
     return this.db.transaction(async (tx) => {
-      const row = await this.libraryRow(tx, id, true);
-      await this.expect(tx, row, body.version, 'library');
+      const row = await this.libraryRow(tx, id, true, user);
+      await this.expect(tx, row, body.version, 'library', user);
       if (row.state !== 'library_review') throw busy('Chỉ sửa được khi bản nộp đang chờ thư viện duyệt');
       await tx.query(sql`
         UPDATE repository.submission SET metadata = ${JSON.stringify(parsed.metadata)}, version = version + 1, updated_at = now()
          WHERE id = ${id}`);
       await renameThesisRecord(tx, row.instanceId, parsed.metadata.title);
       await audit(tx, me, 'repository.submission.correct', id, {});
-      return this.view(tx, id, 'library');
+      return this.view(tx, id, 'library', holds(user, RESTRICTED));
     });
   }
 
@@ -258,8 +333,8 @@ export class Submissions {
       access = { settings: parsed.settings };
     }
     return this.db.transaction(async (tx) => {
-      const row = await this.libraryRow(tx, id, true);
-      await this.expect(tx, row, body.version, 'library');
+      const row = await this.libraryRow(tx, id, true, user);
+      await this.expect(tx, row, body.version, 'library', user);
       if (row.state !== 'library_review') throw busy('Bản nộp này không còn chờ thư viện duyệt');
       if (decision === 'approve') {
         const errors = missing(metadataOf(row.metadata));
@@ -274,7 +349,7 @@ export class Submissions {
       } else {
         await this.move(tx, row, decision === 'reject' ? 'rejected' : 'changes_requested', me, note);
       }
-      return this.view(tx, id, 'library');
+      return this.view(tx, id, 'library', holds(user, RESTRICTED));
     });
   }
 
@@ -287,7 +362,10 @@ export class Submissions {
     const web = await this.addresses.of('web');
     if (!web) throw new ServiceUnavailableException('Trường chưa có tên miền cổng bạn đọc');
     return this.db.transaction(async (tx) => {
-      const row = await this.libraryRow(tx, id, false);
+      const row = await this.libraryRow(tx, id, false, user);
+      // Tài liệu hạn chế: chỉ người có repository_restricted. Tài liệu thường: chỉ thủ thư kho số.
+      const role = (await this.restrictions.active(tx, row.instanceId)) ? RESTRICTED : MANAGER;
+      if (!holds(user, role)) throw new ForbiddenException({ code: 'restricted', message: 'Bạn không có vai trò đọc thử tài liệu này.' });
       if (row.state !== 'library_review' && row.state !== 'approved') throw busy('Chỉ đọc thử khi bản nộp đang chờ thư viện');
       await grantReview(tx, me, row.instanceId);
       await audit(tx, me, 'repository.submission.preview', id, {});
@@ -300,10 +378,14 @@ export class Submissions {
   publish(id: string, body: { version?: unknown }, user: Principal): Promise<SubmissionView> {
     const me = actorOf(user);
     return this.db.transaction(async (tx) => {
-      const row = await this.libraryRow(tx, id, true);
-      await this.expect(tx, row, body.version, 'library');
+      const row = await this.libraryRow(tx, id, true, user);
+      await this.expect(tx, row, body.version, 'library', user);
       if (row.state !== 'approved') throw busy('Chỉ công bố được bản nộp đã duyệt');
-      const settings = row.access?.settings ?? null;
+      const kind = await this.restrictions.active(tx, row.instanceId);
+      if (kind === 'hidden') throw busy('Biểu ghi đang bị ẩn nên không công bố được');
+      // Hạn chế toàn văn: công bố thông tin mô tả, còn tệp thì đóng dù lúc duyệt đặt quyền nào.
+      const approved = row.access?.settings ?? null;
+      const settings = approved && kind ? { ...approved, level: 'closed' as const } : approved;
       const views = await this.policies.views(row.instanceId);
       for (const [objectId, view] of views) {
         await tx.query(sql`SELECT 1 FROM repository.digital_object WHERE id = ${objectId} FOR UPDATE`);
@@ -319,7 +401,7 @@ export class Submissions {
         abstract: metadata.abstract, author: people?.author ?? '', advisor: people?.advisor ?? null, keywords: metadata.keywords,
       }, row.collectionId, me);
       await this.move(tx, row, 'published', me, null);
-      return this.view(tx, id, 'library');
+      return this.view(tx, id, 'library', holds(user, RESTRICTED));
     });
   }
 
@@ -353,10 +435,10 @@ export class Submissions {
   }
 
   /** Lệch phiên bản: báo kèm bản hiện tại để màn hình hiện lại, không ghi gì. */
-  private async expect(tx: Tx, row: Row, version: unknown, viewer: Viewer): Promise<void> {
+  private async expect(tx: Tx, row: Row, version: unknown, viewer: Viewer, user?: Principal): Promise<void> {
     if (!Number.isInteger(version)) throw invalid({ version: 'Thiếu số phiên bản' });
     if (row.version !== version) {
-      throw new ConflictException({ code: 'conflict', message: 'Bản nộp vừa được người khác thay đổi. Chưa lưu gì của bạn.', current: await this.view(tx, row.id, viewer) });
+      throw new ConflictException({ code: 'conflict', message: 'Bản nộp vừa được người khác thay đổi. Chưa lưu gì của bạn.', current: await this.view(tx, row.id, viewer, !!user && holds(user, RESTRICTED)) });
     }
   }
 
@@ -376,9 +458,11 @@ export class Submissions {
     return row;
   }
 
-  private async libraryRow(tx: Tx, id: string, lock: boolean): Promise<Row> {
+  /** Đề tài hạn chế thì người không có vai trò repository_restricted không xem, không xử lý được. */
+  private async libraryRow(tx: Tx, id: string, lock: boolean, user: Principal): Promise<Row> {
     const row = await this.row(tx, id, lock);
     if (!row || row.submittedAt === null) throw new NotFoundException();
+    await this.restrictions.assertVisible(tx, row.instanceId, user);
     return row;
   }
 
@@ -406,7 +490,8 @@ export class Submissions {
     return null;
   }
 
-  private async view(tx: Tx, id: string, viewer: Viewer): Promise<SubmissionView> {
+  /** cleared: thủ thư đang xem có vai trò repository_restricted. */
+  private async view(tx: Tx, id: string, viewer: Viewer, cleared = false): Promise<SubmissionView> {
     const [row] = await tx.query<Record<string, unknown>>(sql`
       SELECT s.id, s.version, s.state, s.metadata, s.instance_id AS "instanceId", s.access, s.submitter_id AS "submitterId",
              s.created_at AS "createdAt", s.submitted_at AS "submittedAt", s.published_at AS "publishedAt",
@@ -436,6 +521,9 @@ export class Submissions {
         FROM repository.submission_event e JOIN iam.person p ON (p.tenant_id, p.id) = (e.tenant_id, e.actor_id)
        WHERE e.submission_id = ${id} ORDER BY e.at DESC, e.id DESC`);
     const editable = viewer === 'submitter' && EDITABLE.includes(state);
+    const restriction = await this.restrictions.latest(tx, instanceId, viewer !== 'library' || cleared);
+    const pending = restriction?.state === 'proposed' || restriction?.state === 'confirmed';
+    const enabled = await this.restrictions.enabled();
     return {
       id, version: row.version as number, state, viewer,
       target: { id: row.targetId as string | null, label: row.targetLabel as string, degree: row.degree as string | null },
@@ -449,7 +537,12 @@ export class Submissions {
       uploads: viewer === 'submitter' ? await this.uploads.open(instanceId, row.submitterId as string) : [],
       events,
       access: viewer === 'library' ? (row.access as { settings: PolicySettings | null } | null) : null,
+      restriction,
+      period: viewer === 'advisor' ? null : await this.periods.view(tx, id),
       can: {
+        proposeRestriction: enabled && viewer === 'submitter' && state !== 'rejected' && !pending && restriction?.state !== 'active',
+        cancelRestriction: viewer === 'submitter' && pending,
+        confirmRestriction: viewer === 'advisor' && restriction?.state === 'proposed',
         edit: editable, submit: editable,
         advise: viewer === 'advisor' && state === 'advisor_review',
         decide: viewer === 'library' && state === 'library_review',
@@ -465,16 +558,18 @@ export class Submissions {
  * Không có cả hai: hàng chờ của thư viện, chỉ bản đã từng nộp.
  */
 async function summaries(
-  tx: Tx, { submitter = null, advisor = null, state = null, oldestFirst = false }:
-    { submitter?: string | null; advisor?: string | null; state?: SubmissionState | null; oldestFirst?: boolean },
+  tx: Tx, { submitter = null, advisor = null, state = null, oldestFirst = false, mask = false }:
+    { submitter?: string | null; advisor?: string | null; state?: SubmissionState | null; oldestFirst?: boolean; mask?: boolean },
 ): Promise<SubmissionSummary[]> {
   return tx.query<SubmissionSummary & Record<string, unknown>>(sql`
-    SELECT s.id, coalesce(nullif(s.metadata->>'title', ''), ${DRAFT_TITLE}) AS title, s.state,
+    SELECT s.id, CASE WHEN ${mask}::boolean AND m.restricted THEN ${MASK} ELSE coalesce(nullif(s.metadata->>'title', ''), ${DRAFT_TITLE}) END AS title,
+           m.restricted, s.state,
            coalesce(t.label->>'vi', 'Luận văn') AS target, p.full_name AS submitter,
            s.updated_at AS "updatedAt", s.submitted_at AS "submittedAt"
       FROM repository.submission s
       JOIN iam.person p ON (p.tenant_id, p.id) = (s.tenant_id, s.submitter_id)
       LEFT JOIN repository.submission_target t ON (t.tenant_id, t.id) = (s.tenant_id, s.target_id)
+      CROSS JOIN LATERAL (SELECT repository.is_masked(s.tenant_id, s.instance_id) AS restricted) m
      WHERE CASE WHEN ${submitter}::uuid IS NOT NULL THEN s.submitter_id = ${submitter}::uuid
                 WHEN ${advisor}::uuid IS NOT NULL THEN s.advisor_id = ${advisor}::uuid AND s.submitted_at IS NOT NULL
                 ELSE s.submitted_at IS NOT NULL END

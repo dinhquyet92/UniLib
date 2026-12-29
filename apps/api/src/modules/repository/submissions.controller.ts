@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { invalid } from '../catalog/public.js';
+import { RESTRICTED } from './restrictions.js';
 import { MANAGER, type SubmissionState, Submissions } from './submissions.js';
 import { Uploads } from './uploads.js';
 
@@ -21,6 +22,12 @@ export class SubmissionsController {
   @Get('targets')
   targets() {
     return this.submissions.targets();
+  }
+
+  /** Có phải hỏi bí mật nhà nước trước khi soạn không (docs/dac-ta/phap-ly-vn.md, mục 3.6). */
+  @Get('start')
+  start() {
+    return this.submissions.start();
   }
 
   @Get('mine')
@@ -60,6 +67,25 @@ export class SubmissionsController {
     return this.submissions.advise(id, body ?? {}, user);
   }
 
+  /** Người nộp đề nghị hạn chế công bố; giảng viên hướng dẫn xác nhận; thư viện quyết ở v1/repository/restrictions. */
+  @Post(':id/restriction')
+  @HttpCode(200)
+  propose(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.submissions.proposeRestriction(id, body ?? {}, user);
+  }
+
+  @Post(':id/restriction/cancel')
+  @HttpCode(200)
+  cancelProposal(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
+    return this.submissions.cancelRestriction(id, user);
+  }
+
+  @Post(':id/restriction/confirm')
+  @HttpCode(200)
+  confirmProposal(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.submissions.confirmRestriction(id, body ?? {}, user);
+  }
+
   @Put('uploads/:id/parts/:n')
   async receive(@Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Body() data: unknown, @CurrentUser() user: Principal) {
     const by = await this.submissions.uploader(id, user, true);
@@ -88,16 +114,21 @@ export class LibrarySubmissionsController {
   constructor(@Inject(Submissions) private readonly submissions: Submissions) {}
 
   @Get()
-  queue(@Query('state') state: string | undefined) {
-    if (state === 'all') return this.submissions.queue(null);
+  queue(@Query('state') state: string | undefined, @CurrentUser() user: Principal) {
+    if (state === 'all') return this.submissions.queue(null, user);
     const wanted = (state ?? 'library_review') as SubmissionState;
     if (!STATES.includes(wanted)) throw invalid({ state: 'Trạng thái không đúng' });
-    return this.submissions.queue(wanted);
+    return this.submissions.queue(wanted, user);
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.submissions.getForLibrary(id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
+    return this.submissions.getForLibrary(id, user);
+  }
+
+  @Put(':id/admission-notice')
+  admissionNotice(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.submissions.setAdmissionNotice(id, body ?? {}, user);
   }
 
   @Put(':id')
@@ -111,8 +142,10 @@ export class LibrarySubmissionsController {
     return this.submissions.decide(id, body ?? {}, user);
   }
 
+  /** Tài liệu hạn chế thì chỉ người có repository_restricted đọc thử được, kể cả khi người đó không phải thủ thư kho số. */
   @Post(':id/preview')
   @HttpCode(200)
+  @Access({ roles: [MANAGER, RESTRICTED] })
   preview(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
     return this.submissions.preview(id, user);
   }

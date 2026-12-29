@@ -96,6 +96,20 @@ CREATE TRIGGER touch_pages_added AFTER INSERT ON repository.page_text
 CREATE TRIGGER touch_pages_removed AFTER DELETE ON repository.page_text
   REFERENCING OLD TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION discovery.touch_pages();
 
+-- Chữ của tài liệu bị hạn chế công bố không nằm trong chỉ mục trang (docs/dac-ta/phap-ly-vn.md, mục 3.6): đặt hay gỡ hạn chế thì
+-- xếp lại mọi bản đọc của biểu ghi, trình lập chỉ mục tự xoá hoặc ghi lại.
+CREATE FUNCTION discovery.touch_restricted() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO discovery.page_queue (tenant_id, file_id)
+  SELECT f.tenant_id, f.id FROM repository.file f
+    JOIN repository.digital_object o ON (o.tenant_id, o.id) = (f.tenant_id, f.digital_object_id)
+   WHERE o.tenant_id = NEW.tenant_id AND o.instance_id = NEW.instance_id AND f.role = 'reading' ORDER BY f.id
+  ON CONFLICT (tenant_id, file_id) DO UPDATE SET token = EXCLUDED.token;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER touch_pages_restricted AFTER INSERT OR UPDATE OF state ON repository.restriction
+  FOR EACH ROW WHEN (NEW.state IN ('active','lifted')) EXECUTE FUNCTION discovery.touch_restricted();
+
 -- Nhật ký tìm kiếm ẩn danh (docs/dac-ta/events.md, mục 3). Cố ý không có người tìm, địa chỉ IP hay giờ chính xác, để không
 -- ghép được với nhật ký truy cập. Mã dòng cũng vì vậy mà ngẫu nhiên: uuidv7 chứa thời điểm tới mili giây.
 CREATE TABLE discovery.search_log (

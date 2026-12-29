@@ -95,7 +95,11 @@ export class PageIndexer {
           FROM repository.page_text t
           JOIN repository.file f ON (f.tenant_id, f.id) = (t.tenant_id, t.file_id)
           JOIN repository.digital_object o ON (o.tenant_id, o.id) = (f.tenant_id, f.digital_object_id)
-         WHERE t.file_id = ${fileId} AND t.page > ${after} ORDER BY t.page LIMIT ${PAGES}`);
+         WHERE t.file_id = ${fileId} AND t.page > ${after}
+           -- Tài liệu hạn chế công bố không để chữ nào trong chỉ mục; đặt hay gỡ hạn chế thì trigger xếp lại hàng đợi.
+           AND NOT EXISTS (SELECT FROM repository.restriction r
+                            WHERE (r.tenant_id, r.instance_id) = (o.tenant_id, o.instance_id) AND r.state = 'active')
+         ORDER BY t.page LIMIT ${PAGES}`);
       if (rows.length === 0) break;
       objectId = rows[0]?.objectId ?? null;
       const lines = rows.flatMap((row) => [{ index: { _id: pageDocId(fileId, row.page) } }, toPageDocument(row)]);

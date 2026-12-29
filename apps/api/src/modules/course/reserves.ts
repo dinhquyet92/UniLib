@@ -168,9 +168,9 @@ export class CourseReserves {
     return this.db.transaction(async (tx) => {
       const ids = await tx.query<{ id: string }>(sql`
         SELECT id FROM catalog.instance i
-         WHERE id IN (SELECT instance_id FROM catalog.identifier WHERE scheme = 'isbn' AND value = ${isbn ?? ''})
+         WHERE i.id NOT IN (SELECT repository.hidden_instances()) AND (id IN (SELECT instance_id FROM catalog.identifier WHERE scheme = 'isbn' AND value = ${isbn ?? ''})
             OR (${patterns.length} > 0 AND (lower(public.unaccent(title)) LIKE ALL (${patterns})
-                OR id IN (SELECT instance_id FROM catalog.contribution WHERE lower(public.unaccent(display_name)) LIKE ALL (${patterns}))))
+                OR id IN (SELECT instance_id FROM catalog.contribution WHERE lower(public.unaccent(display_name)) LIKE ALL (${patterns})))))
          ORDER BY length(title), id DESC LIMIT 10`);
       return cards(tx, ids.map(({ id }) => id));
     });
@@ -282,7 +282,7 @@ export async function holdingsFor(tx: Tx, pairs: readonly { courseId: string; in
 export async function cards(tx: Tx, ids: readonly string[]): Promise<Card[]> {
   if (!ids.length) return [];
   const rows = await tx.query<Card>(sql`
-    SELECT i.id, i.title, i.published_year AS "publishedYear", i.visibility,
+    SELECT i.id, repository.shown_title(i.tenant_id, i.id, i.title) AS title, i.published_year AS "publishedYear", i.visibility,
            ARRAY(SELECT display_name FROM catalog.contribution c
                   WHERE c.tenant_id = i.tenant_id AND c.instance_id = i.id AND c.role = 'author' ORDER BY position) AS authors,
            ARRAY(SELECT value FROM catalog.identifier d WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id AND d.scheme = 'isbn') AS isbn

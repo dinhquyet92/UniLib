@@ -7,6 +7,7 @@ import { explain, type Problem, sendTo } from '../lib/send';
 import { DEGREES, STATES, type SubmissionMetadata, type SubmissionView, TONES } from '../lib/submissions';
 import { Field } from './field';
 import { draftOf, type PolicyDraft, PolicyFields, toPolicy } from './policy-fields';
+import { OpenPeriod, RestrictionPanel } from './submission-compliance';
 
 type Decision = 'approve' | 'changes' | 'reject';
 const DECISIONS: Record<Decision, { label: string; hint: string }> = {
@@ -36,6 +37,7 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ good: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stopped, setStopped] = useState<number | null>(null);
   const metadataChanged = JSON.stringify(toMetadata(draft)) !== JSON.stringify(toMetadata(toDraft(view.metadata)));
   const section: OnlineSection = { editable: true, today: view.limits.today, maxBytes: 0, partBytes: 0, onsiteReady: false, documents: [], uploads: [] };
 
@@ -85,6 +87,14 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
     </Field>
   );
 
+  if (stopped !== null) return (
+    <>
+      <div className="head"><h1>Đã ngừng phát</h1></div>
+      <p className="panel tinted" role="status">
+        Biểu ghi đã ẩn, mọi tệp đã khoá, không xoá gì. {stopped ? `Đã báo ${stopped} người phụ trách.` : 'Trường chưa có ai giữ vai trò “Tài liệu hạn chế” nên chưa báo được cho ai. Hãy báo quản trị trường.'}
+      </p>
+    </>
+  );
   return (
     <>
       <div className="head">
@@ -168,6 +178,9 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
           {decision === 'approve' && (
             <PolicyFields prefix="lv" draft={policy} saved={null} errors={accessErrors} section={section} published onChange={(change) => setPolicy({ ...policy, ...change })} />
           )}
+          {decision === 'approve' && view.period && view.period.status !== 'not_applicable' && policy.choice !== 'open' && (
+            <p className="panel tinted" role="note">Với quyền đọc này, khách không đăng nhập chưa đọc được toàn văn nên thời gian công khai chưa được tính.</p>
+          )}
           <Field id="lv-ghi-chu" label={decision === 'approve' ? 'Ghi chú cho người nộp (không bắt buộc)' : 'Ghi chú cho người nộp'} error={errors.note}
             hint={decision === 'approve' ? undefined : 'Ghi rõ điều cần sửa hoặc lý do. Người nộp đọc được.'}>
             {(aria) => <textarea {...aria} rows={4} maxLength={4000} value={note} onChange={(e) => setNote(e.target.value)} />}
@@ -190,6 +203,12 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
             <button type="button" className="main" disabled={busy} onClick={() => act('/publish', 'POST', {}, 'Đã công bố.')}>Công bố</button>
           </div>
         </section>
+      )}
+
+      <RestrictionPanel restriction={view.restriction} instanceId={view.instanceId} onStopped={setStopped} />
+      {view.period && (
+        <OpenPeriod key={view.period.admissionNoticeOn} period={view.period} error={errors.admissionNoticeOn} busy={busy || metadataChanged}
+          onSave={(admissionNoticeOn) => void act('/admission-notice', 'PUT', { admissionNoticeOn }, 'Đã lưu ngày thông báo tuyển sinh.')} />
       )}
 
       {message && <p className={message.good ? 'good' : 'alert'} role={message.good ? 'status' : 'alert'}>{message.text}</p>}
