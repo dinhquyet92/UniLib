@@ -141,10 +141,40 @@ Log ra stdout, mỗi dòng một JSON (`ts`, `level`, `service`, `msg`; dòng ch
 
 ## 8. Bộ xử lý tệp (OCR, làm sạch PDF)
 
-Worker chạy mỗi tệp trong một container dùng một lần bằng `docker run`. Gắn `docker.sock` vào container worker tương đương cấp quyền root trên máy, nên **mặc định tắt** (`FILE_PROCESSOR_IMAGE` trống): tệp có mã chạy bị từ chối, tệp quét không có lớp chữ. Muốn bật: chạy worker ngoài container trên máy ảo (Node 22 và `pnpm deploy`), hoặc tách một máy xử lý riêng. Quyết định này cần anh Quyết chốt trước khi bật.
+Worker chạy mỗi tệp trong một container dùng một lần (`podman run` hoặc `docker run`, không mạng, hệ tệp chỉ đọc, trần RAM và CPU; xem [docs/16](../16-ocr-toan-van.md)). Gắn `docker.sock` vào container worker là cấp quyền root trên máy, nên trong compose worker **không** làm việc này và OCR **mặc định tắt**: tệp có mã chạy bị từ chối, tệp quét không có lớp chữ.
+
+**Bật OCR** = chạy worker thẳng trên máy ảo bằng systemd, với Podman không root (container OCR có thoát ra cũng chỉ là một tài khoản thường):
+
+```bash
+# Trên máy dựng ảnh: dựng ảnh xử lý tệp rồi mang sang máy ảo
+docker build -t unilib/file-processor:1 apps/file-processor && docker save unilib/file-processor:1 -o file-processor.tar
+
+# Trên máy ảo (cần Podman 4+, systemd cgroup v2, gói acl): xem trước rồi cài
+sudo ops/cai-dat/ocr/bat-ocr.sh cai --thu --bien-env bien.env --anh-tar file-processor.tar --anh-xu-ly unilib/file-processor:1
+sudo ops/cai-dat/ocr/bat-ocr.sh cai      --bien-env bien.env --anh-tar file-processor.tar --anh-xu-ly unilib/file-processor:1   # --cpu 1 là mặc định
+sudo ops/cai-dat/ocr/bat-ocr.sh trang-thai
+sudo ops/cai-dat/ocr/bat-ocr.sh tat      --bien-env bien.env      # quay lại: worker về container, OCR tắt
+```
+
+`cai` làm tám việc, chạy lại được: tạo tài khoản `unilib-ocr` (linger, uỷ quyền cgroup `cpu memory pids` cho Podman không root); lấy mã worker và Node **từ chính ảnh `api`** (cùng bản với API, máy không cần cài Node); nạp ảnh xử lý tệp vào kho Podman của tài khoản đó; cho tài khoản đọc `SECRETS_DIR` bằng ACL; ghi `/etc/unilib/worker.env` (mẫu `ops/cai-dat/ocr/worker.env.mau`); thử `podman run` có `--memory` và `--cpus`; cài và bật dịch vụ `unilib-worker` (`ops/cai-dat/ocr/unilib-worker.service`); rồi chồng `compose.ocr.yaml` (mở cổng seaweedfs, clamav, valkey, opensearch **chỉ trên 127.0.0.1**, tắt worker trong container). Worker mới chạy trước rồi mới tắt worker cũ, hai worker chạy cùng lúc được nên không có khoảng hở.
+
+Nâng cấp: đổi `UNILIB_TAG`, chạy lại `cai` (lấy lại mã worker từ ảnh mới). Log: `runuser -u unilib-ocr -- env XDG_RUNTIME_DIR=/run/user/$(id -u unilib-ocr) journalctl --user -u unilib-worker`. Cổng ops của worker ngoài container: `127.0.0.1:9101` (`/readyz`, `/metrics`).
+
+**Không làm nặng cổng bạn đọc:** OCR chạy từng tệp một (việc xử lý tệp chỉ có một vòng). Việc dựng ảnh trang cho trình đọc là vòng riêng cũng gọi container, nên **tối đa hai container cùng lúc**, mỗi cái bị chặn `--cpus` = `FILE_PROCESSOR_CPUS` (mặc định 1) và RAM = vùng tạm + 1536 MB + 512 MB × số CPU; dịch vụ systemd có `Nice=10`, `CPUWeight=50`, `MemoryMax=640M` cho chính worker. Trường hợp xấu nhất hai container chiếm `2 × --cpu` lõi. Trên máy 2 vCPU để `--cpu 1` và theo dõi độ trễ cổng bạn đọc lúc OCR chạy (`Nice` và `CPUWeight` của dịch vụ chưa chắc áp cho container Podman, chưa đo); máy 4 vCPU có thể `--cpu 2` (OCR nhanh gần gấp đôi).
+
+**Đo** (một tệp quét 8 trang A4 200 dpi, 38 dòng chữ mỗi trang, 5 MB, cùng cờ như worker gọi; môi trường thử có nhiều lõi nên các số chỉ để so sánh):
+
+| `--cpus` | Thời gian cả tệp | Mỗi trang | RAM cao nhất đo được | CPU |
+|---|---|---|---|---|
+| 1 | 46,6 giây | 5,8 giây | 244 MiB | 100% của một lõi |
+| 2 | 24,8 giây | 3,1 giây | 313 MiB | 200% |
+
+RAM thật thấp xa trần cấp (2,5 và 3 GB): trần chừa chỗ cho tệp lớn, vì vùng tạm tính vào trần. Tệp nhiều trang không tăng RAM theo tỉ lệ vì trang xử lý lần lượt; **chưa đo** tệp hàng trăm trang, trang ảnh màu lớn hay tải thật cùng lúc với bạn đọc. Với 8 GB RAM, trần cứng các dịch vụ chính ≈ 6,3 GB cộng một container OCR 2,5 GB là **vượt**: lúc OCR chạy thật dựa vào mức dùng thực (≈ 2,4 GB rảnh) và nhớ rằng OpenSearch với ClamAV là hai khoản lớn nhất. Nên theo dõi RAM tuần đầu và hạ `MEM_OPENSEARCH` hoặc thêm RAM nếu thấy gần đầy.
+
+**Chưa thử:** `bat-ocr.sh` chưa chạy được trên máy có Podman và systemd thật (môi trường dựng ở đây không có); đã thử `--thu` với lệnh giả, lấy mã worker từ ảnh, khởi động worker bằng Node trích ra, và `docker compose config` cho tệp chồng. Cờ của `podman run` giống `docker run`, nhưng việc uỷ quyền cgroup cho tài khoản không root (bước 1 và 6) thường là chỗ vướng: nếu bước 6 báo lỗi thì xem `podman info` và `systemctl status user@<uid>`.
 
 ## Đã làm và chưa làm
 
-**Đã làm:** [bảng biến môi trường](bien-moi-truong.md) tự sinh và kiểm trong `pnpm kiem-tra`, `pnpm kiem-tra --day-du` (bài thử migration, lấy lại một trường, quét `pnpm audit` và gitleaks), [runbook](runbook.md) (chưa diễn tập trên máy thật), `unilib-admin` (init-secrets, tenant create/list/check/suspend/resume/close/activate/login-init/admin-add, proxy-config; 11 bài thử, thử với SeaweedFS thật và qua `thu-dung.sh`), migration `0009-seed-login-config`; `Dockerfile` (api, web, admin, media-gateway, sip-bridge, tools), `.dockerignore`, `compose.prod.yaml`, `compose.thu.yaml`, `Caddyfile.mau`, `bien.mau`, `thu-dung.sh`, `dung-anh.sh`, `kiem-postgres.sh` (thử với PostgreSQL 17 và 18, tài khoản đủ và thiếu quyền), `packages/ops` (cổng ops, log JSON, `*_FILE`, chặn cấu hình localhost; 14 bài thử; ngắt Valkey, OpenSearch, ClamAV trong compose cho `/readyz` đúng).
+**Đã làm:** `ops/cai-dat/ocr/` (bật OCR bằng worker ngoài container, Podman không root), [bảng biến môi trường](bien-moi-truong.md) tự sinh và kiểm trong `pnpm kiem-tra`, `pnpm kiem-tra --day-du` (bài thử migration, lấy lại một trường, quét `pnpm audit` và gitleaks), [runbook](runbook.md) (chưa diễn tập trên máy thật), `unilib-admin` (init-secrets, tenant create/list/check/suspend/resume/close/activate/login-init/admin-add, proxy-config; 11 bài thử, thử với SeaweedFS thật và qua `thu-dung.sh`), migration `0009-seed-login-config`; `Dockerfile` (api, web, admin, media-gateway, sip-bridge, tools), `.dockerignore`, `compose.prod.yaml`, `compose.thu.yaml`, `Caddyfile.mau`, `bien.mau`, `thu-dung.sh`, `dung-anh.sh`, `kiem-postgres.sh` (thử với PostgreSQL 17 và 18, tài khoản đủ và thiếu quyền), `packages/ops` (cổng ops, log JSON, `*_FILE`, chặn cấu hình localhost; 14 bài thử; ngắt Valkey, OpenSearch, ClamAV trong compose cho `/readyz` đúng).
 
-**Chưa làm:** mẫu alert và dashboard Grafana, `trace_id` trong log, nhãn `tenant` của việc nền; `tenant delete` đủ các bước (xuất, `purge_tenant` hai người, dọn ngoài CSDL: hiện chỉ `tenant close`), `tenant rotate-s3`, dựng chỉ mục trống lúc tạo trường (chạy `node dist/worker.js --reindex <mã>`); TLS theo yêu cầu; đo trên tải thật; hiệu năng HDD; bộ xử lý tệp trong compose.
+**Chưa làm:** thử `bat-ocr.sh` trên máy có Podman và systemd thật; mẫu alert và dashboard Grafana, `trace_id` trong log, nhãn `tenant` của việc nền; `tenant delete` đủ các bước (xuất, `purge_tenant` hai người, dọn ngoài CSDL: hiện chỉ `tenant close`), `tenant rotate-s3`, dựng chỉ mục trống lúc tạo trường (chạy `node dist/worker.js --reindex <mã>`); TLS theo yêu cầu; đo trên tải thật; hiệu năng HDD; bộ xử lý tệp trong compose.

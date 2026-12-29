@@ -8,6 +8,7 @@
   "OCR_TIMEOUT_MINUTES": "Thời gian tối đa OCR một tệp, phút.",
   "OPS_ALLOW_LOOPBACK": "Danh sách tên biến (cách nhau dấu phẩy) được phép trỏ về máy này, cho tiến trình cùng pod. Dùng với @unilib/ops.",
   "OPS_FILE_VARS": "Danh sách tên biến bí mật bổ sung có thể đặt qua <TÊN>_FILE (ngoài danh sách mặc định).",
+  "OPS_BIND": "Địa chỉ cổng ops lắng nghe. Mặc định 0.0.0.0 (trong container); đặt 127.0.0.1 khi chạy thẳng trên máy ảo.",
   "OPS_PORT": "Cổng của cổng ops (/healthz, /readyz, /metrics), chỉ mạng nội bộ.",
   "OPS_SERVICE": "Tên dịch vụ (api, worker, web, admin, media-gateway). Ảnh Docker đặt sẵn; có đặt thì @unilib/ops bật log JSON, cổng ops và kiểm cấu hình.",
   "OTEL_EXPORTER_OTLP_ENDPOINT": "Địa chỉ bộ thu OpenTelemetry. Không đặt: tắt đo đạc (docs/dac-ta/van-hanh.md).",
