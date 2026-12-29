@@ -1,5 +1,6 @@
 import 'server-only';
 import { ApiError, callApi } from '../../lib/api';
+import { ghiChu } from '../../i18n/areas/ghi-chu';
 import { accessToken, currentHost } from '../../lib/auth';
 
 export interface Note {
@@ -38,15 +39,6 @@ async function ofMember<T>(path: string): Promise<T | null> {
 export const myNotes = () => ofMember<{ notes: Note[]; sections: Section[] }>('/v1/notes');
 export const myShelves = () => ofMember<Shelf[]>('/v1/shelves');
 
-/** Lời báo sau khi gửi biểu mẫu. Chỉ nhận mã có trong bảng này. */
-export const OUTCOMES: Record<string, string> = {
-  luu: 'Đã lưu.',
-  xoa: 'Đã xoá.',
-  sai: 'Chưa lưu được: kiểm tra nội dung, và tên tủ không được trùng.',
-  day: 'Chưa lưu được: đã đủ số tủ hoặc số tài liệu cho phép.',
-  'khong-con': 'Mục này không còn nữa.',
-  'dang-nhap': 'Hãy đăng nhập lại rồi thử lần nữa.',
-  loi: 'Chưa làm được, hãy thử lại sau ít phút.',
-};
-export const outcomeOf = (code: string | string[] | undefined) =>
-  typeof code === 'string' && Object.hasOwn(OUTCOMES, code) ? { good: code === 'luu' || code === 'xoa', text: OUTCOMES[code]! } : undefined;
+/** Lời báo sau khi gửi biểu mẫu: chuỗi ở i18n/areas/ghi-chu.ts (outcomes). Chỉ nhận mã có trong bảng đó. */
+export const outcomeOf = (code: string | string[] | undefined, outcomes: Readonly<Record<string, string>> = ghiChu.vi.outcomes) =>
+  typeof code === 'string' && Object.hasOwn(outcomes, code) ? { good: code === 'luu' || code === 'xoa', text: outcomes[code]! } : undefined;

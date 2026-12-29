@@ -1,5 +1,7 @@
 'use client';
 
+import { area, type Lang } from '../i18n';
+import { docText } from '../i18n/areas/doc';
 import type { TextFound } from '../lib/reading-session';
 import { Marked } from './marked';
 
@@ -20,19 +22,20 @@ export const Icon = ({ name }: { name: keyof typeof ICON }) => (
   </svg>
 );
 
-export function TextHits({ result, go }: { result: InText; go(page: number): void }) {
-  if (result === 'searching') return <p role="status">Đang tìm.</p>;
-  if (result === 'busy') return <p role="status">Bạn tìm hơi nhanh. Chờ một chút rồi bấm tìm lại.</p>;
-  if (result === 'failed') return <p role="status">Chưa tìm được trong toàn văn lúc này. Ô tìm phía trên vẫn tìm trong các trang đã mở.</p>;
-  if (result.total === 0) return <p role="status">Không thấy trang nào có đủ các từ này.</p>;
+export function TextHits({ result, go, lang }: { result: InText; go(page: number): void; lang: Lang }) {
+  const t = area(lang, docText).hits;
+  if (result === 'searching') return <p role="status">{t.searching}</p>;
+  if (result === 'busy') return <p role="status">{t.busy}</p>;
+  if (result === 'failed') return <p role="status">{t.failed}</p>;
+  if (result.total === 0) return <p role="status">{t.none}</p>;
   return (
     <>
-      <p role="status">{result.total} trang có đủ các từ{result.total > result.pages.length ? `, hiện ${result.pages.length} trang đầu` : ''}.</p>
+      <p role="status">{t.total(result.total, result.pages.length)}</p>
       <ul>
         {result.pages.map(({ page, excerpt }) => (
           <li key={page}>
             <button type="button" onClick={() => go(page)}>
-              <strong>Trang {page}</strong>
+              <strong>{t.page(page)}</strong>
               <span><Marked segments={excerpt} /></span>
             </button>
           </li>

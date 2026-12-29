@@ -23,10 +23,4 @@ export async function myPreference(): Promise<Preference | null> {
   }
 }
 
-/** Lời báo sau khi lưu. Chỉ nhận mã có trong bảng này. */
-export const OUTCOMES: Record<string, string> = {
-  luu: 'Đã lưu cách nhận thông báo.',
-  gio: 'Chưa lưu được: hãy nhập giờ bắt đầu và giờ kết thúc khác nhau, hoặc bỏ chọn giờ yên lặng.',
-  'dang-nhap': 'Hãy đăng nhập lại rồi thử lần nữa.',
-  loi: 'Chưa làm được, hãy thử lại sau ít phút.',
-};
+// Lời báo sau khi lưu: chuỗi ở i18n/areas/thong-bao.ts (outcomes), chỉ nhận mã có trong bảng đó.

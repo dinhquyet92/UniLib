@@ -1,18 +1,12 @@
 // Nộp và duyệt luận văn (docs/13): kiểu dữ liệu, lời thường cho trạng thái, và cách gọi API từ trình duyệt.
+import { area, type Lang, locale } from '../i18n';
+import { luanVan } from '../i18n/areas/luan-van';
 
 export type SubmissionState =
   | 'draft' | 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
 
-export const STATES: Record<SubmissionState, string> = {
-  draft: 'Đang soạn, chưa nộp',
-  submitted: 'Đã nộp',
-  advisor_review: 'Chờ giảng viên hướng dẫn duyệt',
-  library_review: 'Chờ thư viện duyệt',
-  changes_requested: 'Cần sửa rồi nộp lại',
-  approved: 'Thư viện đã duyệt, chờ công bố',
-  published: 'Đã công bố',
-  rejected: 'Thư viện đã từ chối',
-};
+/** Lời thường cho trạng thái, theo ngôn ngữ giao diện. */
+export const stateLabel = (state: SubmissionState, lang: Lang): string => area(lang, luanVan).states[state];
 export const TONES: Partial<Record<SubmissionState, string>> = { published: 'good', approved: 'good', changes_requested: 'shelf', rejected: 'shelf' };
 
 export interface SubmissionMetadata {
@@ -91,27 +85,29 @@ export async function send<T>(method: 'GET' | 'POST' | 'PUT', path: string, body
   }
 }
 
-export function explain({ status, message, fields }: Problem): string {
-  if (status === 0) return 'Không nối được với máy chủ. Nội dung bạn nhập vẫn còn, hãy kiểm tra mạng rồi thử lại.';
-  if (status === 401) return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại ở một thẻ khác rồi quay về đây.';
-  if (status === 404) return 'Không còn tìm thấy bản nộp này.';
-  if (fields) return 'Có mục chưa đúng hoặc còn thiếu, xem ghi chú đỏ ở từng mục.';
-  return status < 500 && message ? message : 'Máy chủ đang gặp lỗi. Nội dung bạn nhập vẫn còn, hãy thử lại sau ít phút.';
+export function explain({ status, message, fields }: Problem, lang: Lang): string {
+  const t = area(lang, luanVan);
+  if (status === 0) return t.offline;
+  if (status === 401) return t.sessionOver;
+  if (status === 404) return t.gone;
+  if (fields) return t.badFields;
+  return status < 500 && message ? message : t.serverError;
 }
 
-export const when = (iso: string) =>
-  new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(iso));
-export const sizeOf = (bytes: number) => bytes < 100_000
+export const when = (iso: string, lang: Lang) =>
+  new Intl.DateTimeFormat(locale(lang), { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(iso));
+export const sizeOf = (bytes: number, lang: Lang) => bytes < 100_000
   ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-  : `${(bytes / 1024 / 1024).toLocaleString('vi', { maximumFractionDigits: 1 })} MB`;
+  : `${(bytes / 1024 / 1024).toLocaleString(locale(lang), { maximumFractionDigits: 1 })} MB`;
 
 /** Xem nhanh trước khi gửi, để không mất công tải một tệp chắc chắn bị từ chối. Máy chủ vẫn kiểm lại. */
-export async function checkFile(file: File, maxBytes: number): Promise<string | null> {
-  if (file.size === 0) return 'Tệp trống.';
-  if (file.size > maxBytes) return `Tệp lớn hơn ${maxBytes / 1024 / 1024} MB. Hãy giảm dung lượng hoặc tách thành nhiều tệp.`;
+export async function checkFile(file: File, maxBytes: number, lang: Lang): Promise<string | null> {
+  const t = area(lang, luanVan);
+  if (file.size === 0) return t.emptyFile;
+  if (file.size > maxBytes) return t.tooBig(maxBytes / 1024 / 1024);
   const head = await file.slice(0, 5).text().catch(() => null);
-  if (head === null) return 'Không đọc được tệp này. Hãy chọn lại.';
-  return head === '%PDF-' ? null : 'Tệp này không phải PDF. Hãy mở bằng phần mềm gốc rồi xuất ra PDF.';
+  if (head === null) return t.unreadable;
+  return head === '%PDF-' ? null : t.notPdf;
 }
 
 const WAITS = [1_000, 2_000, 4_000, 8_000, 15_000];
