@@ -22,6 +22,8 @@ interface Options {
   readonly token?: string;
   readonly body?: Buffer;
   readonly contentType?: string;
+  /** Phiên bản mong đợi của tài nguyên (If-Match) cho màn hình sửa có kiểm tra sửa đồng thời. */
+  readonly ifMatch?: string;
   /** Mặc định lấy từ yêu cầu đang xử lý; proxy.ts của Next.js không có phạm vi đó nên phải truyền vào. */
   readonly forwardedFor?: string;
 }
@@ -46,6 +48,7 @@ export async function forward(host: string, path: string, options: Options = {})
           host,
           ...(forwardedFor && { 'x-forwarded-for': forwardedFor }),
           ...(token && { authorization: `Bearer ${token}` }),
+          ...(options.ifMatch && { 'if-match': options.ifMatch }),
           ...(body && { 'content-type': contentType, 'content-length': body.length }),
         },
       },

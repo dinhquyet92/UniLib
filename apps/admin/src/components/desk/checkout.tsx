@@ -21,6 +21,8 @@ interface Patron {
   affiliations: string[];
   balance: number;
   blocks: { code: string; message: string }[];
+  /** Thẻ đang bị chặn (trạm tự mượn báo giữ thẻ hoặc thủ thư chặn); chỉ thủ thư gỡ được. */
+  cardBlock: { id: string; reason: string; retained: boolean; at: string; library: string | null; byMachine: boolean } | null;
   loans: Loan[];
   holds: { id: string; title: string; state: string; pickupUntil: string | null; library: Record<string, string>; position: number | null; inTransit: boolean }[];
   ledger: { id: string; kind: string; amount: number; note: string | null; receipt: string | null; createdAt: string; title: string | null }[];
@@ -181,6 +183,7 @@ export function Checkout({ libraries, manager, mode }: { libraries: Library[]; m
               <ul>{patron.blocks.map(({ code, message }) => <li key={code}>{message}</li>)}</ul>
             </div>
           )}
+          {patron.cardBlock && <CardBlock patron={patron} onChange={reload} />}
           <ScanBox id="quet-sach" label="Quét sách để cho mượn" inputRef={scan} onScan={lend} />
           <ul className="scans" aria-live="polite" aria-label="Kết quả quét">
             {scans.map(({ key, barcode, ok, waiting, text, override }) => (
@@ -300,6 +303,44 @@ function Holds({ patron, onChange }: { patron: Patron; onChange: () => void }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function CardBlock({ patron, onChange }: { patron: Patron; onChange: () => void }) {
+  const block = patron.cardBlock!;
+  const ref = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<Problem | null>(null);
+  useEffect(() => { if (open) ref.current?.showModal(); }, [open]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const reply = await deskSend('POST', `patrons/${patron.person.id}/card-block/release`, { reason });
+    if (!reply.ok) return setProblem(reply.problem);
+    setOpen(false);
+    onChange();
+  };
+  return (
+    <section className="alert" role="alert" aria-labelledby="chan-the">
+      <h2 id="chan-the">Thẻ đang bị chặn</h2>
+      <p>
+        {block.byMachine ? `Trạm tự mượn${block.library ? ` ${block.library}` : ''} báo chặn lúc ${when(block.at)}` : `Chặn lúc ${when(block.at)}`}
+        {block.retained ? ', thẻ đã bị giữ lại' : ''}. Lý do: {block.reason}
+      </p>
+      <button type="button" onClick={() => { setProblem(null); setOpen(true); }}>Gỡ chặn thẻ</button>
+      {open && (
+        <dialog ref={ref} onClose={() => setOpen(false)} aria-labelledby="go-chan">
+          <h2 id="go-chan">Gỡ chặn thẻ của {patron.person.fullName}</h2>
+          <form onSubmit={submit}>
+            <Field id="ly-do-go-chan" label="Lý do gỡ chặn" hint="Ví dụ: bạn đọc đã xuất trình thẻ. Lý do được ghi vào nhật ký." error={problem?.fields?.reason}>
+              {(aria) => <textarea {...aria} required maxLength={255} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />}
+            </Field>
+            {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
+            <div className="row-buttons"><button type="submit" className="main">Gỡ chặn</button><button type="button" onClick={() => ref.current?.close()}>Thôi</button></div>
+          </form>
+        </dialog>
+      )}
     </section>
   );
 }

@@ -160,6 +160,8 @@ CREATE TABLE platform.audit_log (
   PRIMARY KEY (tenant_id, at, id)
 ) PARTITION BY RANGE (at);
 CREATE INDEX ON platform.audit_log (tenant_id, resource, at);  -- "ai đã sửa biểu ghi này"
+CREATE INDEX ON platform.audit_log (tenant_id, action, at DESC);    -- màn hình nhật ký: lọc theo hành động
+CREATE INDEX ON platform.audit_log (tenant_id, actor_id, at DESC);  -- lọc theo chủ thể
 -- Không có phân vùng DEFAULT: dòng nằm trong DEFAULT sẽ chặn việc gắn phân vùng theo tháng
 -- chồng lên khoảng đó. Phân vùng theo tháng do platform.ensure_audit_partitions() tạo (xem dưới).
 

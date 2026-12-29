@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
 import type { TenantContext } from '../tenancy/tenant-context.js';
-import { ACCESS_RULE, type AccessRule } from './access.js';
+import { ACCESS_RULE, type AccessRule, RECENT_AUTH, RECENT_AUTH_SECONDS } from './access.js';
 import type { Accounts } from './accounts.js';
 import { MACHINE, type MachineClients } from './machine-token.js';
 import type { OidcSettingsReader } from './oidc-settings.js';
@@ -25,6 +25,7 @@ export class AccessGuard implements CanActivate {
     private readonly tenants: TenantContext,
     private readonly machines: MachineClients,
     private readonly gatewayKey: string | null,
+    private readonly stepUp = false,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -50,12 +51,13 @@ export class AccessGuard implements CanActivate {
     if (typeof rule === 'object' && 'machine' in rule) {
       const { clientId, scopes } = await this.verifier.machine(token, settings);
       const machine = await this.machines.find(clientId);
+      if (machine) request[MACHINE] = machine; // đặt sớm để bộ ghi 403 biết máy nào bị chặn
       if (!machine?.scopes.includes(rule.machine) || !scopes.includes(rule.machine)) throw new ForbiddenException();
       request[MACHINE] = machine;
       return true;
     }
 
-    const { sub, clientId } = await this.verifier.access(token, settings);
+    const { sub, clientId, claims } = await this.verifier.access(token, settings);
     const account = await this.accounts.find(sub);
     if (account.state === 'blocked') throw new ForbiddenException('Tài khoản đã ngừng hoạt động');
 
@@ -64,14 +66,19 @@ export class AccessGuard implements CanActivate {
       app: clientId === settings.adminClientId ? 'admin' : 'web',
       person: account.state === 'member' ? { id: account.id, fullName: account.fullName } : null,
       roles: account.state === 'member' ? account.roles : [],
+      authTime: typeof claims.auth_time === 'number' ? claims.auth_time : null,
     };
+    request[PRINCIPAL] = principal; // đặt sớm để bộ ghi 403 biết ai bị chặn (modules/audit)
     if (rule !== 'signed_in' && rule !== 'anyone' && !principal.person) throw new ForbiddenException();
     if (typeof rule === 'object') {
       const allowed = principal.app === 'admin' && principal.roles.some(({ role }) => rule.roles.includes(role));
       if (!allowed) throw new ForbiddenException();
     }
+    if (this.stepUp && this.reflector.getAllAndOverride<boolean | undefined>(RECENT_AUTH, [context.getHandler(), context.getClass()])) {
+      const age = principal.authTime == null ? Infinity : Date.now() / 1000 - principal.authTime;
+      if (age > RECENT_AUTH_SECONDS) throw new UnauthorizedException({ code: 'reauth_required', message: 'Cần đăng nhập lại để làm việc này' });
+    }
     if (principal.person) this.tenants.signIn(principal.person.id);
-    request[PRINCIPAL] = principal;
     return true;
   }
 }

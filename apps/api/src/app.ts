@@ -8,6 +8,8 @@ import { loadConfig } from './config.js';
 import { Access } from './auth/public.js';
 import { Enforcer } from './modules/rate-limit/public.js';
 import { ProblemFilter } from './http/problem.js';
+import { ClientIp } from './http/client-ip.js';
+import { registerRequestContext } from './http/request-context.js';
 import { registerSurfaceHooks } from './http/trace.js';
 import { RolesModule } from './auth/roles.js';
 import { MANIFESTS } from './modules.generated.js';
@@ -51,6 +53,7 @@ export async function createApp(root: Type = AppModule): Promise<NestFastifyAppl
     app.get(TenantDirectory),
     app.get(TenantContext),
   );
+  registerRequestContext(fastify, new ClientIp(loadConfig().trustedProxies)); // IP cho nhật ký audit
   // Giới hạn tốc độ lớp 1: sau hook nhận trường. Gốc thử không có module này thì bỏ qua.
   let enforcer: Enforcer | null = null;
   try {

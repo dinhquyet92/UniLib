@@ -100,7 +100,7 @@ SELECT pg_temp.must_be('Worker tạo lại đủ, ranh giới tháng y như cũ 
   platform.audit_months_ahead() = 3 AND pg_temp.audit_bounds() = (SELECT before FROM bounds));
 SELECT pg_temp.must_be('Phân vùng mới được bảo vệ RLS, chỉ thêm và có đủ chỉ mục như phân vùng cũ',
   NOT EXISTS (SELECT FROM tenancy.unprotected_table)
-  AND (SELECT count(*) = 4 AND count(DISTINCT (triggers, indexes, fks, policies)) = 1 AND min(triggers) > 0 AND min(indexes) = 2
+  AND (SELECT count(*) = 4 AND count(DISTINCT (triggers, indexes, fks, policies)) = 1 AND min(triggers) > 0 AND min(indexes) = 4
               AND min(fks) = 1 AND min(policies) = 2 FROM (
     SELECT (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid = i.inhrelid AND t.tgname = 'audit_append_only') AS triggers,
            (SELECT count(*) FROM pg_index x WHERE x.indrelid = i.inhrelid) AS indexes,

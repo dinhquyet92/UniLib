@@ -18,3 +18,11 @@ export type AccessRule =
 
 export const ACCESS_RULE = 'unilib:access';
 export const Access = (rule: AccessRule) => SetMetadata(ACCESS_RULE, rule);
+
+export const RECENT_AUTH = 'unilib:recent-auth';
+/**
+ * Thao tác nhạy cảm: người dùng phải đăng nhập lại trong 15 phút gần đây (claim `auth_time`). Chỉ có hiệu lực khi `STEP_UP=on`
+ * (docs/dac-ta/api-cong-khai.md, mục 3.9); chưa xác minh WSO2 có đưa `auth_time` vào access token nên mặc định tắt.
+ */
+export const RecentAuth = () => SetMetadata(RECENT_AUTH, true);
+export const RECENT_AUTH_SECONDS = 15 * 60;

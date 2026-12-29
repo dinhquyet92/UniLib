@@ -28,7 +28,7 @@ import { TokenVerifier } from './token-verifier.js';
       provide: APP_GUARD,
       inject: [Reflector, OidcSettingsReader, TokenVerifier, Accounts, TenantContext, MachineClients],
       useFactory: (...args: [Reflector, OidcSettingsReader, TokenVerifier, Accounts, TenantContext, MachineClients]) =>
-        new AccessGuard(...args, loadConfig().mediaGatewayKey),
+        new AccessGuard(...args, loadConfig().mediaGatewayKey, loadConfig().stepUp),
     },
   ],
 })

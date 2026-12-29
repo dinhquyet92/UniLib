@@ -1,11 +1,12 @@
 import type { Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
+import { requestIp } from '../../http/request-context.js';
 
 /** Ghi cùng giao dịch với thay đổi: có thay đổi là có nhật ký, và ngược lại. actorId null: do lệnh hay việc nền làm. */
 export async function audit(tx: Tx, actorId: string | null, action: string, resource: string, detail: object): Promise<void> {
   await tx.query(sql`
-    INSERT INTO platform.audit_log (actor_kind, actor_id, action, resource, detail)
-    VALUES (${actorId === null ? 'system' : 'person'}, ${actorId}, ${action}, ${resource}, ${JSON.stringify(detail)})`);
+    INSERT INTO platform.audit_log (actor_kind, actor_id, action, resource, ip, detail)
+    VALUES (${actorId === null ? 'system' : 'person'}, ${actorId}, ${action}, ${resource}, ${requestIp()}, ${JSON.stringify(detail)})`);
 }
 
 export interface HistoryEntry {
