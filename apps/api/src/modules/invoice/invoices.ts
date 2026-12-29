@@ -48,7 +48,7 @@ function parse(body: Raw): { header: Header; lines: Line[] } {
     invoiceDate: date(errors, body, 'invoiceDate', 'Hãy chọn ngày hoá đơn')!,
     dueDate: date(errors, body, 'dueDate'),
     fiscalYear: integer(errors, body, 'fiscalYear', 2000, 2200, 'Hãy chọn năm tài chính'),
-    extraAmount: body.extraAmount == null ? 0 : integer(errors, body, 'extraAmount', 0, MAX_MONEY, 'Phí khác là số đồng nguyên, không âm'),
+    extraAmount: body.extraAmount === undefined ? 0 : integer(errors, body, 'extraAmount', 0, MAX_MONEY, 'Phí khác là số đồng nguyên, không âm'),
     total: integer(errors, body, 'total', 0, MAX_MONEY, 'Tổng tiền là số đồng nguyên, không âm'),
   };
   if (header.dueDate && header.invoiceDate && header.dueDate < header.invoiceDate) errors.dueDate = 'Hạn trả không trước ngày hoá đơn';
@@ -136,11 +136,11 @@ export class InvoiceController {
   }
 
   @Get(':id')
-  async one(@Param('id', ParseUUIDPipe) id: string) {
+  async one(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
     const enabled = await this.features.isOn(FEATURE);
     return this.db.transaction(async (tx) => {
       const [invoice] = await tx.query<Header & { status: string }>(sql`
-        SELECT i.id, i.vendor_id AS "vendorId", v.name AS vendor, i.invoice_no AS "invoiceNo", i.invoice_date::text AS "invoiceDate", i.due_date::text AS "dueDate",
+        SELECT i.id, i.created_by = ${actorOf(user)} AS mine, i.vendor_id AS "vendorId", v.name AS vendor, i.invoice_no AS "invoiceNo", i.invoice_date::text AS "invoiceDate", i.due_date::text AS "dueDate",
                i.fiscal_year AS "fiscalYear", i.extra_amount::float8 AS "extraAmount", i.total::float8 AS total, i.status,
                c.full_name AS "createdBy", i.created_at AS "createdAt", a.full_name AS "approvedBy", i.approved_at AS "approvedAt",
                p.full_name AS "paidBy", i.paid_on::text AS "paidOn", i.payment_ref AS "paymentRef"
