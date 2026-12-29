@@ -1,6 +1,6 @@
 # Bảo quản và thống kê: fixity, COUNTER R5 và SUSHI, nhập/xuất hàng loạt, sửa metadata hàng loạt
 
-Đợt B của báo cáo rà soát ngày 28/12/2026 (chưa vào kho; các mục "THIẾU": fixity, đếm lượt tải, COUNTER TR/DR/PR và SUSHI, SAF, sửa hàng loạt, PDF/A). Viết ngày 28/12/2026; **chưa có mã sản phẩm**. Chỗ ghi **Giả định** là mặc định do nhóm phát triển chọn, đổi được mà không sửa thiết kế. Phần mở rộng của [analytics](analytics.md) (T10) và [eresource](eresource.md) (T8), không thay chúng.
+Đợt B của báo cáo rà soát ngày 28/12/2026 (chưa vào kho; các mục "THIẾU": fixity, đếm lượt tải, COUNTER TR/DR/PR và SUSHI, SAF, sửa hàng loạt, PDF/A). Viết ngày 28/12/2026; trạng thái ở mục 12. Chỗ ghi **Giả định** là mặc định do nhóm phát triển chọn, đổi được mà không sửa thiết kế. Phần mở rộng của [analytics](analytics.md) (T10) và [eresource](eresource.md) (T8), không thay chúng.
 
 Bật theo trường bằng hai cờ mới (khai bằng `declareFeature`, mặc định tắt): `preservation` (fixity, nhập/xuất, sửa hàng loạt) và `sushi` (máy chủ SUSHI). Việc **ghi** lượt dùng chạy luôn, không theo cờ, vì không dựng lại được số đã mất (cùng lý do như [analytics, mục 1](analytics.md#1-ai-dùng-bật-thế-nào)).
 
@@ -25,14 +25,14 @@ Bật theo trường bằng hai cờ mới (khai bằng `declareFeature`, mặc 
 | [COUNTER 5.1, 7.3 Unique](https://cop5.countermetrics.org/en/5.1/07-processing/03-counting-unique-items.html) | Một mục trong một phiên tính một lượt unique; phiên thay thế = ngày + giờ + (mã người, cookie, hoặc IP+UA) | Đã đọc |
 | [COUNTER 5.1, 7.8 Robots](https://cop5.countermetrics.org/en/5.1/07-processing/08-internet-robots-and-crawlers.html) | Phải loại giao dịch có user-agent khớp danh sách robot của COUNTER | Đã đọc |
 | [COUNTER-Robots](https://github.com/atmire/COUNTER-Robots) | `COUNTER_Robots_list.json` (chỉ `pattern` bắt buộc), giấy phép MIT, bản gắn thẻ theo ngày, nên so khớp không phân biệt hoa thường. **Không rõ pattern có phải regex không** | Đã đọc, điểm này chưa xác minh |
-| [COUNTER 5.1, mục 8 SUSHI](https://cop5.countermetrics.org/en/5.1/08-sushi/) và [8.1 Paths](https://cop5.countermetrics.org/en/5.1/08-sushi/01-counter-sushi-api-paths-to-support.html) | Bốn đường **bắt buộc** dưới `/r51/`: `GET status` (công khai), `GET reports`, `GET reports/{report_id}` (mã chữ thường, ví dụ `tr_b1`), `GET members`. OpenAPI 3.1 ở countermetrics.stoplight.io/docs/counter-sushi-api | Đã đọc đường dẫn. **8.2 xác thực chưa đọc**: tham số `customer_id`, `requestor_id`, `api_key` ở mục 3.4 là hiểu biết chung, chưa xác minh |
+| [COUNTER 5.1, mục 8 SUSHI](https://cop5.countermetrics.org/en/5.1/08-sushi/) và [8.1 Paths](https://cop5.countermetrics.org/en/5.1/08-sushi/01-counter-sushi-api-paths-to-support.html) | Bốn đường **bắt buộc** dưới `/r51/`: `GET status` (công khai), `GET reports`, `GET reports/{report_id}` (mã chữ thường, ví dụ `tr_b1`), `GET members`. OpenAPI 3.1 ở countermetrics.stoplight.io/docs/counter-sushi-api | Đã đọc cả [8.2](https://cop5.countermetrics.org/en/5.1/08-sushi/02-authentication-and-security-for-counter-sushi-api.html) (29/12/2026): bắt buộc HTTPS; mọi đường trừ `status` phải cần cặp customer ID và requestor ID, hoặc API key. Trang **không** nêu tên tham số và để ở query hay header: `customer_id`, `requestor_id`, `api_key` trong query vẫn là **Giả định** |
 | [NISO SUSHI](https://www.niso.org/workrooms/sushi) | ANSI/NISO Z39.93-2014; R5 là REST + JSON | Đã đọc |
 | [PREMIS (LoC)](https://www.loc.gov/standards/premis/) | Bản hiện hành là Data Dictionary 3.0 | Đã đọc; bốn thực thể Object/Event/Agent/Rights **chưa xác minh** từ trang này |
 | DSpace SAF ([wiki](https://wiki.lyrasis.org/display/DSDOC8x/Importing+and+Exporting+Items+via+Simple+Archive+Format)) | Bị chặn robots, **chưa xác minh**. Bố cục ở mục 3.6 (`dublin_core.xml`, `contents`, `handle`, `mapfile`) là hiểu biết chung | Chưa đọc được |
 | OAIS (CCSDS 650.0-M-2 / ISO 14721), BagIt (RFC 8493) | Không truy cập được (OAIS) hoặc không thử (BagIt) | **Chưa xác minh**; mục 3.8 chỉ dùng tên khái niệm |
-| COUNTER Appendix D (mã Exception), 3.3.7 (bộ lọc) | Chưa đọc | **Chưa xác minh**; không ghi số mã trong đặc tả này |
+| COUNTER [Appendix D](https://cop5.countermetrics.org/en/5.1/appendices/d-handling-errors-and-exceptions.html), [3.3](https://cop5.countermetrics.org/en/5.1/03-specifications/03-counter-report-common-attributes-and-elements.html), [4.1 PR](https://cop5.countermetrics.org/en/5.1/04-reports/01-platform-reports.html), [4.2 DR](https://cop5.countermetrics.org/en/5.1/04-reports/02-database-reports.html), [4.3 TR](https://cop5.countermetrics.org/en/5.1/04-reports/03-title-reports.html) | Mã lỗi và mã HTTP; Data_Type; `Unique_Title_*` chỉ cho Book và Reference_Work; cách bỏ số 0; cột bắt buộc; TR và DR không có Host_Type `Repository`, PR dành cho mọi Host_Type | Đã đọc 29/12/2026 bằng WebFetch (bản tóm tắt của công cụ, không phải nguyên văn) |
 
-Chưa xác minh được trong phiên: TR, DR, PR có dành cho Host_Type Repository không (trang IR chỉ khẳng định IR). Mục 3.4 làm IR chắc chắn, TR/PR/DR theo **Giả định** mục 10.
+TR và DR không dành cho Host_Type Repository, nên SUSHI chỉ phát IR và PR; TR, DR chỉ để thủ thư tải về xem (mục 3.4).
 
 ## 3. Thiết kế
 
@@ -91,9 +91,9 @@ Sự kiện hiện chỉ có **phiên đọc** (`access.read_session`, xoá sau 
 
 Mã trong `analytics/counter51/` (tệp mới); **giữ nguyên** `GET /v1/analytics/counter` và `analytics/counter.ts` (TSV IR cũ, dựa `reading_daily`).
 
-- **Báo cáo:** `IR` (chắc chắn, mục 2), kèm `TR`, `PR`, `DR` theo Giả định (mục 10): `PR` = nền tảng UniLib một dòng; `TR` = gom theo `Data_Type`; `DR` = mỗi bộ sưu tập (`catalog.collection`) là một "database" (**Giả định**). Metric: `Total/Unique_Item_Investigations`, `Total/Unique_Item_Requests`; `Limit_Exceeded` và `No_License` ghi 0 hoặc bỏ (không có sự kiện), ghi vào `Exceptions`. Một hàm dựng cấu trúc chung, hai bộ xuất: **JSON** (`Report_Header`, `Report_Items`, mẫu đã được `eresource/counter.ts:json` đọc) và **TSV** (mở rộng `table.ts`). Tham số: `begin_date`, `end_date` (tháng), `Metric_Type`, `Data_Type` (bộ lọc đầy đủ theo 3.3.7: chưa đọc, **chưa xác minh**).
+- **Báo cáo:** `IR` (chắc chắn, mục 2), kèm `TR`, `PR`, `DR` theo Giả định (mục 10): `PR` = nền tảng UniLib một dòng; `TR` = từng nhan đề (sách, tạp chí, luận văn; cột `Title` là bắt buộc nên không gom theo `Data_Type`); `DR` = mỗi bộ sưu tập (`catalog.collection`) là một "database" (**Giả định**). Metric: `Total/Unique_Item_Investigations`, `Total/Unique_Item_Requests`; `Limit_Exceeded` và `No_License` ghi 0 hoặc bỏ (không có sự kiện), ghi vào `Exceptions`. Một hàm dựng cấu trúc chung, hai bộ xuất: **JSON** (`Report_Header`, `Report_Items`, mẫu đã được `eresource/counter.ts:json` đọc) và **TSV** (mở rộng `table.ts`). Tham số: `begin_date`, `end_date` (tháng), `Metric_Type`, `Data_Type` (bộ lọc đầy đủ theo 3.3.7: chưa đọc, **chưa xác minh**).
 - **Dữ liệu:** từ `analytics.item_usage_daily`; tháng trước ngày bật ghi (`analytics.counter_since`) dùng `reading_daily` cho `Total/Unique_Item_Requests` và ghi `Exceptions` giải thích, **không** có Investigations.
-- **SUSHI máy chủ**, `preservation` không dính: `analytics/sushi.controller.ts`, dưới `/v1/sushi/r51/...` (giữ tiền tố `/v1` của API; base URL khai ở Registry là địa chỉ này): `GET status` (công khai, `@Access('public')`), `GET members`, `GET reports`, `GET reports/{id}` (`ir`, `pr`, `tr`, `dr`; chữ thường). Xác thực bằng khoá riêng của từng bên: `customer_id`, `requestor_id`, `api_key` trong query (**Giả định**, 8.2 chưa đọc), kiểm trong mã (`@Access('public')` rồi kiểm khoá; so sánh hằng thời gian trên `sha256(api_key)`). Cờ `sushi` tắt: 404 trừ `status`. Lỗi trả JSON theo mẫu `Exception` của COUNTER (mã: **chưa xác minh**).
+- **SUSHI máy chủ**, `preservation` không dính: `analytics/sushi.controller.ts`, dưới `/v1/sushi/r51/...` (giữ tiền tố `/v1` của API; base URL khai ở Registry là địa chỉ này): `GET status` (công khai, `@Access('public')`), `GET members`, `GET reports`, `GET reports/{id}` (`ir`, `pr`; chữ thường; hằng `SERVED`). Xác thực bằng khoá riêng của từng bên: `customer_id`, `requestor_id`, `api_key` trong query (**Giả định**, mục 2), kiểm trong mã (`@Access('public')` rồi kiểm khoá; so sánh hằng thời gian trên `sha256(api_key)`). Cờ `sushi` tắt: 404 trừ `status`. Lỗi trả JSON theo mẫu `Exception` của COUNTER (mã và lời báo theo Appendix D).
 - **Giới hạn tốc độ:** API chưa có rate limit toàn cục (rà soát, đợt D); SUSHI có giới hạn riêng nhỏ trong mã: 30 yêu cầu/phút mỗi `client`, tối đa 36 tháng mỗi lần hỏi. Đợt D thay bằng cơ chế chung.
 - **Phía thu (SUSHI client)** cho `eresource`: **PR phụ**, chỉ làm nếu còn chỗ. Bảng `eresource.sushi_source` (cơ sở dữ liệu, `base_url`, `customer_id`, `requestor_id`, khoá lưu qua `tenancy.integration`/`secret_ref` **chưa kiểm cách giữ bí mật** ở `00-tenancy.sql:61-128`); việc nền hằng tháng gọi `/reports/{id}` bằng `outbound/safe-get.ts` (chống SSRF), đưa JSON vào `parseCounter` có sẵn rồi nhập theo cùng quy tắc "thay toàn bộ số cũ của mã báo cáo và tháng" ([eresource, mục 2](eresource.md#2-nhập-báo-cáo-counter-51)). Rủi ro: `parseCounter` chỉ nhận Release 5.1 (`eresource/counter.ts`, hàm `release`), nhiều nhà xuất bản còn xuất 5.0.
 
@@ -236,8 +236,8 @@ Nhánh việc từ `develop` mới nhất; PR vào `develop` (đổi đích, `gh
 
 ## 10. Giả định chờ xác nhận
 
-1. TR, PR, DR có dành cho Repository không? Mặc định: IR chắc, TR/PR/DR làm theo cách ở 3.4; nếu COUNTER chỉ chấp nhận IR cho kho, **bỏ DR và TR**, giữ IR + PR.
-2. SUSHI xác thực bằng `customer_id`/`requestor_id`/`api_key` trong query (8.2 chưa đọc).
+1. COUNTER không dùng TR và DR cho kho (mục 2): SUSHI chỉ phát IR và PR, TR và DR giữ ở màn hình để xem nội bộ. Muốn bỏ hẳn hay phát cả bốn thì sửa một chỗ.
+2. SUSHI xác thực bằng `customer_id`/`requestor_id`/`api_key` trong query (8.2 không nêu tên tham số).
 3. Mọi `request` cũng đếm vào `investigation`.
 4. `pattern` của danh sách robot là regex không phân biệt hoa thường.
 5. Giữ `usage_event` 35 ngày, khoá băm xoay theo ngày; pháp chế trường duyệt.
@@ -290,3 +290,39 @@ Nhánh việc từ `develop` mới nhất; PR vào `develop` (đổi đích, `gh
 **Chưa làm:** mục 3.3 đến 3.7 phần ngoài fixity (ghi lượt dùng, TR/IR/DR/PR JSON và TSV, SUSHI, SUSHI client, sửa hàng loạt, SAF/BagIt); bốn màn hình còn lại của mục 4 (Thống kê lượt tải, Cấu hình SUSHI, Nhập/xuất, Sửa metadata hàng loạt); schema `33`, `34`, `81`; lệnh dựng lại bản đọc hỏng; tải gói xuất qua gateway; xuất PREMIS XML, PDF/A, SIP/AIP/DIP; đăng ký COUNTER Registry.
 
 **Chưa kiểm tra được:** ngân sách I/O trên cụm thật (trần 8 MB/giây, cửa sổ đêm chỉ tính trên giấy; bài thử chỉ đo 20 MB ở 10 MB/giây); bản sao lưu `filer.backup` thật; lệnh khôi phục với kho SeaweedFS thật qua dòng lệnh (bài thử dùng kho giả); bài thử trình duyệt `bao-quan.mjs` (chưa chạy do xung đột cổng với `thu-chay.sh`); kiểm schema COUNTER chính thức (chưa tải OpenAPI); công cụ kiểm của COUNTER; mục 8.2 (xác thực), 3.3.7 (bộ lọc), Appendix D (mã lỗi) của COUNTER; trang SAF của DSpace; OAIS, BagIt, PREMIS (bốn thực thể); UA và IP thật của LMS; hành vi web SSR chuyển IP/UA.
+
+**Đã làm, PR 2 (lượt dùng):**
+- Schema `81-analytics-usage.sql`, migration `0013-luot-dung-counter.sql`: `usage_key`, `usage_event`, `item_usage_daily`, `usage_excluded_daily`, `setting_counter`. API chỉ ghi thêm lượt thô, không đọc lại được; worker gom và xoá sau 35 ngày.
+- `UsageSink.record` đồng bộ, bộ đệm 5.000, ghi mỗi 5 giây ngoài giao dịch của đường đọc; gắn ở mở phiên đọc, tải, tệp mở và trang biểu ghi.
+- Danh sách robot của COUNTER-Robots (327 mẫu, đều là regex hợp lệ), cập nhật bằng `node apps/api/src/modules/analytics/robots/cap-nhat.mjs`.
+- `GET /v1/analytics/usage` và màn hình Thống kê lượt tải.
+
+**Đã làm, PR 3 (COUNTER 5.1, SUSHI):**
+- `analytics/counter51/`: IR, TR, PR, DR dạng JSON và TSV; `GET /v1/analytics/counter51/:report`.
+- Migration `0014-sushi.sql` (`sushi_client`), cờ `sushi`, bốn đường `/v1/sushi/r51`, quản khoá và màn hình Cấu hình SUSHI.
+- Bài thử: `counter-usage.test.ts`, `counter51-sushi.test.ts`, `verify/81-analytics-usage.sql`, `tinh-nang/luot-tai.mjs`, `tinh-nang/sushi.mjs`.
+
+**Khác thiết kế ban đầu:**
+- Khoá băm sinh ngẫu nhiên mỗi trường mỗi ngày, để trong CSDL và xoá sau khi hết ngày; không suy từ biến môi trường.
+- Gom từ ngày của lần chạy trước thay cho 7 ngày cố định: máy yếu chỉ đọc một ngày mỗi giờ, worker nghỉ lâu thì tự tính bù tới 35 ngày.
+- Cổng bạn đọc và media-gateway chuyển User-Agent, gateway chuyển thêm chuỗi IP, tới API: không có thì mọi lượt bị coi là robot hoặc là một người.
+- Gateway không đếm yêu cầu HEAD, dải không bắt đầu từ đầu tệp và `bytes=0-0` (LMS dùng để thử quyền).
+- `customer_id` là duy nhất trong một trường, không chỉ duy nhất theo cặp với `requestor_id`.
+- SUSHI trả cùng một lỗi 2020 cho sai mã, sai khoá và khoá đã tắt, để không dò được bên nào có khoá.
+- SUSHI chỉ trả tháng đã gom trọn. Tài liệu không còn công bố giữ số lượt nhưng để trống nhan đề.
+- Giới hạn 30 yêu cầu mỗi phút dùng bộ đếm có sẵn của đợt D.
+
+**Phải làm khi triển khai:**
+- Proxy ở tên miền kho hiện chỉ cho `/server/*` và `/.well-known/unilib` tới API (`apps/api/src/van-hanh/proxy-config.ts`, `ops/cai-dat/Caddyfile.mau`). Muốn bên ngoài gọi được SUSHI thì thêm `/v1/sushi/r51/*`. Chưa sửa vì hai tệp này thuộc đợt C và mở thêm một đường ra Internet.
+- Khoá SUSHI nằm trong query: nếu bật nhật ký truy cập ở proxy thì phải bỏ phần query.
+- API phải coi web và media-gateway là proxy tin cậy (`TRUSTED_PROXIES`) thì mới phân biệt được người theo IP.
+
+**Hạn chế đã biết:**
+- Bấm đúp vắt qua nửa đêm tính là hai lượt vì khoá băm đổi theo ngày.
+- Lượt xem trang nhận người bằng IP và User-Agent, lượt đọc của người đã đăng nhập nhận bằng tài khoản, nên một người có thể tính thành hai ở `Unique_Item_Investigations`.
+- Bản sao cấp theo yêu cầu (`copy-grant`) chưa được đếm. Lượt xem của người đang duyệt bài không đếm.
+- Báo cáo chưa có thuộc tính tuỳ chọn (tác giả, YOP, Access_Type, Access_Method) và bộ lọc ngoài Metric_Type, Data_Type; tham số khác bị bỏ qua kèm ghi chú 3050.
+
+**Chưa làm ở hai PR này:** SUSHI client cho `eresource`; đăng ký COUNTER Registry; khai OpenAPI cho `/v1/sushi`. Các phần khác của đợt B (fixity, khôi phục, sửa hàng loạt, SAF/BagIt, PREMIS) theo dõi ở PR tương ứng.
+
+**Chưa kiểm tra được:** **chưa kiểm schema chính thức** của COUNTER_SUSHI (hình dạng `status`, `members`, `reports` và báo cáo JSON viết theo trang tài liệu và hiểu biết chung, kiểm bằng bài thử viết tay); công cụ kiểm của COUNTER; bên thu thập SUSHI thật; tốc độ báo cáo 36 tháng với kho lớn; ngân sách I/O trên cụm thật; bản sao lưu `filer.backup` thật; trang SAF của DSpace; OAIS, BagIt, PREMIS (bốn thực thể); UA thật của LMS trên máy đang chạy (mã nguồn LMS dùng `LMS-DSpace/1.0`, không khớp danh sách robot).

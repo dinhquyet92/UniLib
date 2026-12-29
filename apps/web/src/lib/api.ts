@@ -1,7 +1,7 @@
 import 'server-only';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { incomingForwardedFor } from './client-chain';
+import { incomingForwardedFor, incomingUserAgent } from './client-chain';
 
 export class ApiError extends Error {
   constructor(
@@ -21,6 +21,7 @@ const base = new URL(process.env.API_URL ?? 'http://127.0.0.1:3001');
  */
 export async function callApi<T>(host: string, path: string, options: { token?: string; body?: object; forwardedFor?: string } = {}): Promise<T> {
   const forwardedFor = options.forwardedFor ?? (await incomingForwardedFor());
+  const userAgent = await incomingUserAgent();
   const body = options.body && JSON.stringify(options.body);
   const send = base.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise<T>((resolve, reject) => {
@@ -34,6 +35,7 @@ export async function callApi<T>(host: string, path: string, options: { token?: 
           accept: 'application/json',
           ...(options.token && { authorization: `Bearer ${options.token}` }),
           ...(forwardedFor && { 'x-forwarded-for': forwardedFor }),
+          ...(userAgent && { 'user-agent': userAgent }),
           ...(body && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }),
         },
       },
