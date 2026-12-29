@@ -218,7 +218,7 @@ export class BulkEdits {
   }
 
   /** Mỗi lượt gọi làm tối đa một lô cho một lượt sửa; trả số biểu ghi vừa xử lý, 0 là hết việc. Hai worker không giẫm nhau (SKIP LOCKED). */
-  @BackgroundJob({ name: 'Áp sửa metadata hàng loạt', everyMs: 15_000, scope: 'tenant', drain: true })
+  @BackgroundJob({ name: 'Áp sửa metadata hàng loạt', everyMs: 5_000, scope: 'tenant', drain: true })
   work(): Promise<number> {
     return this.db.transaction(async (tx) => {
       const [edit] = await tx.query<EditRow>(sql`
