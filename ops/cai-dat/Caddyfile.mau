@@ -34,7 +34,8 @@ kho.lib.truong.edu.vn {
 		reverse_proxy media-gateway:3000
 	}
 	@api {
-		path /server/* /.well-known/unilib
+		# /v1/sushi/r51: bên thu thập COUNTER (SUSHI) gọi từ ngoài bằng khoá riêng; chỉ đường này của API được mở ra Internet.
+		path /server/* /.well-known/unilib /v1/sushi/r51 /v1/sushi/r51/*
 	}
 	handle @api {
 		reverse_proxy api:3000

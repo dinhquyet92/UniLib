@@ -147,6 +147,7 @@ it('Caddyfile chỉ có tên miền đã xác minh của trường hoạt độn
   expect(text).toContain(`kho.lib.ta${suffix}.example {`);
   expect(text).toContain('reverse_proxy media-gateway:3000');
   expect(text).toContain('respond 404');
+  expect(text).toContain('/v1/sushi/r51/*'); // bên thu thập SUSHI gọi từ ngoài, cùng tên miền kho
   expect(renderCaddyfile([{ slug: 'x', domains: [{ domain: 'a.example', app: 'web', verified: false }] }])).not.toContain('a.example {');
 });
 

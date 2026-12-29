@@ -83,6 +83,7 @@ ops/cai-dat/dung-anh.sh ghcr.io/truong/unilib v1 --day     # hoặc docker save,
 
 # 2. Trên máy ảo
 cp ops/cai-dat/bien.mau bien.env && chmod 600 bien.env     # rồi sửa
+install -d -o 10001 -g 10001 -m 700 /srv/unilib/xuat       # BULK_DIR: gói xuất hàng loạt, chủ là UID của worker, quyền đúng 0700
 mkdir -m 700 bi-mat                                        # khoá bọc nội dung, khoá S3, OIDC, chuỗi kết nối, CA của PostgreSQL
 for f in content-kek-1.key content-cache-1.key; do head -c 32 /dev/urandom > bi-mat/$f; done
 head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > bi-mat/media-gateway-key
@@ -107,6 +108,11 @@ docker compose --env-file bien.env -f ops/cai-dat/compose.prod.yaml up -d
 ```
 
 Thử toàn bộ quy trình trên một máy, có PostgreSQL cục bộ: `ops/cai-dat/thu-dung.sh` (dựng ảnh, cài CSDL, kiểm sức khoẻ, in RAM). Bản đã chạy được trên máy phát triển; **chưa thử** TLS thật của caddy, đăng nhập, tìm kiếm, bộ xử lý tệp (OCR).
+
+**Hai việc đi kèm khi mở cho bên ngoài:**
+- **SUSHI** (bên thu thập COUNTER lấy báo cáo hằng tháng): Caddy chuyển `/v1/sushi/r51` và `/v1/sushi/r51/*` của tên miền kho thẳng tới API (mẫu `Caddyfile.mau` và `unilib-admin proxy-config` đều có). Chỉ đường này của API ra Internet; xác thực bằng khoá riêng cấp ở màn hình Cấu hình SUSHI của trường, và tính năng `sushi` phải bật.
+- **`TRUSTED_PROXIES`**: mặc định `172.30.0.0/24` là mạng nội bộ compose nơi Caddy đứng, nên API lấy IP người gọi từ `X-Forwarded-For` của Caddy. Đổi mạng compose thì phải đổi theo. Trống thì mọi lượt gọi mang IP của Caddy, bị gộp thành một người (giới hạn tốc độ và lượt dùng SUSHI hỏng); đặt rộng như `0.0.0.0/0` thì ai cũng giả được IP. Kiểm sau khi cài: gọi từ ngoài rồi xem IP trong nhật ký thao tác `GET /v1/audit` phải là IP của bạn, không phải `172.30.0.x`.
+- **`BULK_DIR`** (xuất hàng loạt): thư mục gói xuất, tạo trước với đúng quyền như ở bước 2; worker từ chối xuất nếu quyền khác 0700. Trong chế độ OCR (mục 8) worker chạy ngoài container nên `BULK_DIR` là thư mục của tài khoản `unilib-ocr` (`/var/lib/unilib-ocr/xuat`), do `bat-ocr.sh cai` tạo.
 
 ## 6. Tạo và quản lý trường: `unilib-admin`
 

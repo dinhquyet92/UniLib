@@ -69,7 +69,7 @@ Diễn tập mỗi quý: `node ops/backup/dien-tap.mjs` (đã chạy ở CSDL t�
 |---|---|
 | Một dịch vụ chết | `docker compose ps`, `docker compose logs --tail 200 <dịch vụ>`; `up -d <dịch vụ>`. Log là JSON một dòng; lọc `level` và `msg` |
 | `/readyz` 503 | Thân trả JSON từng thành phần: sửa thành phần được nêu (PostgreSQL, S3, Valkey, ClamAV). OpenSearch chết thì api vẫn phục vụ, tìm kiếm chạy chế độ đơn giản trên PostgreSQL |
-| Hết ổ đĩa | `docker system df`; dọn ảnh cũ (`docker image prune`), không xoá volume. Kiểm `clamav-db` và dữ liệu OpenSearch |
+| Hết ổ đĩa | `docker system df`; dọn ảnh cũ (`docker image prune`), không xoá volume. Kiểm `clamav-db`, dữ liệu OpenSearch và thư mục gói xuất `BULK_DIR` (`/srv/unilib/xuat`; xoá gói đã giao, worker từ chối xuất khi không đủ chỗ) |
 | Máy ảo mất | Dựng máy mới theo mục 1 với **cùng `SECRETS_DIR`** và `bien.env`; CSDL ở máy khác còn nguyên; khôi phục SeaweedFS từ bản sao lưu. Sau đó `tenant check` từng trường rồi dựng lại chỉ mục tìm kiếm: `node dist/worker.js --reindex <mã>` (OpenSearch chỉ là chỉ mục, dữ liệu gốc ở PostgreSQL) |
 | Máy PostgreSQL mất | Khôi phục theo công cụ sao lưu của máy đó, rồi kiểm `kiem-postgres.sh`; api và worker tự nối lại khi máy chủ lên |
 | Lộ bí mật | Xoay ngay theo mục 3; nghi lộ khoá bọc nội dung thì báo người phụ trách dữ liệu, vì không bọc lại được tự động |

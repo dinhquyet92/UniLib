@@ -14,6 +14,14 @@ SECRETS_DIR=./bi-mat
 
 # Kho tệp trên máy này (SeaweedFS một nút). Đặt DATA_DIR vào ổ có nhiều dung lượng.
 DATA_DIR=/srv/unilib
+# Gói xuất hàng loạt (BULK_DIR của worker). Tạo trước: install -d -o 10001 -g 10001 -m 700 /srv/unilib/xuat
+# Phải đúng quyền 0700 và do UID 10001 sở hữu, nếu không worker từ chối xuất. Cần chỗ trống bằng cỡ gói lớn nhất sẽ xuất.
+BULK_HOST_DIR=/srv/unilib/xuat
+
+# Địa chỉ của proxy đứng trước API, để lấy đúng IP người gọi (giới hạn tốc độ, nhật ký thao tác, SUSHI theo IP).
+# Mặc định là mạng nội bộ của compose (172.30.0.0/24, nơi Caddy đứng): ĐỪNG đặt 0.0.0.0/0 hay để trống:
+# trống thì mọi lượt gọi mang IP của Caddy và bị gộp thành một người; mở rộng thì ai cũng giả được IP bằng X-Forwarded-For.
+#TRUSTED_PROXIES=172.30.0.0/24
 S3_ADMIN_KEY=DOI_KHOA
 S3_ADMIN_SECRET=DOI_BI_MAT
 
