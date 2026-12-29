@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, HttpException, Inject, Param, ParseUUIDPipe, Post, Put, Query, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { MACHINE_SCOPES, type MachineScope } from '../../auth/machine-token.js';
-import { Access, CurrentUser, type Principal } from '../../auth/public.js';
+import { Access, CurrentUser, type Principal, RecentAuth } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { audit } from '../catalog/public.js';
@@ -64,6 +64,7 @@ export class ApiClientsController {
   }
 
   @Post()
+  @RecentAuth()
   async create(@CurrentUser() user: Principal, @Body() body: Record<string, unknown> | undefined) {
     const input = this.parse(body, true);
     return this.db.transaction(async (tx) => {
@@ -86,6 +87,7 @@ export class ApiClientsController {
   }
 
   @Put(':id')
+  @RecentAuth()
   async update(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch: string | undefined, @Body() body: Record<string, unknown> | undefined) {
     const version = expected(ifMatch);
     const input = this.parse(body, false);
@@ -107,6 +109,7 @@ export class ApiClientsController {
 
   /** Gõ lại tên máy ở `confirm` mới xoá được. */
   @Delete(':id')
+  @RecentAuth()
   @HttpCode(200)
   async remove(@CurrentUser() user: Principal, @Param('id', ParseUUIDPipe) id: string, @Headers('if-match') ifMatch: string | undefined, @Query('confirm') confirm: string | undefined) {
     const version = expected(ifMatch);
