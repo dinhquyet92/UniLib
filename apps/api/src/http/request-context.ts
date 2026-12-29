@@ -5,6 +5,7 @@ import type { ClientIp } from './client-ip.js';
 interface RequestInfo {
   /** IP thật của người gọi (sau khi bỏ proxy tin cậy); null nếu không xác định. */
   readonly ip: string | null;
+  readonly agent: string | null;
 }
 
 const storage = new AsyncLocalStorage<RequestInfo>();
@@ -15,9 +16,14 @@ const storage = new AsyncLocalStorage<RequestInfo>();
  */
 export const requestIp = (): string | null => storage.getStore()?.ip ?? null;
 
+/** User-agent của bạn đọc (hai cổng Next và media-gateway chuyển nguyên văn), để nhận ra robot khi đếm lượt dùng. Không lưu vào CSDL. */
+export const requestAgent = (): string | null => storage.getStore()?.agent ?? null;
+
 /** Vào ngữ cảnh ở preHandler như tenant-hooks: AsyncLocalStorage đặt từ onRequest có thể mất khi Fastify đọc thân yêu cầu. */
 export function registerRequestContext(fastify: FastifyInstance, clientIp: ClientIp): void {
   fastify.addHook('preHandler', (request, _reply, done) => {
-    storage.run({ ip: clientIp.of(request.raw.socket.remoteAddress, request.headers['x-forwarded-for']) }, done);
+    storage.run({
+      ip: clientIp.of(request.raw.socket.remoteAddress, request.headers['x-forwarded-for']), agent: request.headers['user-agent'] ?? null,
+    }, done);
   });
 }
