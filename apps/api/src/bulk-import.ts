@@ -1,11 +1,13 @@
 import 'reflect-metadata';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { HttpException, Module } from '@nestjs/common';
+import { Global, HttpException, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Database } from './database/database.js';
 import { sql } from './database/sql.js';
 import { BulkImport, BulkTransferModule } from './modules/bulk-transfer/public.js';
+import { FEATURE } from './modules/bulk-transfer/support.js';
+import { FeatureFlag, Features } from './modules/events/public/features.js';
 import { importPackage, PackageRejected } from './modules/bulk-transfer/import-package.js';
 import { Ingestion, RepositoryModule, Uploads } from './modules/repository/public.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
@@ -23,7 +25,23 @@ const HELP = `Nhập một gói UniLib SAF (BagIt) vào trường. Mục nào c�
 
 class UsageError extends Error {}
 
-@Module({ imports: [TenancyModule, RepositoryModule, BulkTransferModule] })
+// Lệnh không nạp cả EventsModule (webhook, việc nền) nên tự dựng bộ cờ, chỉ với cờ của tính năng này.
+@Global()
+@Module({
+  providers: [{
+    provide: Features,
+    inject: [Database],
+    useFactory: (db: Database) => {
+      const features = new Features(db);
+      features.register(new FeatureFlag(FEATURE, 'Nhập/xuất hàng loạt', ''));
+      return features;
+    },
+  }],
+  exports: [Features],
+})
+class CommandFeatures {}
+
+@Module({ imports: [TenancyModule, CommandFeatures, RepositoryModule, BulkTransferModule] })
 class BulkImportModule {}
 
 async function main(): Promise<void> {
