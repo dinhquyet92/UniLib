@@ -175,8 +175,9 @@ export class BulkImport {
       const created = await tx.query<{ instanceId: string }>(sql`
         SELECT instance_id AS "instanceId" FROM preservation.transfer_item WHERE job_id = ${jobId} AND status = 'created' AND instance_id IS NOT NULL`);
       const { removed, kept } = await removeUntouchedDrafts(tx, created.map(({ instanceId }) => instanceId));
+      // Xoá biểu ghi làm khoá ngoại của mục thành null (ON DELETE SET NULL); những mục "created" mất biểu ghi chính là mục đã hoàn tác.
       if (removed.length) {
-        await tx.query(sql`UPDATE preservation.transfer_item SET status = 'undone' WHERE job_id = ${jobId} AND instance_id = ANY (${removed}::uuid[])`);
+        await tx.query(sql`UPDATE preservation.transfer_item SET status = 'undone' WHERE job_id = ${jobId} AND status = 'created' AND instance_id IS NULL`);
       }
       await tx.query(sql`UPDATE preservation.transfer_job SET status = 'undone', finished_at = coalesce(finished_at, now()) WHERE id = ${jobId}`);
       await audit(tx, by, 'bulk.import.undo', `transfer:${jobId}`, { removed: removed.length, kept: kept.length });
