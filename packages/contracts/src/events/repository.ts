@@ -9,4 +9,9 @@ export interface RepositoryEvents {
     advisorCode: string | null;
     state: 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
   };
+  /**
+   * subject: submissions/<mã bản nộp>. Toàn văn đã công khai liên tục đủ thời gian theo quy tắc của trường; phát đúng một lần.
+   * Chỉ có mã: UniLib không kết luận điều kiện cấp bằng, bên nhận tự xét.
+   */
+  'vn.edu.unilib.submission.public_period_met.v1': { submissionId: string; personCode: string | null };
 }

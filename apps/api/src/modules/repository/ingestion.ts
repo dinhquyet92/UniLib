@@ -6,6 +6,7 @@ import { sql } from '../../database/sql.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
 import type { Policies, PolicySettings } from '../access/public.js';
+import { isRestricted } from '../access/public/restriction.js';
 import { audit } from '../catalog/public.js';
 import { createReadStream } from 'node:fs';
 import type { FileProcessor, Output, ProcessProblem } from './file-processor.js';
@@ -217,7 +218,8 @@ export class Ingestion {
       await this.settle(tx, job, 'done', null);
       if (job.isNew) {
         await tx.query(sql`INSERT INTO repository.digital_object (id, instance_id, label) VALUES (${job.objectId}, ${job.instanceId}, ${job.label})`);
-        if (job.policy) await this.policies.create(job.objectId, job.policy);
+        // Hạn chế công bố có thể được đặt trong lúc tệp còn đang quét: tệp vẫn vào kho nhưng đóng.
+        if (job.policy) await this.policies.create(job.objectId, await isRestricted(tx, job.objectId) ? { ...job.policy, level: 'closed' } : job.policy);
       }
       const output = reading?.output;
       for (const role of ['original', 'reading'] as const) {

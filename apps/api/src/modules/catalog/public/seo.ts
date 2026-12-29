@@ -15,6 +15,13 @@ export interface FeedEntry { readonly id: string; readonly publishedAt: string; 
 export class Seo {
   constructor(private readonly db: Database) {}
 
+  /** Trong các mã này, mã nào còn công khai. Để lọc danh sách đang nhớ tạm: tài liệu bị ẩn phải biến mất ngay. */
+  async stillPublic(ids: readonly string[]): Promise<Set<string>> {
+    const rows = await this.db.transaction((tx) => tx.query<{ id: string }>(sql`
+      SELECT id FROM catalog.instance WHERE id = ANY (${ids}::uuid[]) AND visibility = 'public'`));
+    return new Set(rows.map(({ id }) => id));
+  }
+
   /** Số tài liệu công khai và lần sửa gần nhất của chúng. */
   summary(): Promise<{ total: number; updatedAt: string | null }> {
     return this.db.transaction(async (tx) => {

@@ -22,7 +22,7 @@ export class Transfers {
   list(libraryId: string) {
     return this.db.transaction((tx) => tx.query(sql`
       SELECT t.id, t.state, t.from_library AS "fromId", f.name AS "from", t.to_library AS "toId", g.name AS "to",
-             i.barcode, c.title, h.id IS NOT NULL AS "forHold", t.requested_at AS "requestedAt", t.shipped_at AS "shippedAt"
+             i.barcode, repository.shown_title(c.tenant_id, c.id, c.title) AS title, h.id IS NOT NULL AS "forHold", t.requested_at AS "requestedAt", t.shipped_at AS "shippedAt"
         FROM circulation.transfer t
         JOIN iam.library f ON (f.tenant_id, f.id) = (t.tenant_id, t.from_library)
         JOIN iam.library g ON (g.tenant_id, g.id) = (t.tenant_id, t.to_library)

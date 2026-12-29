@@ -73,6 +73,12 @@ class SeoController {
 
   private key = (...parts: string[]) => [this.tenants.require().id, ...parts].join('|');
 
+  /** Bộ nhớ tạm có thể cũ vài phút; tài liệu vừa gỡ hay vừa bị hạn chế công bố thì không được nằm lại trong đó. */
+  private async live<T extends { readonly id: string }>(items: readonly T[]): Promise<T[]> {
+    const live = await this.seo.stillPublic(items.map(({ id }) => id));
+    return items.filter(({ id }) => live.has(id));
+  }
+
   /** Số tệp sitemap. Luôn có ít nhất một tệp, cả khi kho chưa có tài liệu (tệp 0 còn các trang tĩnh). */
   @Get('sitemap')
   async index(@Req() request: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
@@ -89,7 +95,7 @@ class SeoController {
     const items = await this.memo.get(this.key('file', String(n)), () => this.seo.sitemap(n));
     // Tệp 0 luôn có (có thể rỗng); các tệp sau không có thì 404.
     if (items.length === 0 && n > 0) throw new NotFoundException();
-    return cached(request, reply, { items });
+    return cached(request, reply, { items: await this.live(items) });
   }
 
   /** 50 tài liệu mới công bố nhất; `collection` gồm cả bộ sưu tập con. */
@@ -110,7 +116,7 @@ class SeoController {
       };
     });
     if (!body) throw new NotFoundException();
-    return cached(request, reply, body);
+    return cached(request, reply, { ...body, items: await this.live(body.items) });
   }
 
   /**

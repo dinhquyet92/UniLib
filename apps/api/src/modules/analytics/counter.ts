@@ -49,7 +49,7 @@ export async function itemReport(tx: Tx, year: number, now = new Date()): Promis
            (SELECT min(value) FROM catalog.identifier d WHERE d.instance_id = i.id AND d.scheme = 'issn') AS issn,
            (SELECT min(value) FROM catalog.identifier d WHERE d.instance_id = i.id AND d.scheme = 'handle') AS handle
       FROM catalog.instance i
-     WHERE i.id = ANY (${used}::uuid[]) AND (i.kind = 'thesis' OR i.id = ANY (${own}::uuid[]))
+     WHERE i.id = ANY (${used}::uuid[]) AND (i.kind = 'thesis' OR i.id = ANY (${own}::uuid[])) AND i.id NOT IN (SELECT repository.hidden_instances())
      ORDER BY i.title, i.id`);
   const [tenant] = await tx.query<{ name: string; slug: string }>(sql`SELECT name, slug FROM tenancy.my_tenant`);
   const [brand] = await tx.query<{ name: string | null }>(sql`SELECT school_name->>'vi' AS name FROM platform.brand WHERE status = 'published'`);

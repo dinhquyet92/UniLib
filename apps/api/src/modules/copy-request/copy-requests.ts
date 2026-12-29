@@ -165,7 +165,7 @@ export class CopyRequests {
   inbox(tab: Tab, after: string | null) {
     return this.db.transaction(async (tx) => {
       const rows = await tx.query<Omit<InboxRow, 'person' | 'readOnly'> & { name: string; code: string | null; level: Level | null }>(sql`
-        SELECT r.id, r.state, p.full_name AS name, p.external_id AS code, r.instance_id AS "instanceId", i.title, o.label, r.reason,
+        SELECT r.id, r.state, p.full_name AS name, p.external_id AS code, r.instance_id AS "instanceId", repository.shown_title(i.tenant_id, i.id, i.title) AS title, o.label, r.reason,
                r.created_at AS "createdAt", y.embargo_until::text AS "embargoUntil", y.level, r.decided_at AS "decidedAt", d.full_name AS "decidedBy",
                r.valid_until AS "validUntil", r.downloads_left AS "downloadsLeft", r.decline_reason AS "declineReason"
           FROM (SELECT c.*, CASE WHEN status = 'approved' AND (valid_until <= now() OR downloads_left = 0) THEN 'expired' ELSE status END AS state

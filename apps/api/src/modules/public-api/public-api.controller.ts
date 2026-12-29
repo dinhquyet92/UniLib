@@ -54,7 +54,8 @@ export class PublicApiController {
     const after = this.cursors.decode<[string, string]>(this.tenants.require().id, filterHash(filter), q.cursor);
     const rows = await this.db.transaction((tx) =>
       tx.query<Record<string, unknown> & { cursorAt: string }>(sql`
-        SELECT id, kind, title, subtitle, language, publisher, published_year AS "publishedYear",
+        SELECT id, kind, repository.shown_title(tenant_id, id, title) AS title,
+               CASE WHEN NOT repository.is_hidden(tenant_id, id) THEN subtitle END AS subtitle, language, publisher, published_year AS "publishedYear",
                visibility <> 'public' AS deleted, updated_at AS "updatedAt", to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
           FROM catalog.instance
          WHERE first_public_at IS NOT NULL
@@ -77,7 +78,7 @@ export class PublicApiController {
     const after = this.cursors.decode<[string, string]>(this.tenants.require().id, filterHash(filter), q.cursor);
     const rows = await this.db.transaction((tx) =>
       tx.query<Record<string, unknown> & { cursorAt: string }>(sql`
-        SELECT l.id, i.barcode, n.title, l.checked_out_at AS "checkedOutAt", l.due_at AS "dueAt", l.renewals, l.due_at < now() AS overdue, to_char(l.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
+        SELECT l.id, i.barcode, repository.shown_title(n.tenant_id, n.id, n.title) AS title, l.checked_out_at AS "checkedOutAt", l.due_at AS "dueAt", l.renewals, l.due_at < now() AS overdue, to_char(l.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
           FROM circulation.loan l
           JOIN iam.person p ON (p.tenant_id, p.id) = (l.tenant_id, l.person_id)
           JOIN catalog.item i ON (i.tenant_id, i.id) = (l.tenant_id, l.item_id)
@@ -100,7 +101,7 @@ export class PublicApiController {
     const after = this.cursors.decode<[string, string]>(this.tenants.require().id, filterHash(filter), q.cursor);
     const rows = await this.db.transaction((tx) =>
       tx.query<Record<string, unknown> & { cursorAt: string }>(sql`
-        SELECT h.id, n.title, h.state, h.placed_at AS "placedAt", h.pickup_until AS "pickupUntil", lib.code AS "pickupLibrary", h.instance_id AS "instanceId", to_char(h.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
+        SELECT h.id, repository.shown_title(n.tenant_id, n.id, n.title) AS title, h.state, h.placed_at AS "placedAt", h.pickup_until AS "pickupUntil", lib.code AS "pickupLibrary", h.instance_id AS "instanceId", to_char(h.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
           FROM circulation.hold h
           JOIN iam.person p ON (p.tenant_id, p.id) = (h.tenant_id, h.person_id)
           JOIN catalog.instance n ON (n.tenant_id, n.id) = (h.tenant_id, h.instance_id)

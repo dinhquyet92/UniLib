@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { loadObjects } from './access-facts.js';
@@ -44,8 +44,10 @@ export class Policies {
     });
   }
 
+  /** Biểu ghi đang hạn chế công bố: chỉ nhận mức 'closed'. CSDL cũng chặn, đây là để báo cho rõ. */
   async create(objectId: string, settings: PolicySettings): Promise<void> {
     await this.db.transaction(async (tx) => {
+      await assertOpenable(tx, objectId, settings);
       const licence = await insertLicence(tx, settings);
       await tx.query(sql`
         INSERT INTO access.policy (digital_object_id, licence_id, level, affiliations, onsite_only, embargo_until, offline_allowed)
@@ -63,6 +65,7 @@ export class Policies {
         await this.create(objectId, settings);
         return changesBetween(null, settings);
       }
+      await assertOpenable(tx, objectId, settings);
       const changes = changesBetween(settingsOf(row), settings);
       if (Object.keys(changes).length === 0) return changes;
       // Một giấy phép có thể đứng sau nhiều tài liệu: đổi ở đây không được đổi lây sang tài liệu khác.
@@ -103,6 +106,18 @@ export class Policies {
       tx.query<{ ready: boolean }>(sql`SELECT EXISTS (SELECT FROM iam.library WHERE cardinality(networks) > 0) AS ready`));
     return row?.ready ?? false;
   }
+}
+
+async function assertOpenable(tx: Tx, objectId: string, { level }: PolicySettings): Promise<void> {
+  if (level === 'closed' || !(await isRestricted(tx, objectId))) return;
+  throw new ConflictException({ code: 'restricted', message: 'Tài liệu đang bị hạn chế công bố nên chỉ để được mức "không cho đọc". Người phụ trách tài liệu hạn chế gỡ hạn chế trước.' });
+}
+
+export async function isRestricted(tx: Tx, objectId: string): Promise<boolean> {
+  const [row] = await tx.query(sql`
+    SELECT 1 FROM repository.digital_object o JOIN repository.restriction r ON (r.tenant_id, r.instance_id) = (o.tenant_id, o.instance_id)
+     WHERE o.id = ${objectId} AND r.state = 'active'`);
+  return !!row;
 }
 
 /** Hỏi decide() cho một người đủ mọi điều kiện: nếu người đó còn bị từ chối thì không ai đọc được. */

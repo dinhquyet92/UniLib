@@ -82,7 +82,8 @@ export class Stocktake {
                count(*) FILTER (WHERE EXISTS (SELECT FROM inventory.scan s WHERE s.session_id = ${id} AND s.item_id = e.item_id))::int AS found
           FROM inventory.expected_item e WHERE e.session_id = ${id}`);
       const recent = await tx.query<Judged>(sql`
-        SELECT code, item_id AS "itemId", title, barcode, shelf, expected_shelf AS "expectedShelf", kind
+        SELECT code, item_id AS "itemId",
+               repository.shown_title(tenant_id, (SELECT t.instance_id FROM catalog.item t WHERE t.id = item_id), title) AS title, barcode, shelf, expected_shelf AS "expectedShelf", kind
           FROM inventory.judged_scan WHERE session_id = ${id} ORDER BY scanned_at DESC, code LIMIT 30`);
       const counts = await this.counts(tx, id);
       const findings = session.closedAt ? await this.findings(tx, id, SHOWN) : [];
@@ -119,7 +120,8 @@ export class Stocktake {
           SET item_id = EXCLUDED.item_id, shelf = coalesce(EXCLUDED.shelf, scan.shelf), scanned_by = EXCLUDED.scanned_by, scanned_at = now()`);
       return {
         results: await tx.query<Judged>(sql`
-          SELECT code, item_id AS "itemId", title, barcode, shelf, expected_shelf AS "expectedShelf", kind
+          SELECT code, item_id AS "itemId",
+               repository.shown_title(tenant_id, (SELECT t.instance_id FROM catalog.item t WHERE t.id = item_id), title) AS title, barcode, shelf, expected_shelf AS "expectedShelf", kind
             FROM inventory.judged_scan WHERE session_id = ${id} AND code = ANY (${codes}::text[]) ORDER BY code`),
       };
     });
@@ -199,7 +201,7 @@ export class Stocktake {
 
   private findings(tx: Tx, id: string, limit: number | null) {
     return tx.query<{ kind: FindingKind; code: string; title: string | null; callNumber: string | null; expectedShelf: string | null; foundShelf: string | null }>(sql`
-      SELECT f.kind, f.code, c.title, i.call_number AS "callNumber", f.expected_shelf AS "expectedShelf", f.found_shelf AS "foundShelf"
+      SELECT f.kind, f.code, repository.shown_title(c.tenant_id, c.id, c.title) AS title, i.call_number AS "callNumber", f.expected_shelf AS "expectedShelf", f.found_shelf AS "foundShelf"
         FROM inventory.finding f
         LEFT JOIN catalog.item i ON (i.tenant_id, i.id) = (f.tenant_id, f.item_id)
         LEFT JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
