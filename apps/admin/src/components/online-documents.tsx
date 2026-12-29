@@ -170,7 +170,7 @@ export function OnlineDocuments({ recordId, published, section: initial }: { rec
             onBegin={(upload, file) => { setAdding(adding + 1); void run(upload, file); }} />
         : <p className="muted">Bản đọc online dùng chung cho cả trường, nên chỉ người phụ trách biên mục toàn trường mới thêm hoặc đổi được.</p>}
       {dialog?.kind === 'policy' && (
-        <PolicyDialog document={dialog.document} section={section} published={published} onClose={() => setDialog(null)}
+        <PolicyDialog recordId={recordId} document={dialog.document} section={section} published={published} onClose={() => setDialog(null)}
           onSaved={(next) => saved(next, 'Đã lưu quyền đọc.')} onStale={() => { setDialog(null); void reload(); }} />
       )}
       {dialog?.kind === 'version' && (
@@ -328,7 +328,7 @@ function AddDocument({ recordId, section, published, startOpen, onBegin }: {
         <Field id="ten-tep" label="Tên hiện cho bạn đọc" error={errors.label} hint="Ví dụ: Toàn văn, Tập 1, Phụ lục.">
           {(aria) => <input {...aria} value={label} maxLength={100} autoComplete="off" onChange={(e) => setLabel(e.target.value)} />}
         </Field>
-        <PolicyFields prefix="moi" draft={draft} saved={null} errors={errors} section={section} published={published} onChange={(change) => setDraft({ ...draft, ...change })} />
+        <PolicyFields prefix="moi" recordId={recordId} draft={draft} saved={null} errors={errors} section={section} published={published} onChange={(change) => setDraft({ ...draft, ...change })} />
         {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
         <button className="main" type="submit" disabled={busy}>Tải lên</button>
       </form>
@@ -336,8 +336,8 @@ function AddDocument({ recordId, section, published, startOpen, onBegin }: {
   );
 }
 
-function PolicyDialog({ document: { id, label: oldLabel, policy }, section, published, onClose, onSaved, onStale }: {
-  document: OnlineDocument; section: OnlineSection; published: boolean; onClose: () => void; onSaved: (next: OnlineSection) => void; onStale: () => void;
+function PolicyDialog({ recordId, document: { id, label: oldLabel, policy }, section, published, onClose, onSaved, onStale }: {
+  recordId: string; document: OnlineDocument; section: OnlineSection; published: boolean; onClose: () => void; onSaved: (next: OnlineSection) => void; onStale: () => void;
 }) {
   const [label, setLabel] = useState(oldLabel);
   const [draft, setDraft] = useState(() => draftOf(policy.settings, section.today));
@@ -359,7 +359,7 @@ function PolicyDialog({ document: { id, label: oldLabel, policy }, section, publ
           <Field id="doi-ten" label="Tên hiện cho bạn đọc" error={errors.label}>
             {(aria) => <input {...aria} value={label} maxLength={100} autoComplete="off" onChange={(e) => setLabel(e.target.value)} />}
           </Field>
-          <PolicyFields prefix="doi" draft={draft} saved={policy.settings} errors={errors} section={section} published={published} courses={policy.courses}
+          <PolicyFields prefix="doi" recordId={recordId} draft={draft} saved={policy.settings} errors={errors} section={section} published={published} courses={policy.courses}
             onChange={(change) => setDraft({ ...draft, ...change })} />
           <p className="hint">Người đang đọc theo quyền mới ngay. Ai không còn đủ điều kiện sẽ phải dừng.</p>
           <RightsFields objectId={id} prefix="doi" />

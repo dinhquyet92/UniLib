@@ -10,6 +10,8 @@ import { Addresses } from '../../tenancy/addresses.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
 import { DevicesController, ReaderDevicesAdminController } from './devices.controller.js';
 import { FEATURE, NOTICE, ReaderDevices } from './devices.js';
+import { ExceptionsController } from './exceptions.controller.js';
+import { Exceptions } from './exceptions.js';
 import { CopyGrantController } from './copy-grant.controller.js';
 import { MediaController } from './media.controller.js';
 import { OnlineAccess } from './online-access.js';
@@ -33,7 +35,7 @@ const SILENT = { send: async () => undefined };
 
 @Module({
   imports: [UsageModule],
-  controllers: [ReadingController, MediaController, CopyGrantController, DevicesController, ReaderDevicesAdminController],
+  controllers: [ReadingController, MediaController, CopyGrantController, DevicesController, ReaderDevicesAdminController, ExceptionsController],
   providers: [
     // Chỉ ghi số đếm; không import AnalyticsModule vì module đó gọi ngược vào đây (vòng import).
     Analytics,
@@ -61,6 +63,7 @@ const SILENT = { send: async () => undefined };
         new ReaderDevices(db, features ?? OFF, notifier ?? (SILENT as unknown as Notifier), loadConfig().offline),
     },
     AccessStatus,
+    Exceptions,
     {
       provide: CopyAccess,
       inject: [Database, TenantContext, Addresses, { token: Features, optional: true }],

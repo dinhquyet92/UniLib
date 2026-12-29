@@ -3,7 +3,7 @@ import { area, type Lang, locale } from '../i18n';
 import { luanVan } from '../i18n/areas/luan-van';
 
 export type SubmissionState =
-  | 'draft' | 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
+  | 'draft' | 'submitted' | 'advisor_review' | 'unit_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
 
 /** Lời thường cho trạng thái, theo ngôn ngữ giao diện. */
 export const stateLabel = (state: SubmissionState, lang: Lang): string => area(lang, luanVan).states[state];
@@ -70,6 +70,10 @@ export interface SubmissionView {
   readonly restriction: SubmissionRestriction | null;
   /** null khi trường chưa bật tính năng, hoặc với giảng viên hướng dẫn. */
   readonly period: PeriodView | null;
+  /** Khoa phải duyệt, chốt lúc nộp. */
+  readonly unit: { readonly code: string; readonly name: string } | null;
+  /** Khoa chọn được khi soạn; null khi loại này không qua khoa. */
+  readonly units: { readonly code: string; readonly name: string }[] | null;
   readonly can: {
     readonly edit: boolean; readonly submit: boolean; readonly advise: boolean;
     readonly proposeRestriction: boolean; readonly cancelRestriction: boolean; readonly confirmRestriction: boolean;

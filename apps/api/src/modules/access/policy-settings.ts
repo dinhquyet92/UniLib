@@ -43,6 +43,11 @@ export function parsePolicy(raw: unknown, today: string): { settings: PolicySett
   else if (licenceName.length > 300 || licenceName.includes('\u0000')) errors.licenceName = 'Tối đa 300 ký tự';
   if (!BASES.includes(input.basis as never)) errors.basis = 'Hãy chọn căn cứ bản quyền';
 
+  // Ba loại ngoại lệ kia chỉ cho giữ bản sao, không cho đọc trực tuyến (docs/dac-ta/phap-ly-vn.md, mục 3.10).
+  if (input.basis === 'statutory_exception' && LEVELS.includes(level) && level !== 'controlled_loan' && level !== 'closed') {
+    errors.level = 'Ngoại lệ bản quyền chỉ cho đọc khi giới hạn số người đọc cùng lúc, theo số bản thư viện nắm giữ';
+  }
+
   const day = (key: 'validFrom' | 'validUntil' | 'embargoUntil') => {
     const value = input[key];
     if (value === undefined || value === null || value === '') return null;

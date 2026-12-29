@@ -113,7 +113,7 @@ export function SubmissionEditor({ initial, lang }: { initial: SubmissionView; l
               </select>
             </div>
             {field('year', t.fYear, { type: 'text' })}
-            {field('orgUnit', t.fUnit, { hint: t.unitHint })}
+            {view.units ? <UnitField units={view.units} value={draft.orgUnit} error={errors.orgUnit} lang={lang} onChange={(orgUnit) => setDraft({ ...draft, orgUnit })} /> : field('orgUnit', t.fUnit, { hint: t.unitHint })}
             {field('program', t.fProgram)}
             {field('keywords', t.fKeywords, { full: true, hint: t.keywordsHint })}
             {field('vi', t.fAbstractVi, { full: true, rows: 8, errorKey: 'abstract.vi' })}
@@ -165,7 +165,7 @@ export function SubmissionEditor({ initial, lang }: { initial: SubmissionView; l
         </section>
       )}
 
-      {view.can.advise && <Advise lang={lang} view={view} onDone={(next) => { setView(next); setMessage({ good: true, text: next.state === 'library_review' ? t.toLibrary : t.returnedToStudent }); }} onProblem={took} />}
+      {view.can.advise && <Advise lang={lang} view={view} onDone={(next) => { setView(next); setMessage({ good: true, text: next.state === 'library_review' ? t.toLibrary : next.state === 'unit_review' ? t.toUnit : t.returnedToStudent }); }} onProblem={took} />}
 
       <SubmissionRestrictionPanel view={view} lang={lang} onDone={(next, text) => { setView(next); setMessage({ good: true, text }); }} onProblem={took} />
       {view.period && view.state === 'published' && <PeriodStatus period={view.period} lang={lang} />}
@@ -196,6 +196,7 @@ function explainState(view: SubmissionView, lang: Lang): ReactNode {
   switch (view.state) {
     case 'draft': return t.sDraft;
     case 'advisor_review': return mine ? t.sAdvisorMine(advisor) : t.sAdvisorTheirs;
+    case 'unit_review': return mine ? t.sUnitMine(view.unit?.name ?? t.unitFallback) : t.sUnitTheirs;
     case 'library_review': return mine ? t.sLibraryMine : t.sLibraryTheirs;
     case 'changes_requested': return mine ? t.sChangesMine : t.sChangesTheirs;
     case 'approved': return t.sApproved;
@@ -205,12 +206,30 @@ function explainState(view: SubmissionView, lang: Lang): ReactNode {
   }
 }
 
+/** Loại phải qua khoa: chọn khoa trong danh mục, chỉ các khoa đã có người duyệt. */
+function UnitField({ units, value, error, lang, onChange }: { units: readonly { code: string; name: string }[]; value: string; error?: string; lang: Lang; onChange: (code: string) => void }) {
+  const t = area(lang, luanVan);
+  const known = units.some(({ code }) => code === value);
+  return (
+    <div className="lv-field">
+      <label htmlFor="lv-orgUnit">{t.fUnit}</label>
+      <select id="lv-orgUnit" value={value} aria-invalid={error ? true : undefined} aria-describedby={error ? 'lv-orgUnit-loi lv-orgUnit-y' : 'lv-orgUnit-y'} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{t.chooseUnit}</option>
+        {value && !known && <option value={value}>{t.unitNotReady(value)}</option>}
+        {units.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+      </select>
+      {error && <p className="lv-error" id="lv-orgUnit-loi">{error}</p>}
+      <p className="lv-hint" id="lv-orgUnit-y">{t.unitReviewHint}</p>
+    </div>
+  );
+}
+
 function Read({ view, lang }: { view: SubmissionView; lang: Lang }) {
   const t = area(lang, luanVan);
   const { metadata: m } = view;
   const rows: [string, string | null][] = [
     [t.rAuthor, `${view.submitter.name}${view.submitter.code ? ` (${view.submitter.code})` : ''}`], [t.rType, view.target.label],
-    [t.fSubtitle, m.subtitle], [t.fYear, m.year?.toString() ?? null], [t.fUnit, m.orgUnit], [t.rProgram, m.program],
+    [t.fSubtitle, m.subtitle], [t.fYear, m.year?.toString() ?? null], [t.fUnit, view.unit?.name ?? m.orgUnit], [t.rProgram, m.program],
     [t.fKeywords, m.keywords.join('; ') || null], [t.rAdvisor, view.advisor?.name ?? null],
     [t.fAbstractVi, m.abstract.vi], [t.fAbstractEn, m.abstract.en],
   ];

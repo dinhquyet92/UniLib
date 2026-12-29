@@ -12,6 +12,9 @@ stateDiagram-v2
   [*] --> draft: Sinh viên tạo bản nộp
   draft --> advisor_review: Nộp (đã đồng ý thoả thuận, tệp đã quét sạch)
   advisor_review --> library_review: GVHD đồng ý
+  advisor_review --> unit_review: GVHD đồng ý, loại phải qua khoa
+  unit_review --> library_review: Khoa đồng ý
+  unit_review --> changes_requested: Khoa trả lại, có ghi chú
   advisor_review --> changes_requested: GVHD trả lại, có ghi chú
   library_review --> changes_requested: Thủ thư trả lại, có ghi chú
   changes_requested --> advisor_review: Sinh viên sửa, nộp lại
@@ -21,6 +24,8 @@ stateDiagram-v2
   published --> [*]
   rejected --> [*]
 ```
+
+Bước khoa duyệt (`unit_review`) mặc định tắt, bật ở từng loại nhận nộp: [đặc tả pháp lý, mục 3.6 và 12](dac-ta/phap-ly-vn.md).
 
 1. **Sinh viên** đăng nhập cổng bạn đọc, vào *Tài khoản → Luận văn của tôi*, chọn loại (ví dụ "Luận văn thạc sĩ"). Hệ thống tạo bản nháp, tự điền họ tên và khoa từ hồ sơ đồng bộ từ Quản lý đào tạo.
 2. Sinh viên nhập nhan đề, tóm tắt, từ khoá, năm, email trường của giảng viên hướng dẫn, rồi tải PDF toàn văn. Tệp đi qua đúng đường quét virus, kiểm PDF như tệp của thủ thư ([mục 5.4](05-bao-mat.md#54-xử-lý-tệp-nộp)).

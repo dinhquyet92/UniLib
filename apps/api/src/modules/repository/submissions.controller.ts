@@ -7,7 +7,7 @@ import { Uploads } from './uploads.js';
 
 type Raw = Record<string, unknown>;
 const STATES: readonly SubmissionState[] = [
-  'draft', 'submitted', 'advisor_review', 'library_review', 'changes_requested', 'approved', 'published', 'rejected',
+  'draft', 'submitted', 'advisor_review', 'unit_review', 'library_review', 'changes_requested', 'approved', 'published', 'rejected',
 ];
 
 /** Cổng bạn đọc: người nộp và giảng viên hướng dẫn (docs/13, mục 13.4). Ai liên quan tới bản nộp nào xét trong Submissions. */
@@ -140,6 +140,12 @@ export class LibrarySubmissionsController {
   @HttpCode(200)
   decide(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
     return this.submissions.decide(id, body ?? {}, user);
+  }
+
+  @Post(':id/similarity')
+  @HttpCode(200)
+  similarity(@Param('id', ParseUUIDPipe) id: string, @Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.submissions.recordSimilarity(id, body ?? {}, user);
   }
 
   /** Tài liệu hạn chế thì chỉ người có repository_restricted đọc thử được, kể cả khi người đó không phải thủ thư kho số. */

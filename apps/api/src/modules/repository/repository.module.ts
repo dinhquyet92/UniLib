@@ -19,8 +19,11 @@ import { PublicationRulesController, RestrictionsController } from './restrictio
 import { FEATURE, Restrictions } from './restrictions.js';
 import { TEMPLATES } from './templates.js';
 import { LibrarySubmissionsController, SubmissionsController } from './submissions.controller.js';
+import { SimilarityGate } from './similarity.js';
 import { Submissions } from './submissions.js';
 import { SubmissionTargets, SubmissionTargetsController } from './targets.js';
+import { UnitReviewersController, UnitReviewsController } from './unit-review.controller.js';
+import { UnitReviewers } from './unit-review.js';
 import { Uploads } from './uploads.js';
 import { VirusScanner } from './virus-scanner.js';
 import { repositoryData } from './personal-data.js';
@@ -34,11 +37,11 @@ const storage = (identity: 'upload' | 'worker') => {
 // Lệnh phụ (ingest, render-pages...) chỉ nạp module này, không có cờ và thông báo: coi như tính năng tắt.
 const OPTIONAL = [{ token: Features, optional: true }, { token: Notifier, optional: true }];
 const OFF = { isOn: async () => false } as unknown as Features;
-const SILENT = { send: async () => undefined } as unknown as Notifier;
+const SILENT = { send: async () => undefined, cancel: async () => undefined } as unknown as Notifier;
 
 @Module({
   imports: [AccessModule],
-  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController, RestrictionsController, PublicationRulesController],
+  controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController, RestrictionsController, PublicationRulesController, UnitReviewersController, UnitReviewsController],
   providers: [
     repositoryData,
     ...TEMPLATES,
@@ -55,6 +58,12 @@ const SILENT = { send: async () => undefined } as unknown as Notifier;
       useFactory: (db: Database, features: Features | null, notifier: Notifier | null) => new OpenPeriods(db, features ?? OFF, notifier ?? SILENT),
     },
     SubmissionTargets,
+    {
+      provide: UnitReviewers,
+      inject: [Database, OPTIONAL[1]!],
+      useFactory: (db: Database, notifier: Notifier | null) => new UnitReviewers(db, notifier ?? SILENT),
+    },
+    { provide: SimilarityGate, useFactory: () => new SimilarityGate() },
     {
       provide: Reprocessing,
       inject: [Database, TenantContext, Uploads],
@@ -90,9 +99,9 @@ const SILENT = { send: async () => undefined } as unknown as Notifier;
     },
     {
       provide: Submissions,
-      inject: [Database, Policies, Uploads, Addresses, Restrictions, OpenPeriods],
-      useFactory: (db: Database, policies: Policies, uploads: Uploads, addresses: Addresses, restrictions: Restrictions, periods: OpenPeriods) =>
-        new Submissions(db, policies, uploads, addresses, restrictions, periods),
+      inject: [Database, Policies, Uploads, Addresses, Restrictions, OpenPeriods, UnitReviewers, SimilarityGate],
+      useFactory: (db: Database, policies: Policies, uploads: Uploads, addresses: Addresses, restrictions: Restrictions, periods: OpenPeriods, reviewers: UnitReviewers, similarity: SimilarityGate) =>
+        new Submissions(db, policies, uploads, addresses, restrictions, periods, reviewers, similarity),
     },
   ],
   exports: [Uploads, Ingestion, Reprocessing, PageRendering],

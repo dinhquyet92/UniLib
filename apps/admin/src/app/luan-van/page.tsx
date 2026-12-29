@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: 'Luận văn' };
 /** Thứ tự theo việc của thư viện: phần chờ mình trước. */
 const FILTERS: [string, string][] = [
   ['library_review', STATES.library_review], ['approved', STATES.approved], ['changes_requested', STATES.changes_requested],
-  ['advisor_review', STATES.advisor_review], ['published', STATES.published], ['rejected', STATES.rejected], ['all', 'Tất cả'],
+  ['advisor_review', STATES.advisor_review], ['unit_review', STATES.unit_review], ['published', STATES.published], ['rejected', STATES.rejected], ['all', 'Tất cả'],
 ];
 
 export default async function Queue({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
