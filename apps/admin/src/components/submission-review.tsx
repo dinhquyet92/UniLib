@@ -6,6 +6,7 @@ import { type OnlineSection, sizeOf } from '../lib/online';
 import { explain, type Problem, sendTo } from '../lib/send';
 import { DEGREES, STATES, type SubmissionMetadata, type SubmissionView, TONES } from '../lib/submissions';
 import { Field } from './field';
+import { SimilarityPanel } from './similarity';
 import { draftOf, type PolicyDraft, PolicyFields, toPolicy } from './policy-fields';
 import { OpenPeriod, RestrictionPanel } from './submission-compliance';
 
@@ -107,6 +108,12 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
         {view.advisor && ` · GVHD: ${view.advisor.name}`}
         {view.submittedAt && ` · Nộp lần đầu ${when(view.submittedAt)}`}
       </p>
+      {view.unit && (
+        <p className="muted">
+          {view.unit.name} duyệt trước thư viện. Người duyệt: {view.unit.reviewers?.join(', ') || 'chưa có'}.
+          {view.state === 'unit_review' && !view.unit.reviewers?.length && <strong className="bad"> Bản nộp đang chờ mà khoa không còn người duyệt. Hãy khai người khác ở mục “Người duyệt theo khoa”.</strong>}
+        </p>
+      )}
       {latest && view.state === 'changes_requested' && (
         <p className="alert" role="status"><strong>Ghi chú gần nhất của {latest.by}:</strong> {latest.note}</p>
       )}
@@ -163,6 +170,8 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
         <p className="hint">Đã quét virus và kiểm tra PDF. “Đọc thử” mở trình đọc ở cổng bạn đọc, đăng nhập bằng tài khoản của bạn.</p>
       </section>
 
+      {view.similarity && <SimilarityPanel view={view} onSaved={setView} />}
+
       {view.can.decide && (
         <section className="panel">
           <h2>Quyết định của thư viện</h2>
@@ -176,7 +185,7 @@ export function SubmissionReview({ initial }: { initial: SubmissionView }) {
             ))}
           </fieldset>
           {decision === 'approve' && (
-            <PolicyFields prefix="lv" draft={policy} saved={null} errors={accessErrors} section={section} published onChange={(change) => setPolicy({ ...policy, ...change })} />
+            <PolicyFields prefix="lv" recordId={view.instanceId} draft={policy} saved={null} errors={accessErrors} section={section} published onChange={(change) => setPolicy({ ...policy, ...change })} />
           )}
           {decision === 'approve' && view.period && view.period.status !== 'not_applicable' && policy.choice !== 'open' && (
             <p className="panel tinted" role="note">Với quyền đọc này, khách không đăng nhập chưa đọc được toàn văn nên thời gian công khai chưa được tính.</p>

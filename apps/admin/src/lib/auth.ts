@@ -81,10 +81,15 @@ export interface Me {
 }
 
 export const me = cache(async (): Promise<Me | null> => {
-  const token = await accessToken();
+  const [token, host] = await Promise.all([accessToken(), currentHost()]);
   if (!token) return null;
   try {
-    return await callApi<Me>(await currentHost(), '/v1/me', { token });
+    // Người duyệt luận văn của khoa không phải vai trò được cấp (docs/dac-ta/phap-ly-vn.md, mục 3.6). Thêm một tên riêng của giao diện để hiện menu.
+    const [user, units] = await Promise.all([
+      callApi<Me>(host, '/v1/me', { token }),
+      callApi<unknown[]>(host, '/v1/unit-reviews/units', { token }).catch(() => []),
+    ]);
+    return units.length ? { ...user, roles: [...user.roles, { role: 'unit_reviewer', libraryId: null }] } : user;
   } catch (error) {
     if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
     throw error;
@@ -101,10 +106,11 @@ export function requireTenantAdmin(path: string): Promise<{ user: Me; token: str
   return requireRole('tenant_admin', path);
 }
 
-export async function requireRole(role: string, path: string): Promise<{ user: Me; token: string }> {
+/** role: một vai trò, hoặc danh sách mà có một là đủ. */
+export async function requireRole(role: string | readonly string[], path: string): Promise<{ user: Me; token: string }> {
   const [user, token] = await Promise.all([me(), accessToken()]);
   if (!user || !token) redirect(`/api/auth/login?ve=${encodeURIComponent(path)}`);
-  if (!user.roles.some((grant) => grant.role === role)) redirect('/');
+  if (!user.roles.some((grant) => [role].flat().includes(grant.role))) redirect('/');
   return { user, token };
 }
 

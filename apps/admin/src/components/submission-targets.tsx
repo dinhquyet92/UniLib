@@ -3,11 +3,11 @@ import { type FormEvent, useState } from 'react';
 import { explain, type Problem, sendTo } from '../lib/send';
 import { Field, Options } from './field';
 
-export interface Target { readonly id: string; readonly label: string; readonly degree: string; readonly collectionId: string; readonly open: boolean }
+export interface Target { readonly id: string; readonly label: string; readonly degree: string; readonly collectionId: string; readonly open: boolean; readonly unitReview: boolean }
 export interface TargetsView { readonly targets: Target[]; readonly collections: { readonly id: string; readonly name: string }[] }
 
 const DEGREES: Record<string, string> = { bachelor: 'Đại học', master: 'Thạc sĩ', doctor: 'Tiến sĩ' };
-const empty = { label: '', degree: '', collectionId: '' };
+const empty = { label: '', degree: '', collectionId: '', unitReview: false };
 
 export function SubmissionTargetsEditor({ initial }: { initial: TargetsView }) {
   const [view, setView] = useState(initial);
@@ -48,7 +48,7 @@ export function SubmissionTargetsEditor({ initial }: { initial: TargetsView }) {
               <li key={target.id}>
                 <div>
                   <h3>{target.label} {!target.open && <span className="tag">Đã đóng</span>}</h3>
-                  <p>{DEGREES[target.degree]} · Bộ sưu tập: {collection(target.collectionId)}</p>
+                  <p>{DEGREES[target.degree]} · Bộ sưu tập: {collection(target.collectionId)}{target.unitReview && ' · Qua khoa duyệt'}</p>
                 </div>
                 <div className="row-buttons">
                   <button type="button" disabled={busy} aria-label={`Sửa loại ${target.label}`}
@@ -89,6 +89,13 @@ export function SubmissionTargetsEditor({ initial }: { initial: TargetsView }) {
                 </select>
               )}
             </Field>
+            <div className="full checks">
+              <label>
+                <input type="checkbox" checked={values.unitReview} aria-describedby="loai-khoa-y" onChange={(e) => setValues({ ...values, unitReview: e.target.checked })} />
+                Khoa duyệt trước khi tới thư viện
+              </label>
+              <p className="hint" id="loai-khoa-y">Hãy khai người duyệt ở mục “Người duyệt theo khoa” trước. Khoa chưa có người duyệt thì học viên của khoa không nộp được. Bản đang duyệt không đổi theo.</p>
+            </div>
           </div>
           {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
           <div className="row-buttons">
