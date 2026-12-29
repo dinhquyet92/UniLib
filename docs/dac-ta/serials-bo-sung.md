@@ -303,3 +303,22 @@ Năm PR vào `develop` (mỗi PR dưới ~800 dòng mã không tính bài thử;
 **Đã làm:** chỉ có tệp đặc tả này. **Chưa có mã**, chưa có schema, migration, màn hình nào.
 
 **Chưa làm:** toàn bộ mục 3 đến 7 (5 PR ở mục 9). Ngoài phạm vi F1: in nhãn, ILL, ERM/KBART, EDIFACT và PDF đơn đặt, tự gửi thư đòi số cho nhà cung cấp, xuất MARC Holdings qua OAI, tự chuyển số dư khi rollover, bỏ phiếu ủng hộ đề nghị mua, tách vai trò kế toán, cổng xuất sang kế toán, tích hợp "Dữ liệu của tôi".
+
+### Nhà cung cấp và hoá đơn
+
+**Đã làm** (module `invoice`, màn hình `/nha-cung-cap`; bài thử `apps/api/test/invoice.test.ts`, `apps/admin/test/tinh-nang/nha-cung-cap.mjs`):
+
+- Nhà cung cấp, năm tài chính (khai, mở, đóng, mở lại có lý do), quỹ ba cấp, gán quỹ, hoá đơn, gắn nhà cung cấp cho đơn đặt, xuất đơn CSV và trang in.
+- Mọi thay đổi quỹ, gán quỹ và hoá đơn của một năm xếp hàng ở dòng `fiscal_year`. Thứ tự khoá: hoá đơn, đề nghị, năm, quỹ.
+- Đã chi của một đề nghị: hoá đơn đã duyệt thay giá nhận của **đúng số bản đã lập hoá đơn**; bản đã nhận mà chưa có hoá đơn vẫn tính theo giá nhận bình quân. Tiền hoá đơn tính vào quỹ ghi ở dòng hoá đơn.
+- Ai sửa hoá đơn chưa duyệt thì thành người nhập, nên không tự duyệt phần mình sửa.
+- Duyệt làm quỹ vượt số phân bổ thì **cảnh báo, không chặn**, cũng như đơn thuộc nhà cung cấp khác.
+- Năm đã đóng chặn quỹ, gán quỹ, nhập, duyệt và huỷ hoá đơn; vẫn ghi được thanh toán vì không đổi số chi.
+- Sao cấu trúc quỹ khai luôn năm đích nếu chưa có, và từ chối nếu năm đích đã có quỹ.
+
+**Chưa làm:**
+
+- `extra_amount` (vận chuyển, thuế) không trừ vào quỹ nào; muốn trừ thì nhập thành một dòng.
+- Số hoá đơn đã huỷ không nhập lại được cho cùng nhà cung cấp (ràng buộc `UNIQUE` tính cả hoá đơn đã huỷ).
+- Đề nghị nhận một phần rồi huỷ phần còn lại thì không lập được hoá đơn nối với đề nghị; phải lập hoá đơn trước khi huỷ.
+- Đơn đặt chưa có số đơn ngắn, tệp dùng mã UUID. Chưa có PDF, EDIFACT, tự gửi thư, cổng kế toán.
