@@ -29,6 +29,11 @@ CREATE TABLE repository.file (               -- bất biến: sửa = thêm phi�
   scan_status       text NOT NULL DEFAULT 'pending'
                     CHECK (scan_status IN ('pending','clean','infected','failed')),
   fixity_checked_at timestamptz,
+  -- Kết quả kiểm toàn vẹn (docs/dac-ta/bao-quan-thong-ke.md, mục 3.1). Hai cột fixity_* không nằm trong danh sách cột của
+  -- trigger touch_index (75-discovery.sql): kiểm định kỳ không được làm tài liệu thành "vừa sửa".
+  fixity_state      text NOT NULL DEFAULT 'unchecked'
+                    CHECK (fixity_state IN ('unchecked','ok','mismatch','missing','lost')),
+  fixity_lease_until timestamptz,            -- worker đang kiểm (hoặc chờ kiểm lại) tới lúc này; hết hạn thì lượt khác làm
   created_at        timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, digital_object_id, version, role),
   PRIMARY KEY (tenant_id, id),
@@ -36,6 +41,10 @@ CREATE TABLE repository.file (               -- bất biến: sửa = thêm phi�
   UNIQUE (tenant_id, storage_key)
 );
 CREATE INDEX ON repository.file (tenant_id, sha256);    -- phát hiện nộp trùng
+CREATE INDEX file_fixity_due ON repository.file (tenant_id, fixity_checked_at NULLS FIRST) WHERE role IN ('original','reading');
+-- Tệp cần kiểm lại gấp (thủ thư bấm "Kiểm lại", hoặc vừa nghi hỏng và chờ kiểm lần hai): đã từng kiểm mà fixity_checked_at bị xoá.
+-- Rất ít dòng, nên việc tìm không phải quét cả đống tệp mới chưa kiểm.
+CREATE INDEX file_fixity_urgent ON repository.file (tenant_id) WHERE fixity_checked_at IS NULL AND fixity_state <> 'unchecked';
 
 -- Một lượt tải tệp lên, từ lúc nhận phần đầu tới lúc vào kho. Các phần nằm ở khu cách ly với
 -- khoá '{id}/{số phần}'. Chỉ khi xong mới có dòng trong digital_object và file, nên tệp chưa quét

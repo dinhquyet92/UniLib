@@ -4,11 +4,13 @@ import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { AccessModule, OnlineAccess } from '../access/public.js';
+import { UsageModule, UsageSink } from '../analytics/public/usage.js';
 import { CirculationModule, ItemStates } from '../circulation/public.js';
 import { AuthorityController } from './authority/authority.controller.js';
 import { Authorities } from './authority/authority.service.js';
 import { AuthorityMerges } from './authority/merge.service.js';
 import { CatalogReader } from './catalog-reader.js';
+import { BulkEditCatalog } from './public/bulk-edit.js';
 import { CatalogingController } from './cataloging.controller.js';
 import { CatalogingService } from './cataloging.service.js';
 import { type CitationSource, cite } from './citation.js';
@@ -31,6 +33,7 @@ class InstanceController {
     @Inject(OnlineAccess) private readonly online: OnlineAccess,
     @Inject(ItemStates) private readonly items: ItemStates,
     @Inject(Addresses) private readonly addresses: Addresses,
+    @Inject(UsageSink) private readonly usage: UsageSink,
   ) {}
 
   /** APA 7, BibTeX, RIS. Chỉ tài liệu đã công bố; handle có trong detail() nên dùng được làm liên kết. */
@@ -84,6 +87,7 @@ class InstanceController {
       const copies = await this.catalog.copies([id]);
       const away = new Map((await this.items.away(copies.map((copy) => copy.id))).map((s) => [s.itemId, s]));
       const online = await this.online.now([id]);
+      this.usage.record({ kind: 'investigation', instanceId: id });
       return {
         ...instance,
         online: online.map(({ label, access }) => ({ label, access })),
@@ -112,16 +116,16 @@ class HandleController {
 }
 
 @Module({
-  imports: [AccessModule, CirculationModule],
+  imports: [AccessModule, CirculationModule, UsageModule],
   controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController, AuthorityController],
   providers: [
-    CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient, Authorities, AuthorityMerges,
+    BulkEditCatalog, CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient, Authorities, AuthorityMerges,
     { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
     { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
     declareWebhookEvent('vn.edu.unilib.instance.published.v1', 'Công bố biểu ghi'),
     declareWebhookEvent('vn.edu.unilib.instance.updated.v1', 'Sửa biểu ghi đang công khai'),
     declareWebhookEvent('vn.edu.unilib.instance.withdrawn.v1', 'Gỡ biểu ghi'),
   ],
-  exports: [CatalogReader, Handles, PublicRecords],
+  exports: [BulkEditCatalog, CatalogReader, Handles, PublicRecords],
 })
 export class CatalogModule {}

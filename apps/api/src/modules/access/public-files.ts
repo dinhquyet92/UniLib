@@ -1,6 +1,7 @@
 import type { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
+import type { UsageSink } from '../analytics/public/usage.js';
 import { loadObjects } from './access-facts.js';
 import { ANONYMOUS, decide } from './decide.js';
 import { today } from './online-access.js';
@@ -37,6 +38,7 @@ export class PublicFiles {
   constructor(
     private readonly db: Database,
     private readonly tenants: TenantContext,
+    private readonly usage: UsageSink,
   ) {}
 
   /** Tệp của một tài liệu đang công khai, gồm cả tệp hạn chế. Tệp chưa mở cho ai thì không nhắc tới. */
@@ -52,11 +54,12 @@ export class PublicFiles {
     return file;
   }
 
-  /** media-gateway hỏi trước khi phát một tệp mở. */
-  async grant(objectId: string): Promise<Grant> {
+  /** media-gateway hỏi trước khi phát một tệp mở. counted: false khi chỉ hỏi thăm (HEAD) hoặc xin tiếp một dải của lượt đã đếm. */
+  async grant(objectId: string, counted = true): Promise<Grant> {
     const [file] = await this.load({ objectId });
     if (!file) return { ok: false, status: 404, reason: 'not_found' };
     if (!file.downloadable) return { ok: false, status: 401, reason: 'restricted' };
+    if (counted) this.usage.record({ kind: 'request', instanceId: file.instanceId, objectId });
     const { key, size, mediaType, pages, name } = file;
     return { ok: true, slug: this.tenants.require().slug, key, size, mediaType, pages, fileName: name, delayMs: 0 };
   }

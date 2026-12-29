@@ -34,6 +34,8 @@ SELECT pg_temp.must_be('Mọi thay đổi ảnh hưởng tìm kiếm đều vào
   ) v(label, change);
 SELECT pg_temp.must_be('Kiểm toàn vẹn định kỳ không làm tài liệu thành "vừa sửa"',
   NOT pg_temp.queued($q$ UPDATE repository.file SET fixity_checked_at = now() $q$));
+SELECT pg_temp.must_be('Kết quả kiểm toàn vẹn và lease của việc kiểm cũng không làm tài liệu thành "vừa sửa"',
+  NOT pg_temp.queued($q$ UPDATE repository.file SET fixity_state = 'mismatch', fixity_lease_until = now() + interval '1 hour' $q$));
 SELECT pg_temp.must_be('Khoảng đọc được là giao của giấy phép và ngày hết embargo, mượn số là loại hạn chế',
   (SELECT access = 'restricted' AND ready = '[2030-01-01,2031-01-01)' FROM access.online_object
     WHERE digital_object_id = '00000000-0000-0000-0000-0000000000d1'));

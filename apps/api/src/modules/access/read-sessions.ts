@@ -4,6 +4,7 @@ import type { Principal } from '../../auth/public.js';
 import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { BackgroundJob } from '../../jobs/background-job.js';
+import type { UsageSink } from '../analytics/public/usage.js';
 import type { Features } from '../events/public/features.js';
 import type { Addresses } from '../../tenancy/addresses.js';
 import type { TenantContext } from '../../tenancy/tenant-context.js';
@@ -167,6 +168,7 @@ export class ReadSessions {
     private readonly settings: { readonly pagesPerHour: number; readonly readBurstPages: number; readonly offline: OfflineSettings },
     private readonly features: Features,
     private readonly devices: ReaderDevices,
+    private readonly sink: UsageSink,
   ) {}
 
   /** Các bản đọc online của một tài liệu, kèm trạng thái đúng cho người đang xem. */
@@ -231,6 +233,7 @@ export class ReadSessions {
         INSERT INTO access.read_session (digital_object_id, file_id, person_id, onsite, ticket_hash, ticket_expires_at)
         VALUES (${objectId}, ${file.id}, ${subject.personId}, ${onsite}, ${hash(ticket)},
                 now() + make_interval(mins => ${TICKET_MINUTES}))`);
+      if (!object.reviewing) this.sink.record({ kind: 'request', instanceId: object.instanceId, objectId, personId: subject.personId });
       return {
         ...this.describe(object, subject, onsite),
         allow: true,
@@ -361,6 +364,9 @@ export class ReadSessions {
         const used = await this.usage(tx, session.personId, session.objectId, asked, pages, limit * 2);
         if (used === null) return { ok: false, status: 429, reason: 'too_fast', retryAfter: 600 };
         if (used > limit) delayMs = SLOW_MS;
+      }
+      if (request.purpose === 'download' && !object.reviewing) {
+        this.sink.record({ kind: 'request', instanceId: object.instanceId, objectId: session.objectId, personId: session.personId });
       }
       return {
         ok: true, slug: this.tenants.require().slug, key: session.key, size, mediaType: session.mediaType,
