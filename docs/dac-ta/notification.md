@@ -19,6 +19,7 @@ Consumer chỉ ghi một dòng chờ. Việc nền gửi sau, nên máy chủ th
 | `loan.overdue` | `loan_overdue` | Người mượn |
 | `hold.ready` | `hold_ready` | Người đặt trước |
 | `submission.state_changed` sang `advisor_review` | `submission_review` | Giảng viên hướng dẫn |
+| Bản nộp sang `unit_review` (gửi thẳng, không qua sự kiện) | `submission.unit_review` | Người duyệt của khoa; đề tài hạn chế thì người giữ `repository_restricted` |
 | `submission.state_changed` sang trạng thái khác, trừ `submitted` | `submission_state` | Người nộp |
 
 Hai sự kiện đầu do thread Mượn trả phát, sự kiện luận văn do thread Tồn đọng giai đoạn 1 phát. Chưa có chúng thì phần này vẫn chạy, chỉ là chưa có thư loại đó.

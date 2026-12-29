@@ -7,7 +7,7 @@ export interface RepositoryEvents {
     submissionId: string;
     personCode: string | null;
     advisorCode: string | null;
-    state: 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
+    state: 'submitted' | 'advisor_review' | 'unit_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
   };
   /**
    * subject: submissions/<mã bản nộp>. Toàn văn đã công khai liên tục đủ thời gian theo quy tắc của trường; phát đúng một lần.

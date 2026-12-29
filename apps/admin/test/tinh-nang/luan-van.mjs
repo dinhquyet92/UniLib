@@ -207,5 +207,99 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await shot(staff, 'luan-van-quy-tac-cong-khai');
   console.log('Luận văn: thủ thư thêm quy tắc thời gian công khai, chưa đối chiếu thì mang nhãn chưa xác minh');
   sql(`DELETE FROM platform.feature WHERE tenant_id = ${tenant} AND key = 'thesis_compliance'`);
-  for (const page of [student, lecturer, staff, reader]) await page.context().close();
+
+  // Duyệt theo khoa, trùng lặp nhập tay (docs/dac-ta/phap-ly-vn.md mục 3.6)
+  sql(`INSERT INTO iam.org_unit (tenant_id, code, name) VALUES (${tenant}, 'KHOA-LV', '{"vi":"Khoa Luận Văn"}')`);
+  sql(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES (${tenant}, 'NDK-LV', 'Phạm Người Duyệt Khoa')`);
+  sql(`INSERT INTO iam.affiliation (tenant_id, person_id, kind, valid) SELECT tenant_id, id, 'lecturer', daterange('2020-01-01', NULL) FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'NDK-LV'`);
+  await staff.getByRole('link', { name: 'Loại nhận nộp' }).click();
+  await staff.getByRole('button', { name: 'Sửa loại Luận văn thạc sĩ' }).click();
+  await staff.getByRole('checkbox', { name: 'Khoa duyệt trước khi tới thư viện' }).check();
+  await staff.getByRole('button', { name: 'Lưu', exact: true }).click();
+  await staff.getByText('Đã sửa loại “Luận văn thạc sĩ”.').waitFor();
+
+  const second = 'Dự báo hạn hán bằng dữ liệu mưa vệ tinh';
+  await student.goto(`${portal}/tai-khoan/luan-van`);
+  await student.getByRole('button', { name: 'Bắt đầu soạn' }).click();
+  await student.waitForURL(/\/tai-khoan\/luan-van\/[0-9a-f-]{36}$/);
+  const next = student.url().split('/').at(-1);
+  await student.getByLabel('Nhan đề').fill(second);
+  await student.getByLabel('Năm bảo vệ').fill('2026');
+  await student.getByLabel('Từ khoá').fill('Hạn hán');
+  await student.getByLabel('Tóm tắt tiếng Việt').fill('Luận văn dự báo hạn hán.');
+  await student.getByLabel('Email trường của giảng viên hướng dẫn').fill(email);
+  await student.locator('input[type=file]').setInputFiles({ name: 'luan-van-2.pdf', mimeType: 'application/pdf', buffer: makePdf({ pages: 2 }) });
+  await student.getByText(/2 trang/).waitFor({ timeout: 60_000 });
+  await student.getByRole('checkbox').check();
+  await student.getByRole('button', { name: 'Nộp luận văn' }).click();
+  await student.getByText('Khoa này không có trong danh mục. Hãy chọn lại khoa.').or(student.getByText('Khoa này chưa có người duyệt nên chưa nộp được. Hãy báo thư viện.')).waitFor();
+  await staff.getByRole('link', { name: 'Người duyệt theo khoa' }).click();
+  await staff.getByLabel('Khoa', { exact: true }).selectOption('KHOA-LV');
+  await staff.getByLabel('Email trường hoặc mã cán bộ').fill('NDK-LV');
+  await staff.getByRole('button', { name: 'Thêm người duyệt' }).click();
+  await staff.getByText('Đã thêm người duyệt.').waitFor();
+  await shot(staff, 'luan-van-nguoi-duyet-khoa');
+  await student.reload();
+  await student.getByLabel('Khoa, viện').selectOption('KHOA-LV');
+  await student.getByRole('checkbox').check();
+  await student.getByRole('button', { name: 'Nộp luận văn' }).click();
+  await student.getByText('Đang chờ Nguyễn Giảng Viên duyệt').waitFor();
+  await lecturer.goto(`${portal}/tai-khoan/luan-van/${next}`);
+  await lecturer.getByRole('button', { name: 'Đồng ý' }).click();
+  await lecturer.getByText('Đã chuyển cho khoa duyệt.').waitFor();
+  await student.reload();
+  await student.getByText('Đang chờ Khoa Luận Văn duyệt trước khi chuyển sang thư viện.').waitFor();
+  await shot(student, 'luan-van-cho-khoa');
+
+  await staff.goto(`http://${admin}:${adminPort}/luan-van/${next}`);
+  await staff.getByText('Người duyệt: Phạm Người Duyệt Khoa.').waitFor();
+  await staff.getByText('Nhập kết quả').click();
+  await staff.getByLabel('Tên công cụ').fill('Công cụ của trường');
+  await staff.getByLabel('Tỷ lệ trùng (%)').fill('88,5');
+  await staff.getByLabel('Ngày kiểm').fill('2026-01-15');
+  await staff.getByLabel('Kết luận của người xem báo cáo').fill('Trùng phần trích dẫn có ghi nguồn.');
+  await staff.getByRole('button', { name: 'Lưu kết quả' }).click();
+  await staff.getByText('88,5% theo Công cụ của trường').waitFor();
+  await shot(staff, 'luan-van-trung-lap');
+
+  // Người duyệt không có vai trò nào: đăng nhập là vào thẳng màn hình của khoa
+  const faculty = await open();
+  await signIn(faculty, `http://${admin}:${adminPort}`, 'NDK-LV', '/');
+  await faculty.waitForURL('**/luan-van/duyet-khoa');
+  assert.equal(await faculty.getByRole('link', { name: 'Luận văn', exact: true }).count(), 0);
+  await faculty.getByRole('link', { name: second }).click();
+  await faculty.getByText('88,5% theo Công cụ của trường').waitFor();
+  const facultyUrl = faculty.url();
+  idp.user = { sub: sql(`SELECT idp_subject FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'NDK-LV'`).trim(), code: 'NDK-LV', amr: ['totp'] };
+  await faculty.getByRole('button', { name: 'Đọc thử Toàn văn' }).click();
+  await readerReady(faculty);
+  await faculty.goto(facultyUrl);
+  await shot(faculty, 'luan-van-duyet-khoa');
+  await faculty.getByRole('button', { name: 'Đồng ý' }).click();
+  await faculty.getByText('Đã đồng ý và chuyển cho thư viện.').waitFor();
+  assert.equal(sql(`SELECT state FROM repository.submission WHERE id = '${next}'`).trim(), 'library_review');
+  console.log('Luận văn: khoa chưa có người duyệt thì không nộp được; khoa đọc thử và đồng ý; tỷ lệ trùng 88,5% không chặn gì');
+
+  // Căn cứ ngoại lệ bản quyền (mục 3.10): ghi loại đã duyệt, khai cho một tài liệu, người khai không tự duyệt được
+  sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) SELECT tenant_id, id, 'copyright_officer' FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TT-LV'`);
+  const other = sql(`SELECT instance_id FROM repository.submission WHERE id = '${next}'`).trim();
+  await staff.goto(`http://${admin}:${adminPort}/ngoai-le-ban-quyen?bieu-ghi=${other}`);
+  await staff.getByText('Pháp chế của trường chưa duyệt loại ngoại lệ nào, nên chưa khai được.').waitFor();
+  await staff.getByLabel('Số văn bản duyệt loại “Liên thông giữa các thư viện”').fill('TTr-01');
+  await staff.getByRole('button', { name: 'Cho dùng loại Liên thông giữa các thư viện' }).click();
+  await staff.getByText('Đã lưu loại ngoại lệ.').waitFor();
+  await staff.getByRole('radio', { name: /Liên thông giữa các thư viện/ }).check();
+  await staff.getByRole('button', { name: 'Khai căn cứ' }).click();
+  await staff.getByText('Hãy xác nhận đủ các điều kiện chung').waitFor();
+  await staff.getByRole('textbox', { name: 'Số bản các thư viện nắm giữ' }).fill('2');
+  await staff.getByLabel('Ngày tra thị trường').fill('2026-01-10');
+  await staff.getByLabel('Đã tra ở đâu, thấy gì').fill('Tra ba nhà phát hành, không có bản số.');
+  await staff.getByRole('checkbox', { name: /Tôi xác nhận/ }).check();
+  await staff.getByRole('button', { name: 'Khai căn cứ' }).click();
+  await staff.getByText('Đã khai căn cứ. Cần một người phụ trách bản quyền khác duyệt.').waitFor();
+  assert.equal(await staff.getByRole('button', { name: `Quyết căn cứ của ${second}` }).count(), 0);
+  await shot(staff, 'ngoai-le-ban-quyen');
+  console.log('Ngoại lệ bản quyền: loại phải được pháp chế duyệt, thiếu điều kiện thì không khai được, người khai không tự duyệt');
+  sql(`UPDATE repository.submission_target SET unit_review = false WHERE tenant_id = ${tenant}`);
+  for (const page of [student, lecturer, staff, reader, faculty]) await page.context().close();
 }

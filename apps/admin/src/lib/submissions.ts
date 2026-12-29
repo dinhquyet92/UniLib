@@ -3,12 +3,13 @@ import type { PolicySettings } from './online';
 import type { PeriodView, SubmissionRestriction } from './restrictions';
 
 export type SubmissionState =
-  | 'draft' | 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
+  | 'draft' | 'submitted' | 'advisor_review' | 'unit_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
 
 export const STATES: Record<SubmissionState, string> = {
   draft: 'Đang soạn',
   submitted: 'Đã nộp',
   advisor_review: 'Chờ giảng viên hướng dẫn',
+  unit_review: 'Chờ khoa duyệt',
   library_review: 'Chờ thư viện duyệt',
   changes_requested: 'Đã trả lại để sửa',
   approved: 'Đã duyệt, chờ công bố',
@@ -31,6 +32,18 @@ export interface SubmissionMetadata {
   readonly orgUnit: string | null;
   readonly program: string | null;
 }
+export interface Similarity {
+  readonly id: string;
+  readonly tool: string;
+  readonly reportRef: string | null;
+  readonly percent: number;
+  readonly conclusion: string;
+  readonly checkedOn: string;
+  readonly by: string;
+  readonly at: string;
+  /** Toàn văn đã thay sau lần kiểm này. */
+  readonly outdated: boolean;
+}
 export interface SubmissionView {
   readonly id: string;
   readonly version: number;
@@ -51,7 +64,10 @@ export interface SubmissionView {
   readonly restriction: SubmissionRestriction | null;
   /** null khi trường chưa bật tính năng tuân thủ luận văn. */
   readonly period: PeriodView | null;
-  readonly can: { readonly decide: boolean; readonly publish: boolean };
+  /** Khoa phải duyệt; null khi loại này không qua khoa. */
+  readonly unit: { readonly code: string; readonly name: string; readonly reviewers: string[] | null } | null;
+  readonly similarity: Similarity[] | null;
+  readonly can: { readonly decide: boolean; readonly publish: boolean; readonly decideUnit: boolean; readonly recordSimilarity: boolean };
   readonly limits: { readonly today: string };
 }
 export interface SubmissionSummary {
@@ -64,4 +80,8 @@ export interface SubmissionSummary {
   readonly submittedAt: string | null;
   readonly restricted: boolean;
 }
-
+export interface UnitQueue {
+  readonly units: { readonly code: string; readonly name: string }[];
+  readonly waiting: SubmissionSummary[];
+  readonly handled: SubmissionSummary[];
+}

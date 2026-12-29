@@ -6,7 +6,8 @@ const day = (value: unknown, lang: Lang) =>
 const earliest = (items: readonly Data[], key: string, lang: Lang) => day(items.map((item) => String(item[key])).sort()[0], lang);
 
 const STATES: Record<string, Record<Lang, string>> = {
-  library_review: { vi: 'giảng viên hướng dẫn đã đồng ý, đang chờ thư viện duyệt', en: 'approved by your advisor, waiting for the library' },
+  unit_review: { vi: 'giảng viên hướng dẫn đã đồng ý, đang chờ khoa duyệt', en: 'approved by your advisor, waiting for your faculty' },
+  library_review: { vi: 'đang chờ thư viện duyệt', en: 'waiting for the library' },
   changes_requested: { vi: 'cần sửa lại', en: 'returned for changes' },
   approved: { vi: 'thư viện đã duyệt', en: 'approved by the library' },
   published: { vi: 'đã công bố', en: 'published' },

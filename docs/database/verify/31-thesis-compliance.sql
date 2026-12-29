@@ -49,3 +49,32 @@ SELECT pg_temp.must_fail('Đóng khoảng phải có lý do', $q$
   UPDATE repository.open_period SET closed_at = now() WHERE submission_id = '33000000-0000-0000-0000-000000000e01' $q$, '23514');
 SELECT pg_temp.must_fail('Ghi nhận đủ thời gian phải kèm quy tắc đã dùng', $q$
   UPDATE repository.open_period SET met_at = now() WHERE submission_id = '33000000-0000-0000-0000-000000000e01' $q$, '23514');
+
+-- Duyệt theo khoa và trùng lặp
+INSERT INTO iam.org_unit (code, name) VALUES ('K33', '{"vi":"Khoa thử"}');
+INSERT INTO iam.affiliation (person_id, kind, valid) VALUES
+  ('00000000-0000-0000-0000-000000000002', 'lecturer', '[2020-01-01,)'), ('00000000-0000-0000-0000-000000000003', 'lecturer', '[2020-01-01,2021-01-01)');
+INSERT INTO repository.unit_reviewer (unit_code, reviewer_id, added_by) VALUES
+  ('K33', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001'),
+  ('K33', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001');
+SELECT pg_temp.must_be('Người duyệt đã rời trường không tính là người duyệt của khoa',
+  (SELECT array_agg(r) FROM repository.active_reviewers(tenancy.current_tenant(), 'K33') r) = ARRAY['00000000-0000-0000-0000-000000000002'::uuid]);
+SELECT pg_temp.must_fail('Người duyệt phải gắn với khoa có trong danh mục', $q$
+  INSERT INTO repository.unit_reviewer (unit_code, reviewer_id, added_by) VALUES
+  ('K33-LA', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001') $q$, '23503');
+SELECT pg_temp.must_fail('Chờ khoa duyệt thì phải biết khoa nào', $q$
+  UPDATE repository.submission SET state = 'unit_review', licence_agreed_at = now(), submitted_at = now(), advisor_id = '00000000-0000-0000-0000-000000000002'
+   WHERE id = '33000000-0000-0000-0000-000000000e01' $q$, '23514');
+UPDATE repository.submission SET state = 'unit_review', unit_code = 'K33', licence_agreed_at = now(), submitted_at = now(),
+       advisor_id = '00000000-0000-0000-0000-000000000002' WHERE id = '33000000-0000-0000-0000-000000000e01';
+SELECT pg_temp.must_fail('Đang chờ khoa duyệt thì chưa công bố được', $q$
+  UPDATE catalog.instance SET visibility = 'public' WHERE id = '33000000-0000-0000-0000-0000000000b2' $q$, 'P0001');
+INSERT INTO repository.similarity_check (submission_id, tool, percent, conclusion, checked_on, created_by) VALUES
+  ('33000000-0000-0000-0000-000000000e01', 'Công cụ thử', 99.5, 'Trùng phần phụ lục', '2026-01-01', '00000000-0000-0000-0000-000000000001');
+SELECT pg_temp.must_be('Tỷ lệ trùng lặp cao không tự đổi trạng thái',
+  (SELECT state = 'unit_review' FROM repository.submission WHERE id = '33000000-0000-0000-0000-000000000e01'));
+SELECT pg_temp.must_fail('Tỷ lệ trùng lặp không quá 100', $q$
+  INSERT INTO repository.similarity_check (submission_id, tool, percent, conclusion, checked_on, created_by) VALUES
+  ('33000000-0000-0000-0000-000000000e01', 'Công cụ thử', 100.5, 'x', '2026-01-01', '00000000-0000-0000-0000-000000000001') $q$, '23514');
+SELECT pg_temp.must_fail('Kết quả trùng lặp chỉ thêm, không sửa', $q$
+  UPDATE repository.similarity_check SET percent = 1 WHERE submission_id = '33000000-0000-0000-0000-000000000e01' $q$, 'P0001');

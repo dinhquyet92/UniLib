@@ -28,9 +28,9 @@ export function toPolicy(draft: PolicyDraft, saved: PolicySettings | null): Poli
 }
 
 /** Quyền đọc bằng lời thường, kèm câu xem trước "ai đọc được". */
-export function PolicyFields({ prefix, draft, saved, errors, section, published, courses, onChange }: {
+export function PolicyFields({ prefix, draft, saved, errors, section, published, courses, recordId, onChange }: {
   prefix: string; draft: PolicyDraft; saved: PolicySettings | null; errors: Record<string, string>; section: OnlineSection;
-  published: boolean; courses?: number | null; onChange: (change: Partial<PolicyDraft>) => void;
+  published: boolean; courses?: number | null; recordId?: string; onChange: (change: Partial<PolicyDraft>) => void;
 }) {
   const policy = toPolicy(draft, saved);
   const preview = whoReads(policy.level === 'closed' ? null : (policy as PolicySettings), { ...section, published, courses });
@@ -61,6 +61,12 @@ export function PolicyFields({ prefix, draft, saved, errors, section, published,
               </select>
             )}
           </Field>
+          {draft.basis === 'statutory_exception' && (
+            <p className="full notice">
+              Chỉ mở được khi tài liệu có căn cứ liên thông thư viện đã duyệt, và chỉ ở mức “{CHOICES.loan.label}”. Khai ở mục{' '}
+              <a href={`/ngoai-le-ban-quyen${recordId ? `?bieu-ghi=${recordId}` : ''}`} target="_blank" rel="noopener">Ngoại lệ bản quyền (mở thẻ mới)</a>.
+            </p>
+          )}
           <Field id={`${prefix}-giay-phep`} label="Tên giấy phép hoặc số hợp đồng" error={errors.licenceName}>
             {(aria) => <input {...aria} value={draft.licenceName} maxLength={300} autoComplete="off" onChange={(e) => onChange({ licenceName: e.target.value })} />}
           </Field>

@@ -12,6 +12,8 @@ export interface SubmissionTarget {
   readonly degree: Degree;
   readonly collectionId: string;
   readonly open: boolean;
+  /** Bản nộp phải qua người duyệt của khoa trước khi tới thư viện (docs/dac-ta/phap-ly-vn.md, mục 3.6). */
+  readonly unitReview: boolean;
 }
 export interface TargetsView {
   readonly targets: SubmissionTarget[];
@@ -36,8 +38,8 @@ export class SubmissionTargets {
     return this.db.transaction(async (tx) => {
       await collectionExists(tx, fields.collectionId);
       const [row] = await tx.query<{ id: string }>(sql`
-        INSERT INTO repository.submission_target (collection_id, degree, label, open)
-        VALUES (${fields.collectionId}, ${fields.degree}, ${JSON.stringify({ vi: fields.label })}, ${fields.open})
+        INSERT INTO repository.submission_target (collection_id, degree, label, open, unit_review)
+        VALUES (${fields.collectionId}, ${fields.degree}, ${JSON.stringify({ vi: fields.label })}, ${fields.open}, ${fields.unitReview ?? false})
         RETURNING id`);
       await audit(tx, actor, 'repository.submission_target.create', `submission_target:${row!.id}`, fields);
       return this.read(tx);
@@ -54,6 +56,7 @@ export class SubmissionTargets {
       const [row] = await tx.query(sql`
         UPDATE repository.submission_target
            SET collection_id = ${fields.collectionId}, degree = ${fields.degree}, open = ${fields.open},
+               unit_review = coalesce(${fields.unitReview ?? null}::boolean, unit_review),
                label = label || ${JSON.stringify({ vi: fields.label })}::jsonb
          WHERE id = ${id} RETURNING id`);
       if (!row) throw new NotFoundException();
@@ -64,7 +67,7 @@ export class SubmissionTargets {
 
   private async read(tx: Tx): Promise<TargetsView> {
     const targets = await tx.query<SubmissionTarget & Record<string, unknown>>(sql`
-      SELECT id, coalesce(label->>'vi', label->>'en') AS label, degree, collection_id AS "collectionId", open
+      SELECT id, coalesce(label->>'vi', label->>'en') AS label, degree, collection_id AS "collectionId", open, unit_review AS "unitReview"
         FROM repository.submission_target ORDER BY degree, label->>'vi', id`);
     const collections = await tx.query<{ id: string; name: string }>(sql`
       SELECT id, coalesce(name->>'vi', name->>'en', code) AS name FROM catalog.collection ORDER BY 2, 1`);
@@ -84,8 +87,10 @@ function parse(body: Record<string, unknown>) {
   if (typeof body.degree !== 'string' || !DEGREES.includes(body.degree)) errors.degree = 'Hãy chọn bậc';
   if (typeof body.collectionId !== 'string' || !UUID.test(body.collectionId)) errors.collectionId = 'Hãy chọn bộ sưu tập';
   if (typeof body.open !== 'boolean') errors.open = 'Thiếu trạng thái đang nhận hay đã đóng';
+  // Thiếu: giữ như cũ, loại mới thì tắt.
+  if (body.unitReview !== undefined && typeof body.unitReview !== 'boolean') errors.unitReview = 'Hãy chọn có qua khoa duyệt hay không';
   if (Object.keys(errors).length) throw invalid(errors);
-  return { label, degree: body.degree as Degree, collectionId: body.collectionId as string, open: body.open as boolean };
+  return { label, degree: body.degree as Degree, collectionId: body.collectionId as string, open: body.open as boolean, unitReview: body.unitReview as boolean | undefined };
 }
 
 @Controller('v1/repository/submission-targets')
