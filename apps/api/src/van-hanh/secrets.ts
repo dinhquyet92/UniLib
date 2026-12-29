@@ -27,5 +27,7 @@ export async function initSecrets(dir: string): Promise<{ file: string; result: 
   if (![...existing].some((name) => /^content-cache-\d+\.key$/.test(name))) await make('content-cache-1.key', () => randomBytes(32));
   else out.push({ file: 'content-cache-<v>.key', result: 'đã có' });
   await make('media-gateway-key', () => randomBytes(24).toString('hex'));
+  // Khoá để web và admin báo đăng nhập hỏng cho API (POST /v1/auth/failures); không có thì endpoint đóng và nhật ký thiếu các lần hỏng.
+  await make('auth-failure-key', () => randomBytes(24).toString('hex'));
   return out;
 }

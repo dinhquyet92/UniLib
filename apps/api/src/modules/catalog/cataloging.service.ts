@@ -81,7 +81,10 @@ export class CatalogingService {
   private async view(tx: Tx, record: StoredRecord, user: Principal) {
     const { marc, createdAt: _, ...rest } = record;
     const [last] = await history(tx, record.id, 1);
-    return { ...rest, hasMarc: marc !== null, updatedBy: last?.by ?? null, items: await this.items.list(record.id, user) };
+    const linked = record.form.contributors.flatMap(({ authorityId }) => authorityId ?? []);
+    const names = linked.length === 0 ? [] : await tx.query<{ id: string; label: string }>(sql`
+      SELECT id, label FROM catalog.authority WHERE id = ANY (${linked}::uuid[])`);
+    return { ...rest, authorities: Object.fromEntries(names.map(({ id, label }) => [id, label])), hasMarc: marc !== null, updatedBy: last?.by ?? null, items: await this.items.list(record.id, user) };
   }
 
   history(id: string) {
@@ -243,7 +246,8 @@ export class CatalogingService {
       SELECT id, version, visibility, first_public_at AS "firstPublicAt", created_at AS "createdAt",
              updated_at AS "updatedAt", marc, kind, title, subtitle, language, publisher,
              published_year AS "publishedYear", abstract,
-             coalesce((SELECT jsonb_agg(jsonb_build_object('name', display_name, 'role', role) ORDER BY position)
+             coalesce((SELECT jsonb_agg(jsonb_build_object('name', display_name, 'role', role)
+                                        || CASE WHEN authority_id IS NULL THEN '{}' ELSE jsonb_build_object('authorityId', authority_id) END ORDER BY position)
                 FROM catalog.contribution c WHERE c.tenant_id = i.tenant_id AND c.instance_id = i.id), '[]') AS contributors,
              ARRAY(SELECT a.label FROM catalog.instance_subject s
                      JOIN catalog.authority a ON (a.tenant_id, a.id) = (s.tenant_id, s.authority_id)
@@ -276,7 +280,9 @@ async function assertNotInReview(tx: Tx, id: string): Promise<void> {
   }
 }
 
-const current = ({ id, createdAt, form, marc }: StoredRecord) => merge(marc, form, { id, at: createdAt });
+/** MARC chỉ mang tên và vai trò: liên kết tên chuẩn không được làm các trường 100, 700 bị ghi lại. */
+const current = ({ id, createdAt, form, marc }: StoredRecord) =>
+  merge(marc, { ...form, contributors: form.contributors.map(({ name, role }) => ({ name, role })) }, { id, at: createdAt });
 
 const abstractJson = ({ abstract: { vi, en } }: RecordForm) =>
   vi || en ? JSON.stringify({ ...(vi && { vi }), ...(en && { en }) }) : null;
@@ -316,12 +322,22 @@ export async function writeParts(tx: Tx, id: string, form: RecordForm, before: R
     const old = await tx.query<{ name: string; authority: string | null }>(sql`
       DELETE FROM catalog.contribution WHERE instance_id = ${id} RETURNING display_name AS name, authority_id AS authority`);
     const authority = new Map(old.map((row) => [row.name, row.authority])); // tên không đổi thì giữ liên kết đã có
+    const chosen = [...new Set(form.contributors.flatMap(({ authorityId }) => authorityId ?? []))];
+    if (chosen.length) {
+      // Tên vừa bị gộp hay xoá: báo để chọn lại, không âm thầm bỏ liên kết. FOR KEY SHARE chờ lần gộp đang chạy xong.
+      const found = await tx.query<{ id: string }>(sql`
+        SELECT id FROM catalog.authority WHERE id = ANY (${chosen}::uuid[]) AND kind IN ('person','organization') ORDER BY id FOR KEY SHARE`);
+      if (found.length < chosen.length) {
+        const missing = form.contributors.find(({ authorityId }) => authorityId && !found.some((row) => row.id === authorityId));
+        throw invalid({ contributors: `Tên chuẩn đã chọn cho “${missing?.name}” không còn, có thể vừa được gộp. Hãy chọn lại.` });
+      }
+    }
     if (form.contributors.length) {
       await tx.query(sql`
         INSERT INTO catalog.contribution (instance_id, position, display_name, role, authority_id)
         SELECT ${id}, n, name, role, authority
           FROM unnest(${form.contributors.map(({ name }) => name)}::text[], ${form.contributors.map(({ role }) => role)}::text[],
-                      ${form.contributors.map(({ name }) => authority.get(name) ?? null)}::uuid[])
+                      ${form.contributors.map(({ name, authorityId }) => (authorityId === undefined ? authority.get(name) ?? null : authorityId))}::uuid[])
                WITH ORDINALITY AS x(name, role, authority, n)`);
     }
   }

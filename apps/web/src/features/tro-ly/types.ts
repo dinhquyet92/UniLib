@@ -15,7 +15,7 @@ export interface AssistantState {
   readonly courses: readonly Course[];
 }
 
-export type Refused = { readonly status: 'refused'; readonly reason: 'off' | 'person_budget' | 'school_budget' | 'course_off' };
+export type Refused = { readonly status: 'refused'; readonly reason: 'off' | 'person_budget' | 'school_budget' | 'course_off' | 'consent' };
 
 export interface Citation {
   readonly objectId: string;

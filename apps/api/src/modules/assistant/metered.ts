@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { BudgetExceeded, AssistantOff } from './public/errors.js';
 
-export type Refused = { readonly status: 'refused'; readonly reason: 'off' | 'person_budget' | 'school_budget' | 'course_off' };
+export type Refused = { readonly status: 'refused'; readonly reason: 'off' | 'person_budget' | 'school_budget' | 'course_off' | 'consent' };
 
 export const PROVIDER_TIMEOUT_MS = 60_000;
 

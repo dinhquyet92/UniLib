@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Headers, Inject, Param, Query, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { type Machine, CurrentMachine } from '../../auth/machine-token.js';
 import { Access } from '../../auth/public.js';
@@ -6,6 +6,7 @@ import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
+import { HoldPort, holdTag } from '../circulation/public/holds.js';
 import { PublicApi } from '../openapi/public.js';
 import { Cursors, DEFAULT_LIMIT, etagOf, filterHash, limitOf, matches } from './paging.js';
 
@@ -24,6 +25,7 @@ export class PublicApiController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(TenantContext) private readonly tenants: TenantContext,
+    @Inject(HoldPort) private readonly holdPort: HoldPort,
   ) {}
 
   private page<R extends Record<string, unknown>>(filter: unknown, cursor: unknown, limit: number, rows: R[], keyOf: (row: R) => unknown) {
@@ -98,7 +100,7 @@ export class PublicApiController {
     const after = this.cursors.decode<[string, string]>(this.tenants.require().id, filterHash(filter), q.cursor);
     const rows = await this.db.transaction((tx) =>
       tx.query<Record<string, unknown> & { cursorAt: string }>(sql`
-        SELECT h.id, n.title, h.state, h.placed_at AS "placedAt", h.pickup_until AS "pickupUntil", lib.code AS "pickupLibrary", to_char(h.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
+        SELECT h.id, n.title, h.state, h.placed_at AS "placedAt", h.pickup_until AS "pickupUntil", lib.code AS "pickupLibrary", h.instance_id AS "instanceId", to_char(h.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorAt"
           FROM circulation.hold h
           JOIN iam.person p ON (p.tenant_id, p.id) = (h.tenant_id, h.person_id)
           JOIN catalog.instance n ON (n.tenant_id, n.id) = (h.tenant_id, h.instance_id)
@@ -106,7 +108,95 @@ export class PublicApiController {
          WHERE p.external_id = ${code} AND h.state IN ('waiting', 'ready')
            AND (${after?.[0] ?? null}::timestamptz IS NULL OR (h.placed_at, h.id) > (${after?.[0] ?? null}::timestamptz, ${after?.[1] ?? null}::uuid))
          ORDER BY h.placed_at, h.id LIMIT ${limit + 1}`));
-    return this.cached(reply, inm, this.page(filter, q.cursor, limit, rows, (row) => [row.cursorAt, row.id]));
+    const page = this.page(filter, q.cursor, limit, rows, (row) => [row.cursorAt, row.id]);
+    page.items = page.items.map((row) => ({ ...row, etag: holdTag(row as unknown as { id: string; state: string; pickupUntil: string | null }) }));
+    return this.cached(reply, inm, page);
+  }
+
+  @Post('patrons/:code/holds')
+  @HttpCode(201)
+  @Access({ machine: 'holds:write' })
+  @PublicApi({
+    summary: 'Đặt trước thay bạn đọc', tag: 'Bạn đọc', auth: 'bearer', scopes: ['holds:write'], success: 201,
+    description: 'Cùng luật với quầy: bạn đọc phải đang hoạt động, không bị chặn thẻ, chưa mượn hay đặt ấn bản này và chưa quá hạn mức. Chỉ ấn bản công khai. Gửi lại khi đã đặt thì nhận 409 `already_held`. Trả `etag` để dùng làm `If-Match` khi huỷ.',
+    params: CODE,
+    body: { type: 'object', required: ['instanceId', 'library'], additionalProperties: false, properties: { instanceId: { type: 'string', format: 'uuid' }, library: { type: 'string', description: 'Mã cơ sở nhận sách' } } },
+    response: { description: 'Đặt trước vừa tạo', schema: { type: 'object', additionalProperties: true } },
+    errors: [400, 401, 403, 404, 409, 422],
+  })
+  async placeHold(@CurrentMachine() machine: Machine, @Param('code') code: string, @Body() body: Record<string, unknown> | undefined, @Res({ passthrough: true }) reply: FastifyReply) {
+    const instanceId = typeof body?.instanceId === 'string' && /^[0-9a-f-]{36}$/i.test(body.instanceId) ? body.instanceId : null;
+    if (!instanceId) throw new BadRequestException({ code: 'invalid', message: 'instanceId phải là mã biểu ghi (UUID)' });
+    const hold = await this.holdPort.place({ patronCode: code, instanceId, libraryCode: String(body?.library ?? '') }, machine.clientId);
+    reply.header('etag', hold.etag);
+    return hold;
+  }
+
+  @Delete('holds/:id')
+  @Access({ machine: 'holds:write' })
+  @PublicApi({
+    summary: 'Huỷ đặt trước thay bạn đọc', tag: 'Bạn đọc', auth: 'bearer', scopes: ['holds:write'],
+    description: 'Cần header `If-Match` bằng `etag` của đặt trước: thiếu thì 428, đã đổi thì 412. Đặt trước phải của bạn đọc có mã ở `patron`; không khớp trả 404.',
+    params: { id: { schema: { type: 'string', format: 'uuid' } } },
+    query: { patron: { required: true, description: 'Mã trên thẻ của bạn đọc' } },
+    response: { description: 'Đã huỷ', schema: { type: 'object', required: ['cancelled'], properties: { cancelled: { type: 'boolean' } } } },
+    errors: [400, 401, 403, 404, 409, 412, 428],
+  })
+  async cancelHold(@CurrentMachine() machine: Machine, @Param('id', ParseUUIDPipe) id: string, @Query('patron') patron: string | undefined, @Headers('if-match') ifMatch: string | undefined) {
+    if (!patron) throw new BadRequestException({ code: 'invalid', message: 'Cần ?patron=<mã trên thẻ>' });
+    return this.holdPort.cancel({ holdId: id, patronCode: patron, ifMatch }, machine.clientId);
+  }
+
+  @Get('reading-lists')
+  @Access({ machine: 'reading-lists:read' })
+  @PublicApi({
+    summary: 'Học phần có danh mục học liệu đã công bố', tag: 'Học liệu', auth: 'bearer', scopes: ['reading-lists:read'],
+    description: 'Mỗi dòng là một học phần có ít nhất một tài liệu đã công bố. Tài liệu chưa công bố hay chưa xác nhận không được tính.',
+    query: { updatedSince: { description: 'Chỉ học phần có thay đổi từ thời điểm này (ISO 8601)', schema: { type: 'string', format: 'date-time' } }, ...LIMIT_CURSOR },
+    response: { description: 'Một trang', schema: PAGE }, errors: [400, 401, 403],
+  })
+  async readingLists(@CurrentMachine() _machine: Machine, @Query() q: Record<string, string>) {
+    const limit = limitOf(q.limit);
+    const since = q.updatedSince ? new Date(q.updatedSince) : null;
+    if (since && Number.isNaN(since.getTime())) throw new BadRequestException({ code: 'invalid', message: 'updatedSince không đúng dạng ISO 8601' });
+    const filter = { since: since?.toISOString() ?? null };
+    const after = this.cursors.decode<[string, string]>(this.tenants.require().id, filterHash(filter), q.cursor);
+    const rows = await this.db.transaction((tx) =>
+      tx.query<Record<string, unknown> & { cursorAt: string }>(sql`
+        SELECT c.id, c.code, c.title, count(r.id)::int AS items, max(r.updated_at) AS "updatedAt", c.code AS "cursorAt"
+          FROM course.course c
+          JOIN course.reading_item r ON (r.tenant_id, r.course_id) = (c.tenant_id, c.id)
+          JOIN catalog.instance n ON (n.tenant_id, n.id) = (r.tenant_id, r.instance_id) AND n.visibility = 'public'
+         WHERE (${after?.[0] ?? null}::text IS NULL OR (c.code, c.id) > (${after?.[0] ?? null}::text, ${after?.[1] ?? null}::uuid))
+         GROUP BY c.id, c.code, c.title
+        HAVING (${since}::timestamptz IS NULL OR max(r.updated_at) >= ${since}::timestamptz)
+         ORDER BY c.code, c.id LIMIT ${limit + 1}`));
+    return this.page(filter, q.cursor, limit, rows, (row) => [row.cursorAt, row.id]);
+  }
+
+  @Get('reading-lists/:id')
+  @Access({ machine: 'reading-lists:read' })
+  @PublicApi({
+    summary: 'Danh mục học liệu đã công bố của một học phần', tag: 'Học liệu', auth: 'bearer', scopes: ['reading-lists:read'],
+    description: '`id` là mã học phần lấy từ danh sách. `section` rỗng nghĩa là áp dụng cho mọi lớp. Có `ETag`.',
+    params: { id: { schema: { type: 'string', format: 'uuid' } } },
+    response: { description: 'Học phần và các tài liệu', schema: { type: 'object', additionalProperties: true } }, errors: [400, 401, 403, 404],
+  })
+  async readingList(@CurrentMachine() _machine: Machine, @Param('id', ParseUUIDPipe) id: string, @Headers('if-none-match') inm: string | undefined, @Res({ passthrough: true }) reply: FastifyReply) {
+    const { course, items } = await this.db.transaction(async (tx) => {
+      const [found] = await tx.query<{ id: string; code: string; title: unknown }>(sql`SELECT id, code, title FROM course.course WHERE id = ${id}`);
+      const rows = found ? await tx.query<Record<string, unknown>>(sql`
+        SELECT r.id, r.requirement, r.locator, r.week, s.external_id AS section, n.id AS "instanceId", n.title, n.published_year AS "publishedYear"
+          FROM course.reading_item r
+          JOIN catalog.instance n ON (n.tenant_id, n.id) = (r.tenant_id, r.instance_id) AND n.visibility = 'public'
+          LEFT JOIN course.section s ON (s.tenant_id, s.id) = (r.tenant_id, r.section_id)
+         WHERE r.course_id = ${id}
+         ORDER BY r.position, r.week NULLS LAST, r.id`) : [];
+      return { course: found, items: rows };
+    });
+    // Không có học phần, hay chưa có tài liệu nào công bố: trả giống nhau để không lộ học phần còn nháp.
+    if (!course || items.length === 0) throw new NotFoundException({ code: 'not_found', message: 'Không có danh mục này' });
+    return this.cached(reply, inm, { id: course.id, code: course.code, title: course.title, items });
   }
 
   @Get('bookings')

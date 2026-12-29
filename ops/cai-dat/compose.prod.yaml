@@ -47,11 +47,14 @@ services:
       PORT: "3000"
       # Chuỗi kết nối nằm ở SECRETS_DIR/db-app-url (tài khoản thuộc unilib_app), không ở biến môi trường.
       DATABASE_URL_FILE: /run/secrets/unilib/db-app-url
+      DATABASE_TLS: ${DATABASE_TLS:-verify}                    # verify: mã hoá và kiểm chứng chỉ lẫn tên máy; off chỉ để thử
+      DATABASE_CA_FILE: /run/secrets/unilib/pg-ca.pem
       DATABASE_POOL_MAX: ${API_POOL_MAX:-10}
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.0.0/24}
       MEDIA_GATEWAY_KEY_FILE: /run/secrets/unilib/media-gateway-key   # từ 32 ký tự, chung với media-gateway
+      AUTH_FAILURE_KEY_FILE: /run/secrets/unilib/auth-failure-key     # chung với web và admin
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${API_HEAP_MB:-320}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     healthcheck: &hc
@@ -71,13 +74,15 @@ services:
     environment:
       <<: *chung
       DATABASE_URL_FILE: /run/secrets/unilib/db-worker-url   # tài khoản thuộc unilib_worker
+      DATABASE_TLS: ${DATABASE_TLS:-verify}
+      DATABASE_CA_FILE: /run/secrets/unilib/pg-ca.pem
       OPS_SERVICE: worker
       DATABASE_POOL_MAX: ${WORKER_POOL_MAX:-5}
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
       # Bộ xử lý tệp cách ly (OCR, làm sạch PDF) chạy bằng `docker run` từ worker nên cần quyền gọi docker.
       # Gắn docker.sock vào container là quyền root trên máy: vì thế mặc định TẮT (tệp có mã chạy bị từ chối,
-      # tệp quét không có lớp chữ). Muốn bật: chạy worker ngoài container (xem README.md mục "Bộ xử lý tệp").
+      # tệp quét không có lớp chữ). Muốn bật: ops/cai-dat/ocr/bat-ocr.sh cai (worker chạy ngoài container, docs/van-hanh/cai-dat.md mục 8).
       FILE_PROCESSOR_IMAGE: ${FILE_PROCESSOR_IMAGE:-}
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${WORKER_HEAP_MB:-320}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
@@ -93,6 +98,7 @@ services:
       <<: *chung
       PORT: "3000"
       API_URL: http://api:3000
+      AUTH_FAILURE_KEY_FILE: /run/secrets/unilib/auth-failure-key
       NODE_OPTIONS: --max-old-space-size=${WEB_HEAP_MB:-256}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     tmpfs: ["/tmp", "/app/.next/cache"]
@@ -108,6 +114,7 @@ services:
       <<: *chung
       PORT: "3000"
       API_URL: http://api:3000
+      AUTH_FAILURE_KEY_FILE: /run/secrets/unilib/auth-failure-key
       NODE_OPTIONS: --max-old-space-size=${ADMIN_HEAP_MB:-192}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     tmpfs: ["/tmp", "/app/.next/cache"]

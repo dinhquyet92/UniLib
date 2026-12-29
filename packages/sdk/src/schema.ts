@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/holds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Huỷ đặt trước thay bạn đọc
+         * @description Cần header `If-Match` bằng `etag` của đặt trước: thiếu thì 428, đã đổi thì 412. Đặt trước phải của bạn đọc có mã ở `patron`; không khớp trả 404.
+         */
+        delete: operations["PublicApi_cancelHold"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/instances": {
         parameters: {
             query?: never;
@@ -131,7 +151,11 @@ export interface paths {
         /** Đặt trước còn hiệu lực của bạn đọc */
         get: operations["PublicApi_holds"];
         put?: never;
-        post?: never;
+        /**
+         * Đặt trước thay bạn đọc
+         * @description Cùng luật với quầy: bạn đọc phải đang hoạt động, không bị chặn thẻ, chưa mượn hay đặt ấn bản này và chưa quá hạn mức. Chỉ ấn bản công khai. Gửi lại khi đã đặt thì nhận 409 `already_held`. Trả `etag` để dùng làm `If-Match` khi huỷ.
+         */
+        post: operations["PublicApi_placeHold"];
         delete?: never;
         options?: never;
         head?: never;
@@ -150,6 +174,46 @@ export interface paths {
          * @description Chỉ sách đang mượn và hạn trả, không có lịch sử đã trả. Mã lạ và mã chưa mượn gì trả giống nhau.
          */
         get: operations["PublicApi_loans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reading-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Học phần có danh mục học liệu đã công bố
+         * @description Mỗi dòng là một học phần có ít nhất một tài liệu đã công bố. Tài liệu chưa công bố hay chưa xác nhận không được tính.
+         */
+        get: operations["PublicApi_readingLists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reading-lists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh mục học liệu đã công bố của một học phần
+         * @description `id` là mã học phần lấy từ danh sách. `section` rỗng nghĩa là áp dụng cho mọi lớp. Có `ETag`.
+         */
+        get: operations["PublicApi_readingList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -217,6 +281,26 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "vn.edu.unilib.eresource.cancel_by.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thoả thuận CSDL sắp tới hạn báo huỷ
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_eresource_cancel_by_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "vn.edu.unilib.eresource.expiring.v1": {
         parameters: {
             query?: never;
@@ -231,6 +315,26 @@ export interface webhooks {
          * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
          */
         post: operations["webhook_vn_edu_unilib_eresource_expiring_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "vn.edu.unilib.eresource.licence_expiring.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hợp đồng CSDL sắp hết hạn
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_eresource_licence_expiring_v1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -377,6 +481,46 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "vn.edu.unilib.invoice.approved.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoá đơn mua đã duyệt
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_invoice_approved_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "vn.edu.unilib.invoice.paid.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoá đơn mua đã thanh toán
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_invoice_paid_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "vn.edu.unilib.loan.created.v1": {
         parameters: {
             query?: never;
@@ -517,6 +661,46 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "vn.edu.unilib.serial.issue_arrived.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đã nhận một số tạp chí
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_serial_issue_arrived_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "vn.edu.unilib.serial.issue_late.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Số tạp chí chậm
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_serial_issue_late_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "vn.edu.unilib.submission.approved.v1": {
         parameters: {
             query?: never;
@@ -648,6 +832,41 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    PublicApi_cancelHold: {
+        parameters: {
+            query: {
+                /** @description Mã trên thẻ của bạn đọc */
+                patron: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã huỷ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cancelled: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            412: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -815,6 +1034,47 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    PublicApi_placeHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Mã sinh viên hoặc cán bộ trên thẻ */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    instanceId: string;
+                    /** @description Mã cơ sở nhận sách */
+                    library: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đặt trước vừa tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     PublicApi_loans: {
         parameters: {
             query?: {
@@ -850,6 +1110,72 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    PublicApi_readingLists: {
+        parameters: {
+            query?: {
+                /** @description Chỉ học phần có thay đổi từ thời điểm này (ISO 8601) */
+                updatedSince?: string;
+                /** @description Số dòng, 1 đến 100, mặc định 50 */
+                limit?: number;
+                /** @description Lấy từ trường `next` của trang trước */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                        /** @description Cursor cho trang sau; null khi hết */
+                        next: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    PublicApi_readingList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Học phần và các tài liệu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -961,6 +1287,40 @@ export interface operations {
             };
         };
     };
+    webhook_vn_edu_unilib_eresource_cancel_by_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.eresource.cancel_by.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     webhook_vn_edu_unilib_eresource_expiring_v1: {
         parameters: {
             query?: never;
@@ -976,6 +1336,40 @@ export interface operations {
                     id: string;
                     /** @constant */
                     type: "vn.edu.unilib.eresource.expiring.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_eresource_licence_expiring_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.eresource.licence_expiring.v1";
                     source: string;
                     /** Format: date-time */
                     time?: string;
@@ -1233,6 +1627,74 @@ export interface operations {
             };
         };
     };
+    webhook_vn_edu_unilib_invoice_approved_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.invoice.approved.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_invoice_paid_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.invoice.paid.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     webhook_vn_edu_unilib_loan_created_v1: {
         parameters: {
             query?: never;
@@ -1452,6 +1914,74 @@ export interface operations {
                     id: string;
                     /** @constant */
                     type: "vn.edu.unilib.readinglist.updated.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_serial_issue_arrived_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.serial.issue_arrived.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_serial_issue_late_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.serial.issue_late.v1";
                     source: string;
                     /** Format: date-time */
                     time?: string;

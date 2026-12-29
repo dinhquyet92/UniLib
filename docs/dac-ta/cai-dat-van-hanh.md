@@ -198,6 +198,6 @@ Mọi tệp mới trong `scripts/` và `package.json` đều bị [`kiem-tep-dun
 
 ## 12. Đã làm / Chưa làm
 
-**Đã làm:** chỉ có tài liệu này; **chưa có mã**. Mọi khẳng định về mã hiện có đã đối chiếu ở file:dòng kể trên. Chưa chạy docker, pnpm, test nào.
+**Đã làm** (chi tiết và cách chạy: [docs/van-hanh/cai-dat.md](../van-hanh/cai-dat.md), [runbook](../van-hanh/runbook.md)): Dockerfile (6 đích) và compose, Caddyfile mẫu, `packages/ops` (cổng ops, log JSON, `*_FILE`), `unilib-admin` và migration `seed_login_config` (số 0009 vì 0003 đến 0008 đã dùng), bảng biến môi trường tự sinh và kiểm lệch, `pnpm kiem-tra --day-du` (bài thử migration, lấy lại một trường, quét phụ thuộc và bí mật), runbook.
 
-**Chưa làm:** toàn bộ mục 3 đến 9: Dockerfile và compose/Caddy mẫu, `packages/ops`, `unilib-admin`, migration 0003, script sinh biến và kiểm lệch, `--day-du`, quét phụ thuộc và bí mật, runbook, alert và dashboard, màn hình. Ngoài phạm vi, vẫn còn: lệnh `tenant rotate-s3`, TLS theo yêu cầu, `output: 'standalone'`, khoá `MEDIA_GATEWAY_KEY` kép, thử pgBackRest/SeaweedFS/OpenSearch/Vault thật, dựng thử trên hạ tầng của trường.
+**Chưa làm:** alert và dashboard, màn hình `apps/platform` (hoãn theo ý người dùng). Ngoài phạm vi, vẫn còn: lệnh `tenant rotate-s3`, `tenant delete` đủ bước, TLS theo yêu cầu, `output: 'standalone'`, khoá `MEDIA_GATEWAY_KEY` kép, thử pgBackRest/SeaweedFS/OpenSearch/Vault thật, diễn tập thảm hoạ và dựng thử trên hạ tầng của trường, đo trên tải thật và HDD.

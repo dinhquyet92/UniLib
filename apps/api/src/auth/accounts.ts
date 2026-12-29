@@ -1,3 +1,4 @@
+import { erasedValues } from '../modules/privacy/public/erased.js';
 import type { Database, Tx } from '../database/database.js';
 import { sql } from '../database/sql.js';
 import { requestIp } from '../http/request-context.js';
@@ -63,6 +64,8 @@ export class Accounts {
         SELECT id, idp_subject AS "idpSubject" FROM iam.person WHERE external_id = ${code}`);
       if (owner?.idpSubject === sub) return 'linked'; // tab khác vừa nối xong
       const result = owner ? 'conflict' : 'not_found';
+      // Danh tính đã xoá thì không ghi tên, email vào danh sách chờ (docs/dac-ta/phap-ly-vn.md, mục 3.3).
+      if ((await erasedValues(tx, 'code', [code])).size || (await erasedValues(tx, 'idp_subject', [sub])).size) return 'not_found';
       await this.audit(tx, `iam.account.link_${result}`, code, { sub });
       // Thủ thư xem và xử lý ở màn hình "Tài khoản chưa khớp" (docs/18, mục 18.3).
       await tx.query(sql`

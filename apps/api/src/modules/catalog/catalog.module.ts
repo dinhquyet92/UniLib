@@ -6,6 +6,9 @@ import { sql } from '../../database/sql.js';
 import { AccessModule, OnlineAccess } from '../access/public.js';
 import { UsageModule, UsageSink } from '../analytics/public/usage.js';
 import { CirculationModule, ItemStates } from '../circulation/public.js';
+import { AuthorityController } from './authority/authority.controller.js';
+import { Authorities } from './authority/authority.service.js';
+import { AuthorityMerges } from './authority/merge.service.js';
 import { CatalogReader } from './catalog-reader.js';
 import { BulkEditCatalog } from './public/bulk-edit.js';
 import { CatalogingController } from './cataloging.controller.js';
@@ -114,9 +117,9 @@ class HandleController {
 
 @Module({
   imports: [AccessModule, CirculationModule, UsageModule],
-  controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController],
+  controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController, AuthorityController],
   providers: [
-    BulkEditCatalog, CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient,
+    BulkEditCatalog, CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient, Authorities, AuthorityMerges,
     { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
     { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
     declareWebhookEvent('vn.edu.unilib.instance.published.v1', 'Công bố biểu ghi'),

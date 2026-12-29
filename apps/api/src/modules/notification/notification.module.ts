@@ -12,6 +12,7 @@ import { Mailer } from './mailer.js';
 import { declareTemplate, FEATURE, Notifier, Template } from './public/notify.js';
 import { isLang, NotificationSettings } from './settings.js';
 import { TEMPLATES } from './templates.js';
+import { notificationData } from './personal-data.js';
 
 type Raw = Record<string, unknown>;
 const MANAGER = { roles: ['notification_admin'] } as const;
@@ -72,6 +73,7 @@ class NotificationController {
   imports: [DiscoveryModule],
   controllers: [NotificationController],
   providers: [
+    notificationData,
     declareFeature(FEATURE, 'Thông báo qua email', 'Gửi email cho bạn đọc khi sách sắp đến hạn, quá hạn, sách đặt trước đã về và luận văn đổi trạng thái. Cần có máy chủ thư của trường.'),
     ...TEMPLATES.map(declareTemplate),
     NoticeConsumers,
