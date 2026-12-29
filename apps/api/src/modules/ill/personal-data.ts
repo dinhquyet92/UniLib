@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, type EraseResult, type EraseScope, iso } from '../privacy/public/source.js';
 
 type When = Date | string | null;
 
@@ -29,6 +29,31 @@ export const illPersonalData = declarePersonalData({
         createdAt: iso(r.createdAt), closedAt: iso(r.closedAt),
       })),
     };
+  },
+  /**
+   * 'optional': huỷ yêu cầu chưa ai xử lý. 'full': thêm bỏ liên kết, xoá lời ghi của mọi yêu cầu đã đóng (như việc nền ẩn danh, nhưng
+   * không chờ 180 ngày). Yêu cầu còn đang chạy (đã duyệt, đang gửi, đang mượn) giữ nguyên và tính vào `kept`.
+   * Bảng có RLS theo `app.person_id`, nên đặt giá trị đó trong hàm rồi trả lại.
+   */
+  erase: async (tx, personId, scope: EraseScope): Promise<EraseResult> => {
+    const [before] = await tx.query<{ v: string | null }>(sql`SELECT current_setting('app.person_id', true) AS v`);
+    await tx.query(sql`SELECT set_config('app.person_id', ${personId}, true)`);
+    {
+      await tx.query(sql`
+        UPDATE ill.request SET state = 'cancelled', closed_at = now(), reason = 'Bạn đọc xoá dữ liệu cá nhân'
+         WHERE role = 'borrower' AND person_id = ${personId} AND state = 'requested' RETURNING 1 AS ok`);
+      // Không dùng RETURNING: dòng mới đã mất person_id nên không còn qua được chính sách đọc.
+      const [todo] = scope === 'full' ? await tx.query<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM ill.request WHERE role = 'borrower' AND person_id = ${personId} AND closed_at IS NOT NULL AND anonymized_at IS NULL`) : [];
+      if (todo && todo.n > 0) {
+        await tx.query(sql`
+          UPDATE ill.request SET person_id = NULL, note = NULL, reason = NULL, fee_note = NULL, anonymized_at = now()
+           WHERE role = 'borrower' AND person_id = ${personId} AND closed_at IS NOT NULL AND anonymized_at IS NULL`);
+      }
+      const [left] = await tx.query<{ n: number }>(sql`SELECT count(*)::int AS n FROM ill.request WHERE role = 'borrower' AND person_id = ${personId}`);
+      await tx.query(sql`SELECT set_config('app.person_id', ${before?.v ?? ''}, true)`);
+      return { deleted: 0, anonymised: todo?.n ?? 0, kept: left?.n ?? 0 };
+    }
   },
   // Sách đang mượn về mà chưa trả thì chưa xoá được.
   holds: async (tx, personId) => {
