@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, type Cell } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, type Cell, type EraseResult } from '../privacy/public/source.js';
 
 export const courseData = declarePersonalData({
   key: 'course',
@@ -23,5 +23,11 @@ export const courseData = declarePersonalData({
        WHERE e.person_id = ${personId}
        ORDER BY lower(s.valid) DESC, c.code LIMIT ${EXPORT_LIMIT}`);
     return { enrolment: rows };
+  },
+  erase: async (tx, personId, scope): Promise<EraseResult> => {
+    if (scope === 'optional') return { deleted: 0, anonymised: 0, kept: 0 };
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      WITH d AS (DELETE FROM course.enrolment WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`)) as [{ n: number }];
+    return { deleted: n, anonymised: 0, kept: 0 };
   },
 });

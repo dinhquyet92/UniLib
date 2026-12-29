@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, type EraseResult } from '../privacy/public/source.js';
 
 /** Chỉ có số tiền theo ngày; câu hỏi và câu trả lời không được lưu. */
 export const assistantData = declarePersonalData({
@@ -20,5 +20,10 @@ export const assistantData = declarePersonalData({
       SELECT day::text AS day, cost::float8 AS cost FROM assistant.spend_person
        WHERE person_id = ${personId} ORDER BY day DESC LIMIT ${EXPORT_LIMIT}`);
     return { spend_person: rows };
+  },
+  erase: async (tx, personId): Promise<EraseResult> => {
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      WITH d AS (DELETE FROM assistant.spend_person WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`)) as [{ n: number }];
+    return { deleted: n, anonymised: 0, kept: 0 };
   },
 });

@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult, type EraseScope } from '../privacy/public/source.js';
 
 type When = Date | string | null;
 
@@ -31,5 +31,24 @@ export const copyRequestPersonalData = declarePersonalData({
         validUntil: iso(r.validUntil), downloadsLeft: r.downloadsLeft, createdAt: iso(r.createdAt), decidedAt: iso(r.decidedAt),
       })),
     };
+  },
+  // 'optional' và 'full' như nhau: không có phần nào của yêu cầu bản sao mà nghĩa vụ nào cần giữ.
+  erase: async (tx, personId, _scope: EraseScope): Promise<EraseResult> => {
+    // copy_request có RLS theo app.person_id (chủ yêu cầu); đặt theo người này rồi trả giá trị cũ.
+    const [prev] = await tx.query<{ v: string | null }>(sql`SELECT current_setting('app.person_id', true) AS v`);
+    await tx.query(sql`SELECT set_config('app.person_id', ${personId}, true)`);
+    try {
+      // copy_download xoá theo (ON DELETE CASCADE); đếm riêng trước để tính vào `deleted`.
+      const [t] = await tx.query<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM access.copy_download WHERE person_id = ${personId}`);
+      const [r] = await tx.query<{ n: number }>(sql`
+        WITH x AS (DELETE FROM access.copy_request WHERE person_id = ${personId} RETURNING 1)
+        SELECT count(*)::int AS n FROM x`);
+      const [k] = await tx.query<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM access.copy_request WHERE person_id = ${personId}`);
+      return { deleted: (r?.n ?? 0) + (t?.n ?? 0), anonymised: 0, kept: k?.n ?? 0 };
+    } finally {
+      await tx.query(sql`SELECT set_config('app.person_id', ${prev?.v ?? ''}, true)`);
+    }
   },
 });

@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult, type Hold } from '../privacy/public/source.js';
 
 /** `advisor_id` và các ghi chú duyệt là việc của giảng viên, thư viện nên không xuất. */
 export const repositoryData = declarePersonalData({
@@ -21,5 +21,19 @@ export const repositoryData = declarePersonalData({
         FROM repository.submission WHERE submitter_id = ${personId}
        ORDER BY updated_at DESC LIMIT ${EXPORT_LIMIT}`);
     return { submission: rows.map((r) => ({ ...r, licenceAgreedAt: iso(r.licenceAgreedAt), updatedAt: iso(r.updatedAt) })) };
+  },
+  // Tên tác giả là thông tin trích dẫn: giữ mọi bản nộp.
+  erase: async (tx, personId): Promise<EraseResult> => {
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM repository.submission WHERE submitter_id = ${personId}`)) as [{ n: number }];
+    return { deleted: 0, anonymised: 0, kept: n };
+  },
+  holds: async (tx, personId) => {
+    const out: Hold[] = [];
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM repository.submission
+       WHERE submitter_id = ${personId} AND state NOT IN ('draft', 'published', 'rejected')`)) as [{ n: number }];
+    if (n > 0) out.push({ code: 'thesis_in_review', message: { vi: `Còn ${n} bản nộp luận văn chưa xong`, en: `${n} thesis submission(s) not yet finished` } });
+    return out;
   },
 });

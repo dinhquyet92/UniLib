@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso, type Cell } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type Cell, type EraseResult } from '../privacy/public/source.js';
 
 // Nhan đề chỉ hiện khi tài liệu đang công khai, giống màn hình Tủ sách (shelves.ts): không để gói xuất lộ nhan đề tài liệu đã bị hạn chế.
 const TITLE = sql`CASE WHEN i.visibility = 'public' THEN i.title END`;
@@ -52,5 +52,26 @@ export const engagementData = declarePersonalData({
       shelf: shelves.map((r) => ({ ...r, createdAt: iso(r.createdAt) })),
       shelf_item: items.map((r) => ({ ...r, addedAt: iso(r.addedAt) })),
     };
+  },
+  // 'optional' và 'full' như nhau: cả bốn bảng đều do bạn đọc tự tạo và không phục vụ nghĩa vụ nào.
+  erase: async (tx, personId): Promise<EraseResult> => {
+    // Bốn bảng có RLS `owner_only` theo app.person_id; người phụ trách xử lý yêu cầu không phải chủ nên tự đặt rồi trả lại giá trị cũ.
+    const [{ prev }] = (await tx.query<{ prev: string | null }>(sql`
+      SELECT current_setting('app.person_id', true) AS prev`)) as [{ prev: string | null }];
+    await tx.query(sql`SELECT set_config('app.person_id', ${personId}, true)`);
+    try {
+      const count = async (rows: Promise<readonly { n: number }[]>) => (await rows)[0]?.n ?? 0;
+      const notes = await count(tx.query<{ n: number }>(sql`
+        WITH d AS (DELETE FROM engagement.annotation WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`));
+      const positions = await count(tx.query<{ n: number }>(sql`
+        WITH d AS (DELETE FROM engagement.reading_position WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`));
+      const items = await count(tx.query<{ n: number }>(sql`
+        WITH d AS (DELETE FROM engagement.shelf_item WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`));
+      const shelves = await count(tx.query<{ n: number }>(sql`
+        WITH d AS (DELETE FROM engagement.shelf WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`));
+      return { deleted: notes + positions + items + shelves, anonymised: 0, kept: 0 };
+    } finally {
+      await tx.query(sql`SELECT set_config('app.person_id', ${prev ?? ''}, true)`);
+    }
   },
 });
