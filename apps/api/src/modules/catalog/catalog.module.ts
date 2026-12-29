@@ -5,6 +5,8 @@ import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { AccessModule, OnlineAccess } from '../access/public.js';
 import { CirculationModule, ItemStates } from '../circulation/public.js';
+import { AuthorityController } from './authority/authority.controller.js';
+import { Authorities } from './authority/authority.service.js';
 import { CatalogReader } from './catalog-reader.js';
 import { CatalogingController } from './cataloging.controller.js';
 import { CatalogingService } from './cataloging.service.js';
@@ -110,9 +112,9 @@ class HandleController {
 
 @Module({
   imports: [AccessModule, CirculationModule],
-  controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController],
+  controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController, AuthorityController],
   providers: [
-    CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient,
+    CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient, Authorities,
     { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
     { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
     declareWebhookEvent('vn.edu.unilib.instance.published.v1', 'Công bố biểu ghi'),
