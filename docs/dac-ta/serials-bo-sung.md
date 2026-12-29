@@ -303,3 +303,20 @@ Năm PR vào `develop` (mỗi PR dưới ~800 dòng mã không tính bài thử;
 **Đã làm:** chỉ có tệp đặc tả này. **Chưa có mã**, chưa có schema, migration, màn hình nào.
 
 **Chưa làm:** toàn bộ mục 3 đến 7 (5 PR ở mục 9). Ngoài phạm vi F1: in nhãn, ILL, ERM/KBART, EDIFACT và PDF đơn đặt, tự gửi thư đòi số cho nhà cung cấp, xuất MARC Holdings qua OAI, tự chuyển số dư khi rollover, bỏ phiếu ủng hộ đề nghị mua, tách vai trò kế toán, cổng xuất sang kế toán, tích hợp "Dữ liệu của tôi".
+
+### Đề nghị mua của bạn đọc
+
+**Đã làm** (module `modules/suggestion`, không sửa `acquisitions.ts`, `acquisition.module.ts`, `public/spend.ts`):
+- API ở mục 3.6: `POST /v1/suggestions`, `GET /v1/suggestions`, `POST .../:id/withdraw`, `GET /v1/suggestions/check`, `GET /v1/suggestion-queue`, `POST /v1/suggestion-queue/:id/accept|decline|duplicate`. Dùng cờ `acquisitions`; tắt thì `GET` báo `enabled: false`, ghi trả 409 `feature_off`. Hạn mức, chống gửi lại 180 ngày, `requestKey`, chuẩn hoá ISBN/ISSN, cắt lý do 500 ký tự, nhật ký không chứa chữ bạn đọc viết. Tệp mới: `acquisition/public/requests.ts` (tạo đề nghị mua, tra đề nghị cùng ISBN), `catalog/public/lookup.ts` (tra theo ISBN/ISSN và `catalog.title_key`).
+- Mẫu thư `suggestion_decided` và `suggestion_arrived` (không chứa nhan đề, không chứa lời nhắn của thủ thư); consumer của `vn.edu.unilib.order.received.v1` báo khi đề nghị mua đã nhận đủ. Consumer đọc đề nghị với tư cách người đã chấp nhận (còn vai trò `acquisitions`), vì RLS chỉ cho chủ đề nghị và vai trò này đọc.
+- Cổng bạn đọc: phần "Đề nghị mua của tôi" (`order` 320) và trang `/tai-khoan/de-nghi-mua` (Việt, Anh; cùng chỗ với các trang con của Tài khoản như `/tai-khoan/luan-van`, ngôn ngữ theo cookie hay tiền tố).
+- Ứng dụng thủ thư: `/de-nghi-mua` (`order` 415, nhóm "Bổ sung và tài nguyên").
+- Bài thử: `apps/api/test/suggestion.test.ts`, `apps/admin/test/tinh-nang/de-nghi-mua.mjs` (gồm luồng bạn đọc gửi, thủ thư chấp nhận).
+
+**Chưa làm:**
+- Tích hợp `person_suggestion` vào "Dữ liệu của tôi" (xuất, ẩn danh) của đợt E: bảng này cần có trong danh sách đó.
+- Chọn khoa ở biểu mẫu bạn đọc (API đã nhận `unitCode`, giao diện chưa hiện).
+- Huỷ thư `suggestion_arrived` khi đề nghị mua gốc bị huỷ: `acquisition.request` huỷ không phát sự kiện nên chưa có chỗ bắt; hiện chỉ huỷ thư khi bạn đọc rút đề nghị và thay thư "đã chấp nhận" chưa gửi khi sách về.
+- Trạng thái `reviewing` chưa có thao tác chuyển sang (chỉ `submitted` và `reviewing` đều xử lý được).
+- Giảng viên xác định bằng `iam.affiliation` loại `lecturer` đang hiệu lực; chưa có cách khác.
+- Giới hạn theo IP (đợt D).
