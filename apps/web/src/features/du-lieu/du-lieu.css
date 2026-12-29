@@ -1,0 +1,23 @@
+/* Trang "Dữ liệu của tôi" (docs/dac-ta/phap-ly-vn.md, mục 3.1, 3.2). Mẫu "quyền cá nhân": mỗi quyền một thẻ. */
+.dl { max-width: 920px; }
+.dl > section { margin-top: var(--s6); }
+.dl h2 { margin: 0 0 var(--s2); font-size: var(--t-lg); }
+.dl .dl-lead { margin: 0 0 var(--s4); color: var(--muted); max-width: 72ch; }
+.dl-cards { display: grid; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+.dl-card { padding: var(--s4) var(--s5); border: 1px solid var(--line); background: var(--surface); }
+.dl-card h3 { margin: 0 0 var(--s2); font-size: var(--t-md); }
+.dl-card p { margin: 0 0 var(--s2); }
+.dl-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); margin-bottom: var(--s2); }
+.dl-card-head h3 { margin: 0; }
+.dl-counts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0 0; padding: 0; list-style: none; }
+.dl-counts li { padding: 2px 10px; background: var(--surface-2); font-size: var(--t-xs); }
+.dl-small { color: var(--muted); font-size: var(--t-sm); }
+.dl-form { display: grid; justify-items: start; gap: var(--s3); }
+.dl-form .row { display: grid; gap: 6px; width: 100%; max-width: 640px; font-weight: 600; }
+.dl-form select, .dl-form textarea { padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); font: inherit; font-weight: 400; }
+.dl-form select { min-height: 46px; }
+.dl-form textarea { min-height: 112px; resize: vertical; }
+.dl-inline { display: inline; margin: 0; }
+.dl .button.danger { border-color: var(--bad-fg); color: var(--bad-fg); }
+.dl .notice-link { margin-left: var(--s2); }
+.dl .dl-holds { margin: var(--s2) 0 0; padding-left: var(--s5); }

@@ -8,6 +8,7 @@ import { AccessModule } from '../access/public.js';
 import { COPY_FEATURE, CopyAccess } from '../access/public/copy.js';
 import { actorOf } from '../catalog/public.js';
 import { declareFeature } from '../events/public/features.js';
+import { copyRequestPersonalData } from './personal-data.js';
 import { Notifier } from '../notification/public/notify.js';
 import { CopyRequests, type Tab, TABS } from './copy-requests.js';
 import { TEMPLATES } from './templates.js';
@@ -95,6 +96,7 @@ class CopyInboxController {
   providers: [
     declareFeature(COPY_FEATURE, 'Yêu cầu bản sao', 'Bạn đọc đã đăng nhập xin bản sao một tài liệu đang chờ mở hoặc chỉ dành cho nhóm khác, thủ thư kho số duyệt từng yêu cầu. Chỉ có ở tài liệu mà giấy phép cho tải về. Bản sao không có dấu mờ theo người nhận.'),
     ...TEMPLATES,
+    copyRequestPersonalData,
     { provide: ClientIp, useFactory: () => new ClientIp(loadConfig().trustedProxies) },
     {
       provide: CopyRequests,

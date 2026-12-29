@@ -13,6 +13,7 @@ import { FolderFeed } from './folder-feed.js';
 import { PeopleSync } from './people.js';
 import { SisFeed } from './public/feed.js';
 import { SisSync } from './sync.js';
+import { sisData } from './personal-data.js';
 
 type Raw = Record<string, unknown>;
 /** Màn hình này chỉ khai máy hỏi không nợ. Trạm tự mượn có scope riêng và do phần khác khai. */
@@ -80,6 +81,7 @@ class SisController {
   imports: [CirculationDeskModule, CourseModule],
   controllers: [SisController, ClearanceController],
   providers: [
+    sisData,
     PeopleSync, SisSync, ClearanceWatch,
     // Có API của Quản lý đào tạo thì chọn cổng khác ở đây, theo dòng 'sis' trong tenancy.integration của trường.
     { provide: SisFeed, inject: [TenantContext], useFactory: (tenants: TenantContext) => new FolderFeed(loadConfig().sisDropDir, tenants) },

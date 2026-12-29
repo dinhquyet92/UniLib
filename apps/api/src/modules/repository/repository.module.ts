@@ -16,6 +16,7 @@ import { Submissions } from './submissions.js';
 import { SubmissionTargets, SubmissionTargetsController } from './targets.js';
 import { Uploads } from './uploads.js';
 import { VirusScanner } from './virus-scanner.js';
+import { repositoryData } from './personal-data.js';
 
 // Khoá S3 chỉ được đọc khi dùng tới: API chỉ cần khoá 'upload', worker chỉ cần khoá 'worker'.
 const storage = (identity: 'upload' | 'worker') => {
@@ -27,6 +28,7 @@ const storage = (identity: 'upload' | 'worker') => {
   imports: [AccessModule],
   controllers: [RepositoryController, SubmissionsController, LibrarySubmissionsController, SubmissionTargetsController],
   providers: [
+    repositoryData,
     SubmissionTargets,
     {
       provide: Reprocessing,

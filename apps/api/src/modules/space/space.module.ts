@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Module, Param, ParseUUIDPipe, 
 import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { declareFeature } from '../events/public/features.js';
 import { Rooms } from './rooms.js';
+import { spaceData } from './personal-data.js';
 
 type Raw = Record<string, unknown>;
 const MANAGER = { roles: ['space_manager'] } as const;
@@ -64,6 +65,6 @@ class RoomController {
 /** Đặt phòng và chỗ ngồi (docs/dac-ta/phong-ghi-chu.md). */
 @Module({
   controllers: [RoomController],
-  providers: [Rooms, declareFeature('rooms', 'Đặt phòng và chỗ ngồi', 'Bạn đọc đặt phòng học nhóm, chỗ ngồi ở cổng thư viện. Cần khai phòng trước.')],
+  providers: [Rooms, spaceData, declareFeature('rooms', 'Đặt phòng và chỗ ngồi', 'Bạn đọc đặt phòng học nhóm, chỗ ngồi ở cổng thư viện. Cần khai phòng trước.')],
 })
 export class SpaceModule {}

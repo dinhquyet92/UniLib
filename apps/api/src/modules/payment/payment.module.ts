@@ -11,6 +11,7 @@ import { PaymentGateway, PaymentIntake } from './public/gateway.js';
 import { Reconciliation } from './reconcile.js';
 import { FEATURE, PaymentSettings } from './settings.js';
 import { vietQrGateway } from './vietqr.js';
+import { paymentData } from './personal-data.js';
 
 type Raw = Record<string, unknown>;
 const CASHIER = { roles: ['cashier'] } as const;
@@ -88,6 +89,7 @@ class PaymentController {
   imports: [CirculationDeskModule],
   controllers: [PaymentController],
   providers: [
+    paymentData,
     declareFeature(FEATURE, 'Nộp phí bằng chuyển khoản', 'Bạn đọc thấy mã VietQR ở trang tài khoản để nộp phí. Cần khai tài khoản nhận tiền và có thu ngân đối soát sao kê.'),
     declareWebhookEvent('vn.edu.unilib.payment.received.v1', 'Nhận tiền phí qua chuyển khoản'),
     declareWebhookEvent('vn.edu.unilib.payment.reconciled.v1', 'Đối soát xong một sao kê'),
