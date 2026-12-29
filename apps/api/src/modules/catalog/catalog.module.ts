@@ -4,6 +4,7 @@ import { Access } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { AccessModule, OnlineAccess } from '../access/public.js';
+import { UsageModule, UsageSink } from '../analytics/public/usage.js';
 import { CirculationModule, ItemStates } from '../circulation/public.js';
 import { CatalogReader } from './catalog-reader.js';
 import { CatalogingController } from './cataloging.controller.js';
@@ -28,6 +29,7 @@ class InstanceController {
     @Inject(OnlineAccess) private readonly online: OnlineAccess,
     @Inject(ItemStates) private readonly items: ItemStates,
     @Inject(Addresses) private readonly addresses: Addresses,
+    @Inject(UsageSink) private readonly usage: UsageSink,
   ) {}
 
   /** APA 7, BibTeX, RIS. Chỉ tài liệu đã công bố; handle có trong detail() nên dùng được làm liên kết. */
@@ -81,6 +83,7 @@ class InstanceController {
       const copies = await this.catalog.copies([id]);
       const away = new Map((await this.items.away(copies.map((copy) => copy.id))).map((s) => [s.itemId, s]));
       const online = await this.online.now([id]);
+      this.usage.record({ kind: 'investigation', instanceId: id });
       return {
         ...instance,
         online: online.map(({ label, access }) => ({ label, access })),
@@ -109,7 +112,7 @@ class HandleController {
 }
 
 @Module({
-  imports: [AccessModule, CirculationModule],
+  imports: [AccessModule, CirculationModule, UsageModule],
   controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController],
   providers: [
     CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient,

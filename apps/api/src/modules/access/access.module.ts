@@ -3,6 +3,7 @@ import { loadConfig } from '../../config.js';
 import { Database } from '../../database/database.js';
 import { declareFeature, Features } from '../events/public/features.js';
 import { Analytics } from '../analytics/public/record.js';
+import { UsageModule, UsageSink } from '../analytics/public/usage.js';
 import { declareTemplate, Notifier } from '../notification/public/notify.js';
 import { ClientIp } from '../../http/client-ip.js';
 import { Addresses } from '../../tenancy/addresses.js';
@@ -30,6 +31,7 @@ const OFF = { isOn: async () => false } as unknown as Features;
 const SILENT = { send: async () => undefined };
 
 @Module({
+  imports: [UsageModule],
   controllers: [ReadingController, MediaController, CopyGrantController, DevicesController, ReaderDevicesAdminController],
   providers: [
     // Chỉ ghi số đếm; không import AnalyticsModule vì module đó gọi ngược vào đây (vòng import).
@@ -68,14 +70,14 @@ const SILENT = { send: async () => undefined };
     { provide: ClientIp, useFactory: () => new ClientIp(loadConfig().trustedProxies) },
     {
       provide: ReadSessions,
-      inject: [Database, TenantContext, Addresses, { token: Features, optional: true }, ReaderDevices],
-      useFactory: (db: Database, tenants: TenantContext, addresses: Addresses, features: Features | null, devices: ReaderDevices) =>
-        new ReadSessions(db, tenants, addresses, loadConfig(), features ?? OFF, devices),
+      inject: [Database, TenantContext, Addresses, { token: Features, optional: true }, ReaderDevices, UsageSink],
+      useFactory: (db: Database, tenants: TenantContext, addresses: Addresses, features: Features | null, devices: ReaderDevices, usage: UsageSink) =>
+        new ReadSessions(db, tenants, addresses, loadConfig(), features ?? OFF, devices, usage),
     },
     {
       provide: PublicFiles,
-      inject: [Database, TenantContext],
-      useFactory: (db: Database, tenants: TenantContext) => new PublicFiles(db, tenants),
+      inject: [Database, TenantContext, UsageSink],
+      useFactory: (db: Database, tenants: TenantContext, usage: UsageSink) => new PublicFiles(db, tenants, usage),
     },
   ],
   exports: [AccessStatus, CopyAccess, OnlineAccess, Policies, PublicFiles, ReadSessions, ReaderDevices],

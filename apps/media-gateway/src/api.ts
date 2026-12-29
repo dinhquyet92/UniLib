@@ -58,6 +58,12 @@ export interface GrantRequest {
   readonly unlock?: { readonly deviceId: string; readonly nonce: string; readonly seq: number; readonly sig: string };
 }
 
+/** Bạn đọc đứng sau yêu cầu này. API chỉ dùng để đếm lượt dùng và ghi nhật ký, không để xét quyền; chỉ tin khi gateway nằm trong TRUSTED_PROXIES. */
+export interface Visitor {
+  readonly forwardedFor: string;
+  readonly userAgent: string | undefined;
+}
+
 const ORIGINS_MS = 60_000;
 
 /** Hỏi lõi nghiệp vụ. Gateway không tự quyết định quyền và không chạm CSDL. */
@@ -69,15 +75,15 @@ export class Api {
     this.base = new URL(url);
   }
 
-  async grant(host: string, request: GrantRequest): Promise<Grant | PageGrant | CacheGrant> {
-    const reply = await this.call(host, '/v1/media/grant', request);
+  async grant(host: string, request: GrantRequest, visitor?: Visitor): Promise<Grant | PageGrant | CacheGrant> {
+    const reply = await this.call(host, '/v1/media/grant', request, visitor);
     if (reply.status !== 200) throw new Error(`API trả về ${reply.status} khi hỏi quyền`);
     return reply.body as Grant | PageGrant | CacheGrant;
   }
 
-  /** Tệp mở, không cần vé. */
-  async publicFile(host: string, objectId: string): Promise<Grant> {
-    const reply = await this.call(host, '/v1/media/public', { objectId });
+  /** Tệp mở, không cần vé. partial: chỉ hỏi thăm hoặc xin tiếp một dải, không tính là một lượt tải. */
+  async publicFile(host: string, objectId: string, partial = false, visitor?: Visitor): Promise<Grant> {
+    const reply = await this.call(host, '/v1/media/public', { objectId, partial }, visitor);
     if (reply.status !== 200) throw new Error(`API trả về ${reply.status} khi hỏi tệp mở`);
     return reply.body as Grant;
   }
@@ -104,7 +110,7 @@ export class Api {
     return hosts;
   }
 
-  private call(host: string, path: string, body?: object): Promise<{ status: number; body: unknown }> {
+  private call(host: string, path: string, body?: object, visitor?: Visitor): Promise<{ status: number; body: unknown }> {
     const payload = body && JSON.stringify(body);
     const send = this.base.protocol === 'https:' ? httpsRequest : httpRequest;
     return new Promise((resolve, reject) => {
@@ -113,6 +119,8 @@ export class Api {
         timeout: 10_000,
         headers: {
           host, authorization: `Bearer ${this.key}`,
+          ...(visitor && { 'x-forwarded-for': visitor.forwardedFor }),
+          ...(visitor?.userAgent && { 'user-agent': visitor.userAgent }),
           ...(payload && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) }),
         },
       }, (response) => {
