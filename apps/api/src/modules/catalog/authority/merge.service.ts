@@ -209,6 +209,8 @@ export class AuthorityMerges {
 
   /** Hai biểu ghi và mọi liên kết của from, kèm dấu vân tay để biết từ lúc xem trước có gì đổi. */
   private async read(tx: Tx, fromId: string, intoId: string): Promise<Pair | null> {
+    // Với 5.000 liên kết, truy vấn gom dấu vân tay chạy quá 10 giây mặc định trên máy chậm (CI); chỉ nới trong giao dịch này.
+    await tx.query(sql`SELECT set_config('statement_timeout', '60000', true)`);
     const from = await this.snapshot(tx, fromId);
     const into = await this.snapshot(tx, intoId);
     if (!from || !into) return null;
