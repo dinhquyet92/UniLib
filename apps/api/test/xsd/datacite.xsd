@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bản tự viết, CHỈ phần DataCite 4 mà oai_openaire của UniLib dùng (http://datacite.org/schema/kernel-4).
+     Chưa kiểm với XSD chính thức: mạng bị chặn lúc viết, không tải được. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xml="http://www.w3.org/XML/1998/namespace" xmlns="http://datacite.org/schema/kernel-4"
+           targetNamespace="http://datacite.org/schema/kernel-4" elementFormDefault="qualified">
+  <xs:import namespace="http://www.w3.org/XML/1998/namespace" schemaLocation="xml.xsd"/>
+  <xs:complexType name="text">
+    <xs:simpleContent>
+      <xs:extension base="xs:string"><xs:attribute ref="xml:lang" use="optional"/></xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:element name="titles">
+    <xs:complexType><xs:sequence>
+      <xs:element name="title" type="text" maxOccurs="unbounded"/>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+  <xs:element name="creators">
+    <xs:complexType><xs:sequence>
+      <xs:element name="creator" maxOccurs="unbounded">
+        <xs:complexType><xs:sequence><xs:element name="creatorName" type="text"/></xs:sequence></xs:complexType>
+      </xs:element>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+  <xs:element name="identifier">
+    <xs:complexType><xs:simpleContent><xs:extension base="xs:string">
+      <xs:attribute name="identifierType" type="xs:string" use="required"/>
+    </xs:extension></xs:simpleContent></xs:complexType>
+  </xs:element>
+  <xs:element name="alternateIdentifiers">
+    <xs:complexType><xs:sequence>
+      <xs:element name="alternateIdentifier" maxOccurs="unbounded">
+        <xs:complexType><xs:simpleContent><xs:extension base="xs:string">
+          <xs:attribute name="alternateIdentifierType" type="xs:string" use="required"/>
+        </xs:extension></xs:simpleContent></xs:complexType>
+      </xs:element>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+  <xs:element name="dates">
+    <xs:complexType><xs:sequence>
+      <xs:element name="date" maxOccurs="unbounded">
+        <xs:complexType><xs:simpleContent><xs:extension base="xs:string">
+          <xs:attribute name="dateType" use="required">
+            <xs:simpleType><xs:restriction base="xs:string">
+              <xs:enumeration value="Accepted"/><xs:enumeration value="Available"/><xs:enumeration value="Issued"/>
+            </xs:restriction></xs:simpleType>
+          </xs:attribute>
+        </xs:extension></xs:simpleContent></xs:complexType>
+      </xs:element>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+  <xs:element name="rights">
+    <xs:complexType><xs:simpleContent><xs:extension base="xs:string">
+      <xs:attribute name="rightsURI" type="xs:anyURI" use="required"/>
+    </xs:extension></xs:simpleContent></xs:complexType>
+  </xs:element>
+  <xs:element name="subjects">
+    <xs:complexType><xs:sequence>
+      <xs:element name="subject" type="text" maxOccurs="unbounded"/>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+</xs:schema>

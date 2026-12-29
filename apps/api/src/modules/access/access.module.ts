@@ -9,11 +9,14 @@ import { Addresses } from '../../tenancy/addresses.js';
 import { TenantContext } from '../../tenancy/tenant-context.js';
 import { DevicesController, ReaderDevicesAdminController } from './devices.controller.js';
 import { FEATURE, NOTICE, ReaderDevices } from './devices.js';
+import { CopyGrantController } from './copy-grant.controller.js';
 import { MediaController } from './media.controller.js';
 import { OnlineAccess } from './online-access.js';
 import { Policies } from './policies.js';
 import { PublicFiles } from './public-files.js';
 import { ReadSessions } from './read-sessions.js';
+import { CopyAccess } from './public/copy.js';
+import { AccessStatus } from './public/rights.js';
 import { ReadingController } from './reading.controller.js';
 
 const CHANGES: Record<string, { vi: string; en: string }> = {
@@ -27,7 +30,7 @@ const OFF = { isOn: async () => false } as unknown as Features;
 const SILENT = { send: async () => undefined };
 
 @Module({
-  controllers: [ReadingController, MediaController, DevicesController, ReaderDevicesAdminController],
+  controllers: [ReadingController, MediaController, CopyGrantController, DevicesController, ReaderDevicesAdminController],
   providers: [
     // Chỉ ghi số đếm; không import AnalyticsModule vì module đó gọi ngược vào đây (vòng import).
     Analytics,
@@ -53,6 +56,13 @@ const SILENT = { send: async () => undefined };
       useFactory: (db: Database, features: Features | null, notifier: Notifier | null) =>
         new ReaderDevices(db, features ?? OFF, notifier ?? (SILENT as unknown as Notifier), loadConfig().offline),
     },
+    AccessStatus,
+    {
+      provide: CopyAccess,
+      inject: [Database, TenantContext, Addresses, { token: Features, optional: true }],
+      useFactory: (db: Database, tenants: TenantContext, addresses: Addresses, features: Features | null) =>
+        new CopyAccess(db, tenants, addresses, features ?? OFF),
+    },
     OnlineAccess,
     Policies,
     { provide: ClientIp, useFactory: () => new ClientIp(loadConfig().trustedProxies) },
@@ -68,6 +78,6 @@ const SILENT = { send: async () => undefined };
       useFactory: (db: Database, tenants: TenantContext) => new PublicFiles(db, tenants),
     },
   ],
-  exports: [OnlineAccess, Policies, PublicFiles, ReadSessions, ReaderDevices],
+  exports: [AccessStatus, CopyAccess, OnlineAccess, Policies, PublicFiles, ReadSessions, ReaderDevices],
 })
 export class AccessModule {}

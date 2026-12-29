@@ -54,7 +54,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # chạy bình thường 8 đến 8,5 phút; 10 phút từng bị huỷ khi runner chậm
+    timeout-minutes: 20 # chạy thường 8 đến 9 phút; 10 phút từng bị huỷ khi runner chậm
     services:
       postgres:
         image: postgres:18
@@ -98,6 +98,8 @@ jobs:
       - name: Ảnh bộ xử lý tệp cách ly (OCR, làm sạch PDF)
         run: docker build -t unilib/file-processor:dev apps/file-processor
       - run: pnpm typecheck
+      - name: Cài xmllint (bài thử XSD của oai_openaire và sitemap)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils
       - name: Bài thử gọi chéo trường, đăng nhập, tìm kiếm
         run: pnpm test
       - run: pnpm build

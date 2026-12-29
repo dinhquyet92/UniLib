@@ -7,6 +7,7 @@ import { explain, type Problem, send } from '../lib/send';
 import { checkFile, transfer } from '../lib/transfer';
 import { Field } from './field';
 import { draftOf, type PolicyDraft, PolicyFields, toPolicy } from './policy-fields';
+import { RightsFields } from './rights-fields';
 
 const WORKING = ['queued', 'scanning', 'storing'];
 /** Lượt đang gửi từ chính thẻ này. trouble: đã ngừng gửi, chờ bấm gửi tiếp. */
@@ -361,6 +362,7 @@ function PolicyDialog({ document: { id, label: oldLabel, policy }, section, publ
           <PolicyFields prefix="doi" draft={draft} saved={policy.settings} errors={errors} section={section} published={published} courses={policy.courses}
             onChange={(change) => setDraft({ ...draft, ...change })} />
           <p className="hint">Người đang đọc theo quyền mới ngay. Ai không còn đủ điều kiện sẽ phải dừng.</p>
+          <RightsFields objectId={id} prefix="doi" />
           {problem && !problem.fields && <p className="error" role="alert">{explain(problem)}</p>}
           <div className="row-buttons">
             {problem?.code === 'conflict'

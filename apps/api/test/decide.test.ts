@@ -14,7 +14,7 @@ const guest: Subject = { signedIn: true, personId: null, affiliations: [], cours
 const nobody: Subject = { ...guest, signedIn: false };
 const base: Resource = {
   published: true, level: 'read_online', hasFile: true, licenceFrom: '2027-01-01', licenceUntil: '2028-01-01', embargoUntil: null,
-  affiliations: null, courseIds: null, onsiteOnly: false, reviewing: false, allowDownload: false, copies: { limit: null, inUse: 0, mine: false },
+  affiliations: null, courseIds: null, onsiteOnly: false, reviewing: false, exception: false, allowDownload: false, copies: { limit: null, inUse: 0, mine: false },
 };
 const reason = (change: Partial<Resource>, subject = member, extra: Partial<Context> = {}, action: 'read' | 'download' = 'read') =>
   decide(subject, action, { ...base, ...change }, { ...context, ...extra }).reason;
@@ -78,6 +78,56 @@ describe('Quyết định quyền đọc', () => {
     expect(kinds({ level: 'open' })).toEqual([]);
     expect(kinds({ level: 'authenticated', allowDownload: true })).toEqual(['watermark', 'max_pages_per_hour']);
     expect(kinds({ level: 'read_online' })).toEqual(['watermark', 'no_download', 'max_pages_per_hour']);
+  });
+});
+
+describe('Ngoại lệ của yêu cầu bản sao đã duyệt', () => {
+  const day = [null, '2027-03-10', '2027-03-11'] as const; // không có, đúng hôm nay, ngày mai
+  const combos: Resource[] = [];
+  for (const published of [true, false])
+    for (const level of ['open', 'authenticated', 'read_online', 'controlled_loan', 'closed', null] as const)
+      for (const hasFile of [true, false])
+        for (const licenceFrom of day)
+          for (const licenceUntil of day)
+            for (const embargoUntil of day)
+              for (const [affiliations, courseIds, onsiteOnly] of [
+                [null, null, false], [['lecturer'], null, false], [null, [], false], [null, null, true], [['lecturer'], [], true],
+              ] as const)
+                for (const allowDownload of [true, false])
+                  for (const inUse of [0, 1])
+                    combos.push({
+                      ...base, published, level, hasFile, licenceFrom, licenceUntil, embargoUntil, affiliations, courseIds, onsiteOnly, allowDownload,
+                      copies: { limit: 1, inUse, mine: false },
+                    });
+
+  it('Chỉ mở tải về, và chỉ khi đã công bố, có tệp, giấy phép trong hạn và cho tải, mức không đóng', () => {
+    const opened = new Set<string>();
+    for (const plain of combos) {
+      const with_ = { ...plain, exception: true };
+      const why = JSON.stringify(plain);
+      const before = decide(member, 'download', plain, context);
+      const after = decide(member, 'download', with_, context);
+      const may = plain.published && plain.hasFile && plain.level !== null && plain.level !== 'closed' && plain.allowDownload
+        && (plain.licenceFrom === null || plain.licenceFrom <= context.today) && (plain.licenceUntil === null || context.today < plain.licenceUntil);
+      if (may) {
+        expect(after, why).toEqual({ allow: true, reason: 'ok', obligations: [] });
+        opened.add(before.reason);
+      } else expect(after, why).toEqual(before);
+    }
+    for (const reason of ['embargo', 'affiliation', 'course', 'offsite']) expect(opened).toContain(reason);
+  });
+
+  it('Không đổi gì cho việc đọc, cho khách, cho người chưa có hồ sơ', () => {
+    for (const plain of combos) {
+      const with_ = { ...plain, exception: true };
+      expect(decide(member, 'read', with_, context)).toEqual(decide(member, 'read', plain, context));
+      for (const who of [guest, nobody])
+        for (const action of ['read', 'download'] as const) expect(decide(who, action, with_, context)).toEqual(decide(who, action, plain, context));
+    }
+  });
+
+  it('Người duyệt luận văn có thêm ngoại lệ cũng không tải được bản chưa công bố', () => {
+    expect(reason({ published: false, reviewing: true, exception: true, allowDownload: true }, member, {}, 'download')).toBe('withdrawn');
   });
 });
 

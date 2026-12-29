@@ -108,7 +108,7 @@ Mỗi mục `nav` ở `features/<tên>/feature.ts` khai `group` (đúng một m�
 
 | Trạng thái | Cách làm |
 |---|---|
-| Đang tải | `loading.tsx` cho mỗi nhóm đường dẫn, `Skeleton` **đúng bố cục trang đích**, `aria-busy`; không quay vòng tròn trơ |
+| Đang tải | `loading.tsx` + `Skeleton` **đúng bố cục trang đích**, `aria-busy`; không quay vòng tròn trơ. **Chỉ đặt ở tuyến không chuyển hướng và không trả 404/403 trước khi hiện nội dung** (tìm kiếm, danh sách, báo cáo). `loading.tsx` làm Next gửi mã 200 trước khi trang chạy, nên trang cần `redirect()` (chưa đăng nhập) hay `notFound()` (tài liệu không có, quan trọng với SEO) không được có: thử bằng `thu-cong-web.mjs` thấy ngay (307 thành 200). Với những trang đó dùng `Suspense` bên trong phần nội dung chậm |
 | Rỗng | `EmptyState`: một câu nói vì sao rỗng và một hành động kế tiếp |
 | Lỗi | `error.tsx` (`role="alert"`): câu không đổ lỗi, nút Tải lại, **mã lỗi** khớp nhật ký máy chủ; `not-found.tsx` có ô tìm; hết phiên giữ lại phần đang nhập |
 | Không có quyền | Giải thích thiếu vai trò nào và hỏi ai (không tiết lộ dữ liệu); không tự chuyển trang lặng lẽ |
@@ -126,7 +126,7 @@ Chuyển động: chỉ làm mờ và trượt ≤ 150ms; `prefers-reduced-motio
 ## 8. Cách thực thi (để nhiều nhánh vẫn khớp)
 
 - `packages/ui` là gói mới, **mọi ứng dụng Next.js (web, admin, và platform nếu đợt C tạo) cùng dùng, không chép lại**; **do một nhánh G0 làm trước** (mục 9). Các nhánh tính năng khác không sửa gói này; thiếu component thì xin G0 hoặc thêm tệp mới `packages/ui/src/<tên>.tsx` + `.css` (tệp mới, không đụng tệp có sẵn) và báo người điều phối.
-- `scripts/kiem-giao-dien.mjs` (chạy trong `pnpm kiem-tra`): (1) chặn mã màu `#rgb` trong `apps/**/*.css|tsx` ngoài `packages/ui`; (2) chặn `font-size` ngoài thang; (3) mục menu thiếu `group`; (4) trang thiếu `loading.tsx`/`error.tsx` ở thư mục tuyến chính; (5) khoá i18n thiếu.
+- `scripts/kiem-giao-dien.mjs` (bước "Quy tắc giao diện" trong `pnpm kiem-tra`). **Lỗi:** mã màu `#rgb` trong CSS của web và admin; `loading.tsx` đặt ở tuyến có `redirect()` hay `notFound()` (làm 307 và 404 thành 200); ứng dụng thiếu `error.tsx` gốc. **Cảnh báo:** `font-size` ngoài thang (hiện 25 chỗ cũ, sửa khi chạm tới màn hình đó). Thiếu `group` ở menu thì `pnpm typecheck` báo. Khoá i18n thiếu: làm ở G1.
 - Bài thử axe chạy trên các màn hình mới; ảnh chụp 4 màn hình chuẩn (duyệt kho, tài liệu, danh sách admin, quầy) để người duyệt xem lại.
 - CSS tính năng cũ **không viết lại một lượt**: đổi màu cứng thành token ngay (cơ học, ít rủi ro), đổi cấu trúc khi chạm đến màn hình đó.
 
@@ -166,11 +166,14 @@ Hai sản phẩm có tính cách riêng (UniLib trang trọng, LMS hiện đại
 - Rà giao diện hiện có và thu thập màu, cỡ chữ cứng.
 - Đặc tả này và mẫu bấm được `docs/thiet-ke/mau-giao-dien.html` (11 màn hình, đổi màu trường, Việt/Anh).
 
+- G2 (nhánh `claude/giao-dien-g2-mau-trang`): `@unilib/ui` có TypeScript (build ra `dist`): `PageHead`, `Breadcrumb`, `Tabs`, `Tag`, `Notice`, `Tile(s)`, `FilterBar`, `EmptyState`, `DescriptionList`, `Stepper`, `Pager` và bốn mẫu trang `ListPage`, `DetailPage`, `FormPage`, `ReportPage`. Lớp CSS tiền tố `ul-`. Dùng thử ở trang "Tài khoản chưa khớp". Cách dùng: `import { ListPage, Tabs } from '@unilib/ui'` ở trang máy chủ.
+
 ## Chưa làm
 
 - Nhớ trạng thái gập nhóm menu, số việc chờ (`badge`), ô lệnh nhanh `Ctrl K`.
 
-- `packages/ui` và mọi mã ở mục 9.
+- Mẫu "hàng loạt", "hàng chờ có hạn", "quyền cá nhân", "trạng thái hệ thống" (mục 5.2 mẫu 5 đến 8) và component cần trình duyệt: `Dialog`, `Toast`, `BulkBar`, `Facet`, bảng chọn hàng. Làm khi đợt A đến F cần.
+- G1 (tiếng Anh).
 - Đo tương phản của bộ màu trường khác ngoài đỏ rượu.
 - Thử trạm tự mượn trên màn hình cảm ứng thật.
 - Danh sách màn hình cuối cùng chờ thread rà soát chốt (tên màn hình trong mục 5.1 lấy từ danh sách tạm của thread đó, 2026-12-28).

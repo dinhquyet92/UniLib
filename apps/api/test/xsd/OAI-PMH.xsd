@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Bản tự viết theo OAI-PMH 2.0 (http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd), đủ sáu động từ và mã lỗi.
+     Chưa kiểm với XSD chính thức: mạng bị chặn lúc viết, không tải được. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns="http://www.openarchives.org/OAI/2.0/"
+           targetNamespace="http://www.openarchives.org/OAI/2.0/" elementFormDefault="qualified">
+  <xs:element name="OAI-PMH">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="responseDate" type="UTCdatetimeType"/>
+        <xs:element name="request" type="requestType"/>
+        <xs:choice>
+          <xs:element name="error" type="OAI-PMHerrorType" maxOccurs="unbounded"/>
+          <xs:group ref="verbs"/>
+        </xs:choice>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:group name="verbs">
+    <xs:choice>
+      <xs:element name="Identify" type="IdentifyType"/>
+      <xs:element name="ListMetadataFormats" type="ListMetadataFormatsType"/>
+      <xs:element name="ListSets" type="ListSetsType"/>
+      <xs:element name="GetRecord" type="GetRecordType"/>
+      <xs:element name="ListIdentifiers" type="ListIdentifiersType"/>
+      <xs:element name="ListRecords" type="ListRecordsType"/>
+    </xs:choice>
+  </xs:group>
+  <xs:complexType name="requestType">
+    <xs:simpleContent>
+      <xs:extension base="xs:anyURI">
+        <xs:attribute name="verb" type="verbType" use="optional"/>
+        <xs:attribute name="identifier" type="identifierType" use="optional"/>
+        <xs:attribute name="metadataPrefix" type="metadataPrefixType" use="optional"/>
+        <xs:attribute name="from" type="UTCdatetimeType" use="optional"/>
+        <xs:attribute name="until" type="UTCdatetimeType" use="optional"/>
+        <xs:attribute name="set" type="setSpecType" use="optional"/>
+        <xs:attribute name="resumptionToken" type="xs:string" use="optional"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:simpleType name="verbType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Identify"/><xs:enumeration value="ListMetadataFormats"/><xs:enumeration value="ListSets"/>
+      <xs:enumeration value="GetRecord"/><xs:enumeration value="ListIdentifiers"/><xs:enumeration value="ListRecords"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="OAI-PMHerrorType">
+    <xs:simpleContent>
+      <xs:extension base="xs:string"><xs:attribute name="code" type="OAI-PMHerrorcodeType" use="required"/></xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:simpleType name="OAI-PMHerrorcodeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="cannotDisseminateFormat"/><xs:enumeration value="idDoesNotExist"/><xs:enumeration value="badArgument"/>
+      <xs:enumeration value="badVerb"/><xs:enumeration value="noMetadataFormats"/><xs:enumeration value="noRecordsMatch"/>
+      <xs:enumeration value="badResumptionToken"/><xs:enumeration value="noSetHierarchy"/>
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="IdentifyType">
+    <xs:sequence>
+      <xs:element name="repositoryName" type="xs:string"/>
+      <xs:element name="baseURL" type="xs:anyURI"/>
+      <xs:element name="protocolVersion" type="protocolVersionType"/>
+      <xs:element name="adminEmail" type="emailType" maxOccurs="unbounded"/>
+      <xs:element name="earliestDatestamp" type="UTCdatetimeType"/>
+      <xs:element name="deletedRecord" type="deletedRecordType"/>
+      <xs:element name="granularity" type="granularityType"/>
+      <xs:element name="compression" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:element name="description" type="descriptionType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:simpleType name="protocolVersionType"><xs:restriction base="xs:string"><xs:enumeration value="2.0"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="emailType"><xs:restriction base="xs:string"><xs:pattern value="\S+@(\S+\.)+\S+"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="deletedRecordType">
+    <xs:restriction base="xs:string"><xs:enumeration value="no"/><xs:enumeration value="persistent"/><xs:enumeration value="transient"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="granularityType">
+    <xs:restriction base="xs:string"><xs:enumeration value="YYYY-MM-DD"/><xs:enumeration value="YYYY-MM-DDThh:mm:ssZ"/></xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="descriptionType"><xs:sequence><xs:any namespace="##other" processContents="strict"/></xs:sequence></xs:complexType>
+
+  <xs:complexType name="ListMetadataFormatsType">
+    <xs:sequence><xs:element name="metadataFormat" type="metadataFormatType" maxOccurs="unbounded"/></xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="metadataFormatType">
+    <xs:sequence>
+      <xs:element name="metadataPrefix" type="metadataPrefixType"/>
+      <xs:element name="schema" type="xs:anyURI"/>
+      <xs:element name="metadataNamespace" type="xs:anyURI"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:simpleType name="metadataPrefixType"><xs:restriction base="xs:string"><xs:pattern value="[A-Za-z0-9\-_\.!~\*'\(\)]+"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="identifierType"><xs:restriction base="xs:string"/></xs:simpleType>
+  <xs:simpleType name="setSpecType"><xs:restriction base="xs:string"><xs:pattern value="([A-Za-z0-9\-_\.!~\*'\(\)])+(:[A-Za-z0-9\-_\.!~\*'\(\)]+)*"/></xs:restriction></xs:simpleType>
+
+  <xs:complexType name="ListSetsType">
+    <xs:sequence>
+      <xs:element name="set" type="setType" maxOccurs="unbounded"/>
+      <xs:element name="resumptionToken" type="resumptionTokenType" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="setType">
+    <xs:sequence>
+      <xs:element name="setSpec" type="setSpecType"/>
+      <xs:element name="setName" type="xs:string"/>
+      <xs:element name="setDescription" type="descriptionType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="headerType">
+    <xs:sequence>
+      <xs:element name="identifier" type="identifierType"/>
+      <xs:element name="datestamp" type="UTCdatetimeType"/>
+      <xs:element name="setSpec" type="setSpecType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="status" type="statusType" use="optional"/>
+  </xs:complexType>
+  <xs:simpleType name="statusType"><xs:restriction base="xs:string"><xs:enumeration value="deleted"/></xs:restriction></xs:simpleType>
+  <xs:complexType name="metadataType"><xs:sequence><xs:any namespace="##other" processContents="strict"/></xs:sequence></xs:complexType>
+  <xs:complexType name="recordType">
+    <xs:sequence>
+      <xs:element name="header" type="headerType"/>
+      <xs:element name="metadata" type="metadataType" minOccurs="0"/>
+      <xs:element name="about" type="aboutType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="aboutType"><xs:sequence><xs:any namespace="##other" processContents="strict"/></xs:sequence></xs:complexType>
+  <xs:complexType name="GetRecordType"><xs:sequence><xs:element name="record" type="recordType"/></xs:sequence></xs:complexType>
+  <xs:complexType name="ListRecordsType">
+    <xs:sequence>
+      <xs:element name="record" type="recordType" maxOccurs="unbounded"/>
+      <xs:element name="resumptionToken" type="resumptionTokenType" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="ListIdentifiersType">
+    <xs:sequence>
+      <xs:element name="header" type="headerType" maxOccurs="unbounded"/>
+      <xs:element name="resumptionToken" type="resumptionTokenType" minOccurs="0"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="resumptionTokenType">
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <xs:attribute name="expirationDate" type="xs:dateTime" use="optional"/>
+        <xs:attribute name="completeListSize" type="xs:positiveInteger" use="optional"/>
+        <xs:attribute name="cursor" type="xs:nonNegativeInteger" use="optional"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+
+  <xs:simpleType name="UTCdatetimeType">
+    <xs:union memberTypes="xs:date UTCdatetimeStrict"/>
+  </xs:simpleType>
+  <xs:simpleType name="UTCdatetimeStrict">
+    <xs:restriction base="xs:dateTime"><xs:pattern value=".*Z"/></xs:restriction>
+  </xs:simpleType>
+</xs:schema>

@@ -55,6 +55,7 @@ async function together(steps) {
 
 step('Tệp dùng chung', 'node', 'scripts/kiem-tep-dung-chung.mjs', dich);
 step('Liên kết trong tài liệu', 'node', 'scripts/kiem-lien-ket.mjs');
+step('Quy tắc giao diện', 'node', 'scripts/kiem-giao-dien.mjs');
 step('Dịch vụ', 'docker', 'compose', 'up', '-d', '--wait');
 if (spawnSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' }).status !== 0) step('Ảnh bộ xử lý tệp', 'docker', 'build', '-t', IMAGE, 'apps/file-processor');
 else if (changedSince(dich).paths.some((path) => path.startsWith('apps/file-processor/'))) console.log(`Nhánh có sửa apps/file-processor: nhớ dựng lại ảnh ${IMAGE}, bước này không tự dựng khi ảnh đã có`);

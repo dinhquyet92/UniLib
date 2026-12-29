@@ -21,11 +21,12 @@ interface Row extends Omit<DigitalObject, 'published' | 'copies'> {
 /** Mọi dữ kiện để quyết định, đọc lại từ CSDL mỗi lần nên thay đổi quyền có hiệu lực ngay. */
 export async function loadObjects(
   tx: Tx,
-  by: { readonly instanceId: string } | { readonly objectId: string },
+  by: { readonly instanceId: string } | { readonly objectId: string } | { readonly instanceIds: readonly string[] },
   personId: string | null,
 ): Promise<DigitalObject[]> {
   const instanceId = 'instanceId' in by ? by.instanceId : null;
   const objectId = 'objectId' in by ? by.objectId : null;
+  const instanceIds = 'instanceIds' in by ? by.instanceIds : null;
   const rows = await tx.query<Row>(sql`
     SELECT o.id, o.instance_id AS "instanceId", o.label, i.title, i.visibility, p.level,
            EXISTS (SELECT FROM repository.file f
@@ -47,7 +48,11 @@ export async function loadObjects(
                            AND EXISTS (SELECT FROM iam.role_grant r
                                         WHERE r.tenant_id = s.tenant_id AND r.person_id = ${personId}::uuid
                                           AND r.role = 'repository_manager' AND (r.expires_at IS NULL OR r.expires_at > now())))
-                    )) AS reviewing
+                    )) AS reviewing,
+           -- Yêu cầu bản sao đã duyệt của chính người này. RLS chỉ cho thấy khi app.person_id là người đó (hoặc thủ thư kho số).
+           EXISTS (SELECT FROM access.copy_request c
+                    WHERE (c.tenant_id, c.digital_object_id) = (o.tenant_id, o.id) AND c.person_id = ${personId}::uuid
+                      AND c.status = 'approved' AND c.valid_until > now() AND c.downloads_left > 0) AS exception
       FROM repository.digital_object o
       JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
       LEFT JOIN access.policy  p ON (p.tenant_id, p.digital_object_id) = (o.tenant_id, o.id)
@@ -57,7 +62,7 @@ export async function loadObjects(
           FROM access.digital_loan d
          WHERE (d.tenant_id, d.digital_object_id) = (o.tenant_id, o.id)
            AND d.ended_at IS NULL AND d.due_at > clock_timestamp()) loans
-     WHERE (o.instance_id = ${instanceId}::uuid OR o.id = ${objectId}::uuid)
+     WHERE (o.instance_id = ${instanceId}::uuid OR o.id = ${objectId}::uuid OR o.instance_id = ANY (${instanceIds}::uuid[]))
      ORDER BY o.id`);
   return rows.map(({ limit, inUse, mine, ...row }) => ({
     ...row,

@@ -2,9 +2,24 @@
   "name": "@unilib/ui",
   "private": true,
   "type": "module",
-  "description": "Token và kiểu chung của mọi ứng dụng giao diện (docs/dac-ta/giao-dien-thong-nhat.md). Chỉ có CSS, không cần build.",
+  "description": "Token, kiểu và component bố cục dùng chung của mọi ứng dụng giao diện (docs/dac-ta/giao-dien-thong-nhat.md).",
   "exports": {
-    "./tokens.css": "./tokens.css"
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./tokens.css": "./tokens.css",
+    "./components.css": "./components.css"
   },
-  "files": ["tokens.css"]
+  "files": ["dist", "tokens.css", "components.css"],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1",
+    "typescript": "~7.0.2"
+  }
 }
