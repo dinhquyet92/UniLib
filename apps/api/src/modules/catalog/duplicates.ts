@@ -38,7 +38,7 @@ export async function findDuplicates(tx: Tx, form: Pick<RecordForm, 'title' | 'i
                     AND d.scheme = 'isbn' AND d.value = ANY (${form.isbn})) AS isbn,
            EXISTS (SELECT FROM catalog.identifier d WHERE d.tenant_id = i.tenant_id AND d.instance_id = i.id
                     AND d.scheme = 'doi' AND d.value = ANY (${form.doi})) AS doi
-      FROM catalog.instance i JOIN near USING (id) WHERE i.id IS DISTINCT FROM ${except}::uuid`);
+      FROM catalog.instance i JOIN near USING (id) WHERE i.id IS DISTINCT FROM ${except}::uuid AND i.id NOT IN (SELECT repository.hidden_instances())`);
   return rows
     .map(({ key: other, isbn, doi, ...row }) => ({
       ...row,

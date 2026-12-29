@@ -146,5 +146,66 @@ export default async function luanVan({ open, shot, web, webPort, admin, adminPo
   await student.getByText(/^Đã công bố/).first().waitFor();
   await shot(student, 'luan-van-da-cong-bo');
   console.log('Luận văn: công bố xong bạn đọc tìm thấy không dấu, học viên thấy trạng thái đã công bố');
+
+  // Tuân thủ luận văn (docs/dac-ta/phap-ly-vn.md mục 3.6): bật tính năng, thủ thư giữ thêm vai trò tài liệu hạn chế
+  sql(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES (${tenant}, 'thesis_compliance', true) ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true`);
+  await student.goto(`${portal}/tai-khoan/luan-van`);
+  await student.getByRole('button', { name: 'Bắt đầu soạn' }).click();
+  await student.getByText('Hãy trả lời câu hỏi về bí mật nhà nước').waitFor();
+  await student.getByRole('radio', { name: 'Có hoặc tôi không chắc' }).check();
+  await student.getByText('Luận văn này không nộp qua hệ thống.').waitFor();
+  assert.equal(await student.getByRole('button', { name: 'Bắt đầu soạn' }).count(), 0);
+  await shot(student, 'luan-van-bi-mat-nha-nuoc');
+  assert.equal(sql(`SELECT count(*) FROM repository.submission WHERE tenant_id = ${tenant} AND submitter_id = (SELECT id FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'HV-LV')`).trim(), '1');
+
+  await student.goto(`${portal}/tai-khoan/luan-van/${id}`);
+  await student.getByRole('button', { name: 'Đề nghị hạn chế công bố' }).click();
+  await student.getByRole('radio', { name: /Ẩn cả luận văn/ }).check();
+  await student.getByRole('button', { name: 'Gửi đề nghị' }).click();
+  await student.getByLabel('Căn cứ').and(student.locator('[aria-invalid]')).waitFor();
+  await student.getByLabel('Căn cứ').fill('Đang đăng ký sáng chế.');
+  await student.getByRole('button', { name: 'Gửi đề nghị' }).click();
+  await student.getByText('Đã gửi đề nghị hạn chế công bố.').waitFor();
+  await shot(student, 'luan-van-de-nghi-han-che');
+  await lecturer.goto(`${portal}/tai-khoan/luan-van/${id}`);
+  await lecturer.getByRole('button', { name: 'Xác nhận đề nghị' }).click();
+  await lecturer.getByText('Đã xác nhận, chuyển cho thư viện quyết định.').waitFor();
+
+  // Chưa có vai trò thì chỉ thấy "Đề tài hạn chế"
+  await staff.goto(review);
+  await staff.getByRole('heading', { name: 'Đề tài hạn chế' }).waitFor();
+  assert.ok(!(await staff.content()).includes(title), 'thủ thư không có vai trò mà vẫn thấy nhan đề');
+  sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) SELECT tenant_id, id, 'repository_restricted' FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TT-LV'`);
+  await staff.goto(review);
+  await staff.getByText('Không áp dụng').waitFor(); // trường chưa đặt quy tắc cho bậc thạc sĩ
+  await staff.getByRole('link', { name: 'Hạn chế công bố' }).click();
+  await staff.getByRole('button', { name: `Quyết đề nghị ${title}` }).click();
+  await staff.getByLabel('Số văn bản').fill('12/QĐ-THU');
+  await staff.getByLabel('Ngày xét lại').fill('2099-01-01');
+  await staff.getByRole('button', { name: 'Chấp nhận, đặt hạn chế' }).click();
+  await staff.getByText('Đã đặt hạn chế và đóng quyền đọc.').waitFor();
+  assert.equal(sql(`SELECT visibility FROM catalog.instance WHERE id = '${instance}'`).trim(), 'withdrawn');
+  await staff.getByRole('link', { name: /^Đang hạn chế/ }).click();
+  await staff.getByRole('button', { name: `Đề nghị gỡ ${title}` }).click();
+  await staff.getByLabel('Lý do gỡ').fill('Đã được cấp bằng sáng chế.');
+  await staff.getByRole('button', { name: 'Gửi đề nghị gỡ' }).click();
+  await staff.getByText('Bạn đã đề nghị gỡ, cần người khác duyệt.').waitFor();
+  assert.equal(await staff.getByRole('button', { name: `Duyệt gỡ ${title}` }).count(), 0);
+  await shot(staff, 'luan-van-han-che');
+  const gone = await reader.goto(`${portal}/vi/tai-lieu/${instance}`);
+  assert.equal(gone.status(), 404);
+  assert.ok(!(await reader.content()).includes(title), 'trang tài liệu còn lộ nhan đề của đề tài hạn chế');
+  console.log('Luận văn: hỏi bí mật nhà nước trước khi soạn; đề nghị, xác nhận, đặt hạn chế; gỡ cần người thứ hai; khách không còn thấy gì');
+
+  await staff.getByRole('link', { name: 'Công khai toàn văn' }).click();
+  await staff.getByLabel('Bậc').selectOption('master');
+  await staff.getByLabel(/Áp dụng cho khoá/).fill('2027-01-01');
+  await staff.getByLabel('Căn cứ').fill('Quy chế thử');
+  await staff.getByRole('button', { name: 'Thêm quy tắc' }).click();
+  await staff.getByText('Đã thêm quy tắc.').waitFor();
+  await staff.getByText('Chưa xác minh').first().waitFor();
+  await shot(staff, 'luan-van-quy-tac-cong-khai');
+  console.log('Luận văn: thủ thư thêm quy tắc thời gian công khai, chưa đối chiếu thì mang nhãn chưa xác minh');
+  sql(`DELETE FROM platform.feature WHERE tenant_id = ${tenant} AND key = 'thesis_compliance'`);
   for (const page of [student, lecturer, staff, reader]) await page.context().close();
 }

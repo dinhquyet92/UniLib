@@ -721,6 +721,26 @@ export interface webhooks {
         patch?: never;
         trace?: never;
     };
+    "vn.edu.unilib.submission.public_period_met.v1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Toàn văn đủ thời gian công khai
+         * @description UniLib gửi tới địa chỉ nhận đã đăng ký, theo CloudEvents; header X-UniLib-Signature: t=<giây>,v1=<HMAC-SHA256>.
+         */
+        post: operations["webhook_vn_edu_unilib_submission_public_period_met_v1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface components {
     schemas: {
@@ -2016,6 +2036,40 @@ export interface operations {
                     id: string;
                     /** @constant */
                     type: "vn.edu.unilib.submission.approved.v1";
+                    source: string;
+                    /** Format: date-time */
+                    time?: string;
+                    data?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Đã nhận */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    webhook_vn_edu_unilib_submission_public_period_met_v1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/cloudevents+json": {
+                    /** @constant */
+                    specversion: "1.0";
+                    id: string;
+                    /** @constant */
+                    type: "vn.edu.unilib.submission.public_period_met.v1";
                     source: string;
                     /** Format: date-time */
                     time?: string;

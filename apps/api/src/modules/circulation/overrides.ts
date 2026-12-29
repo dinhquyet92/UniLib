@@ -31,7 +31,7 @@ export class Overrides {
     const all = isManager(user);
     return this.db.transaction(async (tx) => {
       const rows = await tx.query<Row>(sql`
-        SELECT o.id, o.state, o.blocks, o.reason, i.barcode, c.title, p.full_name AS "personName", p.external_id AS "personCode",
+        SELECT o.id, o.state, o.blocks, o.reason, i.barcode, repository.shown_title(c.tenant_id, c.id, c.title) AS title, p.full_name AS "personName", p.external_id AS "personCode",
                o.requested_by AS "requestedById", r.full_name AS "requestedBy", o.requested_at AS "requestedAt", d.full_name AS "decidedBy",
                o.state = 'approved' AND o.decided_at <= now() - make_interval(hours => ${APPROVAL_HOURS}::int) AS expired
           FROM circulation.override o

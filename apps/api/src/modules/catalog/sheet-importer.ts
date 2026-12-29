@@ -253,10 +253,10 @@ export class SheetImporter {
       const same = await tx.query<{ id: string; title: string; isbn: string | null; key: string | null }>(sql`
         SELECT i.id, i.title, d.value AS isbn, NULL AS key FROM catalog.identifier d
           JOIN catalog.instance i ON (i.tenant_id, i.id) = (d.tenant_id, d.instance_id)
-         WHERE d.scheme = 'isbn' AND d.value = ANY (${forms.flatMap(({ isbn }) => isbn)}::text[])
+         WHERE i.id NOT IN (SELECT repository.hidden_instances()) AND d.scheme = 'isbn' AND d.value = ANY (${forms.flatMap(({ isbn }) => isbn)}::text[])
         UNION ALL
-        SELECT id, title, NULL, title_key FROM catalog.instance
-         WHERE title_key <> '' AND title_key = ANY (${titles.map(({ key }) => key)}::text[])`);
+        SELECT id, title, NULL, title_key FROM catalog.instance i
+         WHERE i.id NOT IN (SELECT repository.hidden_instances()) AND title_key <> '' AND title_key = ANY (${titles.map(({ key }) => key)}::text[])`);
       const brief = ({ id, title }: { id: string; title: string }) => ({ id, title });
       return {
         imported: new Set(imported.map(({ key }) => key)),

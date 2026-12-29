@@ -133,7 +133,7 @@ export class Kiosk {
         id: string; title: string; loanType: string; condition: string;
         libraryId: string; libraryCode: string; libraryName: Record<string, string>;
       }>(sql`
-        SELECT i.id, c.title, i.loan_type AS "loanType", i.condition,
+        SELECT i.id, repository.shown_title(c.tenant_id, c.id, c.title) AS title, i.loan_type AS "loanType", i.condition,
                l.id AS "libraryId", l.code AS "libraryCode", l.name AS "libraryName"
           FROM catalog.item i JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
           JOIN iam.library l ON (l.tenant_id, l.id) = (i.tenant_id, i.library_id)

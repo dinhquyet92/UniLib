@@ -35,6 +35,10 @@ export interface Resource {
    * công bố và chưa có quyền đọc; không tải về được.
    */
   readonly reviewing: boolean;
+  /** Biểu ghi đang có hạn chế công bố còn hiệu lực (docs/dac-ta/phap-ly-vn.md, mục 3.6): không ai đọc theo đường thường. */
+  readonly restricted: boolean;
+  /** Người đang xem có vai trò repository_restricted còn hiệu lực. Chỉ có tác dụng với tài liệu hạn chế, khi đọc thử. */
+  readonly cleared: boolean;
   /**
    * Người đang xem có yêu cầu bản sao đã được thủ thư duyệt cho đúng tệp này, còn hạn và còn lượt
    * (docs/dac-ta/repo-chuan-yeu-cau-ban-sao.md). Chỉ có tác dụng khi tải về.
@@ -80,13 +84,17 @@ export interface Decision {
 const deny = (reason: ReasonCode): Decision => ({ allow: false, reason, obligations: [] });
 const overlap = (wanted: readonly string[], own: readonly string[]) => wanted.some((item) => own.includes(item));
 
+/** Đọc thử khi duyệt còn được không: tài liệu hạn chế thì chỉ người có vai trò repository_restricted, kể cả GVHD cũng không. */
+export const mayReview = ({ reviewing, restricted, cleared }: Pick<Resource, 'reviewing' | 'restricted' | 'cleared'>): boolean =>
+  reviewing && (!restricted || cleared);
+
 /** Kiểm lần lượt, sai một bước là từ chối. Thứ tự quyết định lý do bạn đọc nhìn thấy. */
 export function decide(subject: Subject, action: Action, resource: Resource, context: Context): Decision {
   const { level, copies } = resource;
   const { today } = context;
 
   // Chỉ mở đúng một việc: đọc trên trang, có dấu mờ. Mọi trường hợp khác đi tiếp các bước như cũ.
-  if (resource.reviewing && action === 'read' && subject.personId !== null && resource.hasFile) {
+  if (mayReview(resource) && action === 'read' && subject.personId !== null && resource.hasFile) {
     return {
       allow: true,
       reason: 'ok',
@@ -94,7 +102,7 @@ export function decide(subject: Subject, action: Action, resource: Resource, con
     };
   }
   if (!resource.published) return deny('withdrawn');
-  if (level === null || level === 'closed' || !resource.hasFile) return deny('closed');
+  if (resource.restricted || level === null || level === 'closed' || !resource.hasFile) return deny('closed');
 
   if (resource.licenceFrom !== null && today < resource.licenceFrom) return deny('licence_not_started');
   if (resource.licenceUntil !== null && today >= resource.licenceUntil) return deny('licence_expired');

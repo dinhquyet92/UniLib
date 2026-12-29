@@ -42,6 +42,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
                 <p>{[row.submitter, row.target].join(' · ')}</p>
               </div>
               <div className="record-side">
+                {row.restricted && <span className="tag error">Hạn chế</span>}
                 <span className={`tag ${TONES[row.state as SubmissionState] ?? ''}`}>{STATES[row.state]}</span>
                 {row.submittedAt && <small>Nộp lần đầu {when(row.submittedAt)}</small>}
                 <small>Đổi lúc {when(row.updatedAt)}</small>

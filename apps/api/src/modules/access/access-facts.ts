@@ -1,6 +1,6 @@
 import type { Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
-import type { Resource, Subject } from './decide.js';
+import { mayReview, type Resource, type Subject } from './decide.js';
 
 export interface DigitalObject extends Resource {
   readonly id: string;
@@ -37,7 +37,13 @@ export async function loadObjects(
            p.affiliations, p.course_ids AS "courseIds",
            coalesce(p.onsite_only, false) AS "onsiteOnly", coalesce(p.offline_allowed, false) AS "offlineAllowed", coalesce(l.allow_download, false) AS "allowDownload",
            l.concurrent_limit AS "limit", loans."inUse", loans.mine,
-           -- Đọc thử khi duyệt: người hướng dẫn lúc chờ họ; thủ thư kho số lúc chờ thư viện, sau khi bấm "Đọc thử".
+           EXISTS (SELECT FROM repository.restriction x
+                    WHERE (x.tenant_id, x.instance_id) = (o.tenant_id, o.instance_id) AND x.state = 'active') AS restricted,
+           EXISTS (SELECT FROM iam.role_grant r
+                    WHERE r.tenant_id = o.tenant_id AND r.person_id = ${personId}::uuid
+                      AND r.role = 'repository_restricted' AND (r.expires_at IS NULL OR r.expires_at > now())) AS cleared,
+           -- Đọc thử khi duyệt: người hướng dẫn lúc chờ họ; thủ thư kho số, hay người phụ trách tài liệu hạn chế, lúc chờ thư
+           -- viện, sau khi bấm "Đọc thử". Tài liệu hạn chế thì mayReview() ở decide.ts thu hẹp tiếp.
            EXISTS (SELECT FROM repository.submission s
                     WHERE (s.tenant_id, s.instance_id) = (o.tenant_id, o.instance_id) AND (
                           (s.state = 'advisor_review' AND s.advisor_id = ${personId}::uuid)
@@ -47,7 +53,7 @@ export async function loadObjects(
                                           AND g.person_id = ${personId}::uuid AND g.expires_at > now())
                            AND EXISTS (SELECT FROM iam.role_grant r
                                         WHERE r.tenant_id = s.tenant_id AND r.person_id = ${personId}::uuid
-                                          AND r.role = 'repository_manager' AND (r.expires_at IS NULL OR r.expires_at > now())))
+                                          AND r.role IN ('repository_manager','repository_restricted') AND (r.expires_at IS NULL OR r.expires_at > now())))
                     )) AS reviewing,
            -- Yêu cầu bản sao đã duyệt của chính người này. RLS chỉ cho thấy khi app.person_id là người đó (hoặc thủ thư kho số).
            EXISTS (SELECT FROM access.copy_request c
@@ -66,6 +72,7 @@ export async function loadObjects(
      ORDER BY o.id`);
   return rows.map(({ limit, inUse, mine, ...row }) => ({
     ...row,
+    reviewing: mayReview(row),
     published: row.visibility === 'public',
     copies: { limit, inUse, mine },
   }));

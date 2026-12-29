@@ -207,6 +207,7 @@ Nhóm tài nguyên chính: `/instances`, `/search`, `/digital-objects`, `/readin
 | `loan.created` / `returned` / `overdue` | Thông báo, thống kê |
 | `clearance.changed` | Hệ thống đào tạo |
 | `submission.approved` | Hệ thống đào tạo (điều kiện tốt nghiệp) |
+| `submission.public_period_met` | Hệ thống đào tạo (đủ thời gian công khai toàn văn) |
 | `readinglist.updated` | LMS |
 | `fee.assessed` / `settled` | Tài chính |
 

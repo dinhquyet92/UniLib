@@ -14,7 +14,7 @@ const guest: Subject = { signedIn: true, personId: null, affiliations: [], cours
 const nobody: Subject = { ...guest, signedIn: false };
 const base: Resource = {
   published: true, level: 'read_online', hasFile: true, licenceFrom: '2027-01-01', licenceUntil: '2028-01-01', embargoUntil: null,
-  affiliations: null, courseIds: null, onsiteOnly: false, reviewing: false, exception: false, allowDownload: false, copies: { limit: null, inUse: 0, mine: false },
+  affiliations: null, courseIds: null, onsiteOnly: false, reviewing: false, restricted: false, cleared: false, exception: false, allowDownload: false, copies: { limit: null, inUse: 0, mine: false },
 };
 const reason = (change: Partial<Resource>, subject = member, extra: Partial<Context> = {}, action: 'read' | 'download' = 'read') =>
   decide(subject, action, { ...base, ...change }, { ...context, ...extra }).reason;
@@ -128,6 +128,19 @@ describe('Ngoại lệ của yêu cầu bản sao đã duyệt', () => {
 
   it('Người duyệt luận văn có thêm ngoại lệ cũng không tải được bản chưa công bố', () => {
     expect(reason({ published: false, reviewing: true, exception: true, allowDownload: true }, member, {}, 'download')).toBe('withdrawn');
+  });
+
+  it('Tài liệu hạn chế: chỉ người có repository_restricted đọc thử được, không ai đọc theo đường thường', () => {
+    const review = { published: false, level: null, reviewing: true, restricted: true } as const;
+    expect(reason({ ...review, cleared: true })).toBe('ok');
+    expect(reason(review)).toBe('withdrawn'); // GVHD, thủ thư kho số không có vai trò
+    expect(reason({ ...review, cleared: true }, nobody)).toBe('withdrawn');
+    expect(reason({ ...review, cleared: true }, member, {}, 'download')).toBe('withdrawn');
+    expect(reason({ published: false, restricted: true, cleared: true })).toBe('withdrawn'); // có vai trò nhưng chưa xin đọc thử
+    for (const level of ['open', 'authenticated', 'read_online', 'controlled_loan'] as const) {
+      expect(reason({ level, restricted: true, cleared: true }), level).toBe('closed');
+      expect(reason({ level, restricted: true, exception: true, allowDownload: true }, member, {}, 'download'), level).toBe('closed');
+    }
   });
 });
 

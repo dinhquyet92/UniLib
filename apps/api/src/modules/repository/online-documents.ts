@@ -52,7 +52,7 @@ export class OnlineDocuments {
 
   section(instanceId: string, user: Principal): Promise<OnlineSection> {
     return this.db.transaction(async (tx) => {
-      const [found] = await tx.query(sql`SELECT 1 FROM catalog.instance WHERE id = ${instanceId}`);
+      const [found] = await tx.query(sql`SELECT 1 FROM catalog.instance WHERE id = ${instanceId} AND NOT repository.is_hidden(tenant_id, id)`);
       if (!found) throw new NotFoundException();
       const views = await this.policies.views(instanceId);
       const documents = await tx.query<Omit<OnlineDocument, 'policy'>>(sql`
@@ -126,7 +126,8 @@ export class OnlineDocuments {
 
   private async lock(tx: Tx, id: string): Promise<{ instanceId: string; label: string }> {
     const [object] = await tx.query<{ instanceId: string; label: string }>(sql`
-      SELECT instance_id AS "instanceId", label FROM repository.digital_object WHERE id = ${id} FOR UPDATE`);
+      SELECT instance_id AS "instanceId", label FROM repository.digital_object
+       WHERE id = ${id} AND NOT repository.is_hidden(tenant_id, instance_id) FOR UPDATE`);
     if (!object) throw new NotFoundException();
     return object;
   }

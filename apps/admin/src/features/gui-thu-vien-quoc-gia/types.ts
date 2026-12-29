@@ -58,7 +58,7 @@ export const ITEM: Record<Item['status'], { readonly text: string; readonly tone
 };
 export const PROBLEM: Record<string, string> = {
   missing_title: 'thiếu nhan đề', missing_year: 'thiếu năm', missing_author: 'thiếu tác giả', missing_language: 'thiếu ngôn ngữ',
-  not_public: 'biểu ghi đang ẩn hoặc đã gỡ', in_review: 'bài nộp chưa duyệt xong', closed: 'có tệp đang đóng hoặc chưa đặt quyền đọc',
+  not_public: 'biểu ghi đang ẩn hoặc đã gỡ', in_review: 'bài nộp chưa duyệt xong', restricted: 'đề tài đang hoặc sắp bị hạn chế công bố', closed: 'có tệp đang đóng hoặc chưa đặt quyền đọc',
 };
 export const DEPOSIT: Record<DepositState, { readonly text: string; readonly tone: Tone }> = {
   not_submitted: { text: 'Chưa nộp', tone: 'warn' }, submitted: { text: 'Đã nộp', tone: 'ok' }, not_applicable: { text: 'Không áp dụng', tone: 'neutral' },

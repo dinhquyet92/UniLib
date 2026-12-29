@@ -6,6 +6,7 @@ import { luanVan } from '../i18n/areas/luan-van';
 import {
   checkFile, explain, type Problem, send, sizeOf, stateLabel, type SubmissionMetadata, type SubmissionView, TONES, transfer, type Upload, when,
 } from '../lib/submissions';
+import { PeriodStatus, SubmissionRestrictionPanel } from './submission-restriction';
 
 interface Draft {
   title: string; subtitle: string; language: 'vi' | 'en'; year: string; orgUnit: string; program: string;
@@ -165,6 +166,9 @@ export function SubmissionEditor({ initial, lang }: { initial: SubmissionView; l
       )}
 
       {view.can.advise && <Advise lang={lang} view={view} onDone={(next) => { setView(next); setMessage({ good: true, text: next.state === 'library_review' ? t.toLibrary : t.returnedToStudent }); }} onProblem={took} />}
+
+      <SubmissionRestrictionPanel view={view} lang={lang} onDone={(next, text) => { setView(next); setMessage({ good: true, text }); }} onProblem={took} />
+      {view.period && view.state === 'published' && <PeriodStatus period={view.period} lang={lang} />}
 
       {message && <p className={message.good ? 'lv-ok' : 'lv-alert'} role={message.good ? 'status' : 'alert'}>{message.text}</p>}
 

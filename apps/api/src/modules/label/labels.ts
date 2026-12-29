@@ -77,7 +77,7 @@ export class Labels {
     const byBarcodes = barcodes.length ? barcodes : null;
     return this.db.transaction(async (tx) => {
       const rows = await tx.query<{ id: string; instanceId: string; barcode: string; callNumber: string | null; title: string; library: Record<string, string>; shelf: string | null }>(sql`
-        SELECT i.id, i.instance_id AS "instanceId", i.barcode, i.call_number AS "callNumber", c.title, l.name AS library, i.shelf
+        SELECT i.id, i.instance_id AS "instanceId", i.barcode, i.call_number AS "callNumber", repository.shown_title(c.tenant_id, c.id, c.title) AS title, l.name AS library, i.shelf
           FROM catalog.item i
           JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
           JOIN iam.library l ON (l.tenant_id, l.id) = (i.tenant_id, i.library_id)

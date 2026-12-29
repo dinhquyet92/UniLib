@@ -351,7 +351,7 @@ export class CourseSync {
       if (shown) titles.set(shown, '');
       writes.push({ course: r.courseCode, key, record: r, position, match, old, changed });
     }
-    const named = await tx.query<{ id: string; title: string }>(sql`SELECT id, title FROM catalog.instance WHERE id = ANY (${[...titles.keys()]}::uuid[])`);
+    const named = await tx.query<{ id: string; title: string }>(sql`SELECT id, repository.shown_title(tenant_id, id, title) AS title FROM catalog.instance WHERE id = ANY (${[...titles.keys()]}::uuid[])`);
     for (const { id, title } of named) titles.set(id, title);
     const absent = existing
       .filter((row) => row.key && records.some((r) => r.courseCode === row.course) && !seen.has(`${row.course}|${row.key}`))

@@ -29,7 +29,7 @@ export async function matchCitation(tx: Tx, citation: Citation, { rejected, take
     const rows = await tx.query<{ id: string }>(sql`
       SELECT DISTINCT i.id, i.visibility = 'public' AS shown FROM catalog.identifier d
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (d.tenant_id, d.instance_id)
-       WHERE d.scheme = 'isbn' AND d.value = ANY (${citation.isbn}::text[])
+       WHERE d.scheme = 'isbn' AND d.value = ANY (${citation.isbn}::text[]) AND i.id NOT IN (SELECT repository.hidden_instances())
        ORDER BY shown DESC, i.id LIMIT 5`);
     const usable = rows.filter(({ id }) => !rejected.includes(id));
     const free = usable.find(({ id }) => !taken.has(id));

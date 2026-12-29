@@ -42,7 +42,7 @@ export class MyCourses {
           FROM course.reading_item r LEFT JOIN catalog.instance i ON (i.tenant_id, i.id) = (r.tenant_id, r.instance_id)
          WHERE r.course_id = ANY (${[...new Set(sections.map((s) => s.courseId))]}::uuid[])
            AND (r.section_id IS NULL OR r.section_id = ANY (${sections.map((s) => s.sectionId)}::uuid[]))
-           AND (r.instance_id IS NULL OR i.visibility = 'public' OR r.citation IS NOT NULL)
+           AND (r.instance_id IS NULL OR i.visibility = 'public' OR (r.citation IS NOT NULL AND i.id NOT IN (SELECT repository.hidden_instances())))
          ORDER BY r.week NULLS LAST, array_position(ARRAY['textbook','required','recommended'], r.requirement), r.position, r.id`);
       const shown = await cards(tx, items.flatMap((r) => r.instanceId ?? []));
       return { sections, items, shown };

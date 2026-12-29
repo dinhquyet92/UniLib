@@ -364,6 +364,19 @@ describe('Gói gửi Thư viện Quốc gia', () => {
     await reopen();
   });
 
+  it('đề tài đang được đề nghị hạn chế công bố thì rời gói dù tệp còn mở, gỡ đề nghị thì vào lại', async () => {
+    const [person] = await q(`SELECT id FROM iam.person WHERE tenant_id = $1 LIMIT 1`, [a.id]);
+    const [row] = await q(
+      `INSERT INTO repository.restriction (tenant_id, instance_id, kind, basis, requested_by) VALUES ($1, $2, 'fulltext', 'Thoả thuận sáng chế', $3) RETURNING id`,
+      [a.id, ids.open, person.id]);
+    const files = unzip((await call(lan, 'GET', `deliveries/${delivery.id}/package`)).raw);
+    expect(JSON.parse(files.get('manifest.json')!.toString('utf8')).records).toBe(1); // còn bài không tệp
+    for (const data of files.values()) expect(data.includes(ids.open!)).toBe(false);
+    expect((await call(lan, 'GET', `deliveries/${delivery.id}`)).body.items.find((i: any) => i.id === ids.open)).toMatchObject({ status: 'excluded', problems: ['restricted'], title: null });
+    await q(`UPDATE repository.restriction SET state = 'cancelled', version = version + 1 WHERE id = $1`, [row.id]);
+    expect(JSON.parse(unzip((await call(lan, 'GET', `deliveries/${delivery.id}/package`)).raw).get('manifest.json')!.toString('utf8')).records).toBe(2);
+  });
+
   it('toàn văn: từng cuốn, phải có căn cứ, worker chép và băm lại; bị đóng giữa chừng thì phải chép lại', async () => {
     const choose = async (instance: string, value: string | null) => call(lan, 'PUT', `deliveries/${delivery.id}/items/${instance}`, { basis: value, version: (await detail()).delivery.version });
     expect((await choose(ids.open!, 'ngắn')).status).toBe(422);

@@ -22,25 +22,25 @@ export const accessPersonalData = declarePersonalData({
   tables: ['access.digital_loan', 'access.read_session', 'access.read_usage', 'access.review_grant', 'access.reader_device', 'access.device_request'],
   export: async (tx, personId) => {
     const loans = await tx.query<{ title: string; label: string; startsAt: When; dueAt: When; endedAt: When }>(sql`
-      SELECT i.title, o.label, d.starts_at AS "startsAt", d.due_at AS "dueAt", d.ended_at AS "endedAt"
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, o.label, d.starts_at AS "startsAt", d.due_at AS "dueAt", d.ended_at AS "endedAt"
         FROM access.digital_loan d
         JOIN repository.digital_object o ON (o.tenant_id, o.id) = (d.tenant_id, d.digital_object_id)
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
        WHERE d.person_id = ${personId} ORDER BY d.starts_at DESC LIMIT ${EXPORT_LIMIT}`);
     const sessions = await tx.query<{ title: string; label: string; onsite: boolean; startedAt: When; closedAt: When }>(sql`
-      SELECT i.title, o.label, s.onsite, s.started_at AS "startedAt", s.closed_at AS "closedAt"
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, o.label, s.onsite, s.started_at AS "startedAt", s.closed_at AS "closedAt"
         FROM access.read_session s
         JOIN repository.digital_object o ON (o.tenant_id, o.id) = (s.tenant_id, s.digital_object_id)
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
        WHERE s.person_id = ${personId} ORDER BY s.started_at DESC LIMIT ${EXPORT_LIMIT}`);
     const usage = await tx.query<{ title: string; label: string; slot: When; pages: number }>(sql`
-      SELECT i.title, o.label, u.slot, u.pages
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, o.label, u.slot, u.pages
         FROM access.read_usage u
         JOIN repository.digital_object o ON (o.tenant_id, o.id) = (u.tenant_id, u.digital_object_id)
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (o.tenant_id, o.instance_id)
        WHERE u.person_id = ${personId} ORDER BY u.slot DESC LIMIT ${EXPORT_LIMIT}`);
     const grants = await tx.query<{ title: string; expiresAt: When }>(sql`
-      SELECT i.title, g.expires_at AS "expiresAt"
+      SELECT repository.shown_title(i.tenant_id, i.id, i.title) AS title, g.expires_at AS "expiresAt"
         FROM access.review_grant g
         JOIN catalog.instance i ON (i.tenant_id, i.id) = (g.tenant_id, g.instance_id)
        WHERE g.person_id = ${personId} ORDER BY g.expires_at DESC LIMIT ${EXPORT_LIMIT}`);

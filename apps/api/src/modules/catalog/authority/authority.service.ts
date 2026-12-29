@@ -54,14 +54,14 @@ export class Authorities {
       if (q && patterns.length === 0) return { page, pageSize: PAGE_SIZE, total: 0, authorities: [] };
       const [count] = await tx.query<{ total: number }>(sql`
         SELECT count(*)::int AS total FROM catalog.authority a
-         WHERE (${kind}::text IS NULL OR kind = ${kind})
+         WHERE (${kind}::text IS NULL OR kind = ${kind}) AND a.id NOT IN (SELECT repository.hidden_headings())
            AND (${q} = '' OR EXISTS (SELECT FROM unnest(a.label || a.variants) n WHERE lower(public.unaccent(n)) LIKE ALL (${patterns})))`);
       const authorities = await tx.query(sql`
         SELECT id, kind, label, variants, uri, person_id IS NOT NULL AS "inSchool",
                (SELECT count(DISTINCT c.instance_id)::int FROM catalog.contribution c WHERE (c.tenant_id, c.authority_id) = (a.tenant_id, a.id))
              + (SELECT count(*)::int FROM catalog.instance_subject s WHERE (s.tenant_id, s.authority_id) = (a.tenant_id, a.id)) AS records
           FROM catalog.authority a
-         WHERE (${kind}::text IS NULL OR kind = ${kind})
+         WHERE (${kind}::text IS NULL OR kind = ${kind}) AND a.id NOT IN (SELECT repository.hidden_headings())
            AND (${q} = '' OR EXISTS (SELECT FROM unnest(a.label || a.variants) n WHERE lower(public.unaccent(n)) LIKE ALL (${patterns})))
          ORDER BY catalog.title_key(label) COLLATE "C", id LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`);
       return { page, pageSize: PAGE_SIZE, total: count?.total ?? 0, authorities };
@@ -78,7 +78,7 @@ export class Authorities {
           SELECT id, kind, label, variants, uri,
                  EXISTS (SELECT FROM unnest(label || variants) n WHERE catalog.title_key(n) = catalog.title_key(${q})) AS exact
             FROM catalog.authority a
-           WHERE kind = ANY (${kinds}::text[])
+           WHERE kind = ANY (${kinds}::text[]) AND a.id NOT IN (SELECT repository.hidden_headings())
              AND EXISTS (SELECT FROM unnest(label || variants) n WHERE lower(public.unaccent(n)) LIKE ALL (${patterns}))) x
          ORDER BY exact DESC, length(label), label, id LIMIT 10`);
     });
@@ -89,7 +89,8 @@ export class Authorities {
     return this.db.transaction(async (tx) => {
       await tx.query(sql`SELECT set_config('statement_timeout', '10000', true)`);
       const groups = await tx.query(sql`
-        WITH named AS MATERIALIZED (SELECT id, label, uri, tenant_id, catalog.title_key(label) AS key FROM catalog.authority WHERE kind = ${kind}),
+        WITH named AS MATERIALIZED (SELECT id, label, uri, tenant_id, catalog.title_key(label) AS key FROM catalog.authority a
+                                          WHERE kind = ${kind} AND a.id NOT IN (SELECT repository.hidden_headings())),
         same AS (SELECT key FROM named WHERE key <> '' GROUP BY key HAVING count(*) > 1 ORDER BY count(*) DESC, key LIMIT 51)
         SELECT key, jsonb_agg(jsonb_build_object('id', id, 'label', label, 'uri', uri, 'records',
                  (SELECT count(DISTINCT c.instance_id) FROM catalog.contribution c WHERE (c.tenant_id, c.authority_id) = (n.tenant_id, n.id))
@@ -120,6 +121,7 @@ export class Authorities {
           FROM catalog.instance i
          WHERE id IN (SELECT instance_id FROM catalog.contribution WHERE authority_id = ${id}
                       UNION SELECT instance_id FROM catalog.instance_subject WHERE authority_id = ${id})
+           AND i.id NOT IN (SELECT repository.hidden_instances())
          ORDER BY id DESC LIMIT ${PAGE_SIZE + 1} OFFSET ${(page - 1) * PAGE_SIZE}`);
       return { page, records: rows.slice(0, PAGE_SIZE), more: rows.length > PAGE_SIZE };
     });
@@ -239,7 +241,7 @@ export class Authorities {
              e.note, e.scope_note AS "scopeNote", e.updated_at::text AS "updatedAt",
              (SELECT coalesce(p.external_id, '') FROM iam.person p WHERE (p.tenant_id, p.id) = (a.tenant_id, a.person_id)) AS "personCode"
         FROM catalog.authority a LEFT JOIN catalog.authority_ext e ON (e.tenant_id, e.authority_id) = (a.tenant_id, a.id)
-       WHERE a.id = ${id}`);
+       WHERE a.id = ${id} AND a.id NOT IN (SELECT repository.hidden_headings())`);
     if (!row) throw new NotFoundException();
     return row;
   }

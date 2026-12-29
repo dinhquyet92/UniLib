@@ -18,7 +18,7 @@ export type ItemStatus = 'included' | 'invalid' | 'excluded';
 interface Assessed {
   readonly id: string;
   readonly status: ItemStatus;
-  /** Mã lý do: missing_title, missing_year, missing_author, missing_language, not_public, in_review, closed. */
+  /** Mã lý do: missing_title, missing_year, missing_author, missing_language, not_public, in_review, closed, restricted. */
   readonly problems: readonly string[];
   readonly sendable: readonly string[];
   readonly record: PackageRecord;

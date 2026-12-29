@@ -1,36 +1,21 @@
 import type { Tx } from '../../../database/database.js';
-import { loadObjects } from '../access-facts.js';
-import { ANONYMOUS, decide } from '../decide.js';
-import { today } from '../online-access.js';
+import { sql } from '../../../database/sql.js';
+
+export { isRestricted } from '../policies.js';
 
 /**
- * Vì sao một tài liệu số chưa được đưa ra ngoài. `closed`: có chính sách đóng. `no_policy`: không có chính sách nào, cũng là đóng: chọn
- * "Đóng" lúc tải tệp mới lên thì hệ thống không ghi dòng nào, nên không phân biệt được với chưa đặt quyền đọc.
+ * Đóng quyền đọc mọi tài liệu số của một biểu ghi, trong giao dịch đang mở của bên đặt hạn chế công bố (modules/repository).
+ * Bỏ luôn quyền đọc thử và đóng phiên đang đọc. Trả về số tài liệu vừa đóng. Không giới hạn nào ở đây tự mở lại.
  */
-export type SealReason = 'closed' | 'no_policy' | 'no_file' | 'embargo' | 'licence' | 'withdrawn';
-export interface SealedObject {
-  readonly objectId: string;
-  readonly instanceId: string;
-  /** null: không có dấu hiệu hạn chế nào. Không có nghĩa là ai cũng đọc được. */
-  readonly reason: SealReason | null;
-}
-
-/**
- * Dấu hiệu hạn chế đang có của mọi tài liệu số thuộc các biểu ghi này, cho việc gửi dữ liệu ra ngoài trường
- * (docs/dac-ta/phap-ly-vn.md, mục 3.8). Embargo và giấy phép hỏi decide(), không lặp lại luật.
- */
-export async function sealsOf(tx: Tx, instanceIds: readonly string[]): Promise<SealedObject[]> {
-  if (!instanceIds.length) return [];
-  const context = { today: today(), onsite: false, pagesPerHour: 1 };
-  return (await loadObjects(tx, { instanceIds }, null)).map((object) => {
-    const { reason } = decide(ANONYMOUS, 'read', object, context);
-    const seal: SealReason | null = object.level === 'closed' ? 'closed'
-      : reason === 'withdrawn' ? 'withdrawn'
-      : object.level === null ? 'no_policy'
-      : !object.hasFile ? 'no_file'
-      : reason === 'embargo' ? 'embargo'
-      : reason === 'licence_expired' || reason === 'licence_not_started' ? 'licence'
-      : null;
-    return { objectId: object.id, instanceId: object.instanceId, reason: seal };
-  });
+export async function closeReading(tx: Tx, instanceId: string): Promise<number> {
+  await tx.query(sql`SELECT 1 FROM repository.digital_object WHERE instance_id = ${instanceId} ORDER BY id FOR UPDATE`);
+  const closed = await tx.query(sql`
+    UPDATE access.policy SET level = 'closed', version = version + 1
+     WHERE level <> 'closed' AND digital_object_id IN (SELECT id FROM repository.digital_object WHERE instance_id = ${instanceId})
+    RETURNING digital_object_id`);
+  await tx.query(sql`DELETE FROM access.review_grant WHERE instance_id = ${instanceId}`);
+  await tx.query(sql`
+    UPDATE access.read_session SET closed_at = now()
+     WHERE closed_at IS NULL AND digital_object_id IN (SELECT id FROM repository.digital_object WHERE instance_id = ${instanceId})`);
+  return closed.length;
 }

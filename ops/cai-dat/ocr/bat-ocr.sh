@@ -98,6 +98,7 @@ cai() {
   run setfacl -R -d -m "u:$USER_OCR:rX" "$SECRETS"
 
   say "5. /etc/unilib/worker.env"
+  run install -d -o "$USER_OCR" -g "$USER_OCR" -m 700 "/var/lib/$USER_OCR/xuat"   # BULK_DIR
   run mkdir -p /etc/unilib
   if [ "$THU" = 1 ]; then say "  [thử] ghi /etc/unilib/worker.env từ worker.env.mau"; else
     sed -e "s#@SECRETS_DIR@#$SECRETS#g" -e "s#@DATABASE_TLS@#${DATABASE_TLS:-verify}#" -e "s#@FILE_PROCESSOR_IMAGE@#$ANH#" -e "s#@OCR_CPUS@#$CPU#" \
