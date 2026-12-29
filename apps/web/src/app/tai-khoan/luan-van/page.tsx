@@ -20,9 +20,10 @@ export default async function Theses() {
   if (!user || !token) redirect('/api/auth/login?ve=/tai-khoan/luan-van');
   if (user.kind !== 'member') redirect('/tai-khoan');
   const host = await currentHost();
-  const [{ submissions, reviewing }, targets] = await Promise.all([
+  const [{ submissions, reviewing }, targets, { askStateSecret }] = await Promise.all([
     callApi<{ submissions: SubmissionSummary[]; reviewing: SubmissionSummary[] }>(host, '/v1/submissions/mine', { token }),
     callApi<{ id: string; label: string }[]>(host, '/v1/submissions/targets', { token }),
+    callApi<{ askStateSecret: boolean }>(host, '/v1/submissions/start', { token }),
   ]);
   const waiting = reviewing.filter(({ state }) => state === 'advisor_review').length;
   return (
@@ -44,7 +45,7 @@ export default async function Theses() {
         <h2>{t.submitNew}</h2>
         {targets.length === 0
           ? <p className="muted">{t.notOpen}</p>
-          : <NewSubmission targets={targets} lang={lang} />}
+          : <NewSubmission targets={targets} askSecret={askStateSecret} lang={lang} />}
       </section>
     </main>
   );

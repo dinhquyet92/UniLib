@@ -1,5 +1,6 @@
 // Nộp và duyệt luận văn (docs/13): kiểu dữ liệu và lời thường cho trạng thái. Dùng ở cả máy chủ lẫn trình duyệt.
 import type { PolicySettings } from './online';
+import type { PeriodView, SubmissionRestriction } from './restrictions';
 
 export type SubmissionState =
   | 'draft' | 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
@@ -47,6 +48,9 @@ export interface SubmissionView {
   readonly files: { readonly objectId: string; readonly label: string; readonly versions: { readonly version: number; readonly pages: number | null; readonly size: number; readonly hasText: boolean | null; readonly createdAt: string }[] }[];
   readonly events: { readonly at: string; readonly by: string; readonly from: SubmissionState; readonly to: SubmissionState; readonly note: string | null }[];
   readonly access: { readonly settings: PolicySettings | null } | null;
+  readonly restriction: SubmissionRestriction | null;
+  /** null khi trường chưa bật tính năng tuân thủ luận văn. */
+  readonly period: PeriodView | null;
   readonly can: { readonly decide: boolean; readonly publish: boolean };
   readonly limits: { readonly today: string };
 }
@@ -58,5 +62,6 @@ export interface SubmissionSummary {
   readonly submitter: string;
   readonly updatedAt: string;
   readonly submittedAt: string | null;
+  readonly restricted: boolean;
 }
 

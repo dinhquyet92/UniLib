@@ -32,6 +32,24 @@ export interface Upload {
   readonly problem: string | null;
   readonly cancellable: boolean;
 }
+export interface SubmissionRestriction {
+  readonly id: string;
+  readonly kind: 'fulltext' | 'hidden';
+  readonly state: 'proposed' | 'confirmed' | 'active' | 'declined' | 'cancelled' | 'lifted';
+  readonly basis: string | null;
+  readonly documentRef: string | null;
+  readonly reviewOn: string | null;
+  readonly note: string | null;
+}
+/** Bộ đếm thời gian công khai toàn văn (docs/dac-ta/phap-ly-vn.md mục 3.6). */
+export interface PeriodView {
+  readonly status: 'not_counted' | 'counting' | 'met' | 'not_applicable';
+  readonly reason: 'met' | 'counting' | 'degree' | 'before_rule' | 'missing_notice' | 'not_published' | 'restricted' | 'guest_blocked' | 'waiting';
+  readonly openedAt: string | null;
+  readonly dueAt: string | null;
+  readonly daysLeft: number | null;
+  readonly metAt: string | null;
+}
 export interface SubmissionView {
   readonly id: string;
   readonly version: number;
@@ -49,7 +67,13 @@ export interface SubmissionView {
   readonly files: { readonly objectId: string; readonly label: string; readonly versions: { readonly version: number; readonly pages: number | null; readonly size: number; readonly hasText: boolean | null; readonly createdAt: string }[] }[];
   readonly uploads: Upload[];
   readonly events: { readonly at: string; readonly by: string; readonly from: SubmissionState; readonly to: SubmissionState; readonly note: string | null }[];
-  readonly can: { readonly edit: boolean; readonly submit: boolean; readonly advise: boolean };
+  readonly restriction: SubmissionRestriction | null;
+  /** null khi trường chưa bật tính năng, hoặc với giảng viên hướng dẫn. */
+  readonly period: PeriodView | null;
+  readonly can: {
+    readonly edit: boolean; readonly submit: boolean; readonly advise: boolean;
+    readonly proposeRestriction: boolean; readonly cancelRestriction: boolean; readonly confirmRestriction: boolean;
+  };
   readonly limits: { readonly maxBytes: number; readonly partBytes: number };
 }
 export interface SubmissionSummary {
