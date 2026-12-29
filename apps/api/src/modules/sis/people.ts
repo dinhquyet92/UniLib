@@ -1,3 +1,4 @@
+import { erasedValues } from '../privacy/public/erased.js';
 import { Injectable } from '@nestjs/common';
 import type { Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
@@ -86,6 +87,7 @@ export class PeopleSync {
     const emails = new Map((await tx.query<{ email: string; code: string | null }>(sql`
       SELECT email, external_id AS code FROM iam.person WHERE email = ANY (${[...byCode.values()].flat().flatMap(({ email }) => email ?? [])}::text[])`))
       .map(({ email, code }) => [email, code]));
+    const erased = await erasedValues(tx, 'code', codes);
     const ranges = new Map<string, Range[]>();
     const touched = [...[...known.values()].map(({ id }) => id), ...absent.map(({ id }) => id)];
     for (const range of await tx.query<Range & Record<string, unknown>>(sql`
@@ -100,7 +102,7 @@ export class PeopleSync {
     for (const [code, records] of byCode) {
       outcome.set(code, feed.broken.has(code)
         ? { status: 'skip', warnings: ['Người này còn dòng khác bị lỗi; sửa dòng đó rồi nhập lại'] }
-        : this.person(code, records, { known: known.get(code), ranges, emails, today, writes, stopped }));
+        : this.person(code, records, { known: known.get(code), ranges, emails, today, writes, stopped, erased }));
     }
     for (const { id, code, name, status } of absent) {
       if (status === 'active') stopped.push(`${code} ${name}`);
@@ -133,10 +135,12 @@ export class PeopleSync {
     };
   }
 
-  private person(code: string, records: readonly PersonFeed[], { known, ranges, emails, today, writes, stopped }: {
-    known: Known | undefined; ranges: Map<string, Range[]>; emails: Map<string, string | null>; today: string; writes: Writes; stopped: string[];
+  private person(code: string, records: readonly PersonFeed[], { known, ranges, emails, today, writes, stopped, erased }: {
+    known: Known | undefined; ranges: Map<string, Range[]>; emails: Map<string, string | null>; today: string; writes: Writes; stopped: string[]; erased: Set<string>;
   }): { status: LineStatus; warnings: string[] } {
     const warnings: string[] = [];
+    // Người đã yêu cầu xoá dữ liệu: không tạo lại hồ sơ cho tới khi người phụ trách dữ liệu cá nhân gỡ dấu (docs/dac-ta/phap-ly-vn.md, mục 3.3).
+    if (erased.has(code)) return { status: 'skip', warnings: ['Người này đã yêu cầu xoá dữ liệu cá nhân; không tạo lại hồ sơ'] };
     // Còn một tư cách đang hoạt động thì người đó còn hoạt động: tốt nghiệp đại học rồi học tiếp cao học.
     const status = (['active', 'suspended', 'departed'] as const).find((one) => records.some((r) => r.status === one))!;
     if (!known && status === 'departed') return { status: 'skip', warnings: ['Đã nghỉ và chưa có hồ sơ; không tạo'] };

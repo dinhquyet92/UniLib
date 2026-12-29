@@ -40,6 +40,24 @@ export interface PersonalDataSourceDef {
   readonly export: (tx: Tx, personId: string) => Promise<Readonly<Record<string, readonly Row[]>>>;
   /** Việc còn nghĩa vụ. Bỏ qua nếu nguồn không có nghĩa vụ nào. */
   readonly holds?: (tx: Tx, personId: string) => Promise<readonly Hold[]>;
+  /**
+   * Xoá hay ẩn danh dữ liệu của MỘT người theo mục 3.3. Phải chạy lại nhiều lần vẫn cùng kết quả, trong giao dịch đang có,
+   * và không đụng `iam.person` (module privacy lo). Không xoá dòng của người khác.
+   * - 'optional': chỉ phần bạn đọc tự chọn dùng và không cần cho nghĩa vụ nào (ghi chú, thông báo, lịch sử đọc...). Chạy cả khi còn nghĩa vụ.
+   * - 'full': người đã rời trường và hết nghĩa vụ: thêm mọi phần còn lại mà bảng ở mục 3.3 cho phép xoá hay bỏ liên kết.
+   * Dữ liệu phải giữ (sổ phí, chứng từ thanh toán, luận văn đã công bố...) thì giữ nguyên và tính vào `kept`.
+   */
+  readonly erase?: (tx: Tx, personId: string, scope: EraseScope) => Promise<EraseResult>;
+}
+
+export type EraseScope = 'optional' | 'full';
+export interface EraseResult {
+  /** Dòng xoá hẳn. */
+  readonly deleted: number;
+  /** Dòng còn nhưng không còn liên kết tới người. */
+  readonly anonymised: number;
+  /** Dòng của người này còn lại vì phải giữ. */
+  readonly kept: number;
 }
 
 export class PersonalData {

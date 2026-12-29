@@ -1,3 +1,4 @@
+import { erasedValues } from '../privacy/public/erased.js';
 import { createHash } from 'node:crypto';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { Principal } from '../../auth/public.js';
@@ -198,6 +199,7 @@ export class CourseSync {
     const people = new Map((await tx.query<{ id: string; code: string; name: string; status: string }>(sql`
       SELECT id, external_id AS code, full_name AS name, status FROM iam.person
        WHERE external_id = ANY (${[...new Set(records.map((r) => r.personCode))]}::text[])`)).map((row) => [row.code, row]));
+    const erased = await erasedValues(tx, 'code', [...new Set(records.map((r) => r.personCode))]);
     const emailOwners = new Map((await tx.query<{ email: string; code: string | null }>(sql`
       SELECT email, external_id AS code FROM iam.person WHERE email = ANY (${records.flatMap((r) => r.email ?? [])}::text[])`))
       .map((row) => [row.email, row.code]));
@@ -217,6 +219,9 @@ export class CourseSync {
       if (!sections.has(r.sectionCode)) {
         return { line: line.line, status: 'error', label, warnings: line.warnings,
           errors: [`Chưa có lớp ${r.sectionCode}. Hãy nhập tệp học phần và lớp học phần trước.`] };
+      }
+      if (erased.has(r.personCode)) {
+        return { line: line.line, status: 'skip', label, errors: [], warnings: [...line.warnings, 'Người này đã yêu cầu xoá dữ liệu cá nhân; không tạo lại hồ sơ'] };
       }
       const key = `${r.sectionCode}|${r.personCode}|${r.role}`;
       if (wanted.has(key)) return { line: line.line, status: 'skip', label, errors: [], warnings: line.warnings };
