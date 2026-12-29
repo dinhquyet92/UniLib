@@ -4,6 +4,7 @@ import { currentHost } from '../../lib/auth';
 import { KINDS } from '../../lib/cataloging';
 import { Table } from '../thong-ke/table';
 import { type Maybe, month, number, small } from '../thong-ke/types';
+import { CounterFiles } from './counter-files';
 import { day, type Group, GROUPS, METRICS, monthsBefore, thisMonth, type UsageReport } from './types';
 
 /** Phần nội dung, tải sau khung trang nên trang có trạng thái đang tải mà vẫn chuyển hướng đăng nhập đúng mã. */
@@ -19,9 +20,12 @@ export async function Report({ months, group, token, retry }: { months: number; 
   if (!data.enabled) return <Notice>Tính năng Thống kê đang tắt. Quản trị trường bật ở mục Tính năng. Lượt dùng vẫn được đếm trong lúc tắt.</Notice>;
   if (data.totals.totalInvestigations === 0) {
     return (
-      <EmptyState title={data.since ? `Chưa có số liệu từ ngày ${day(data.since)}` : 'Chưa có số liệu'}>
-        Số liệu được gom mỗi giờ một lần. Có người xem hay tải tài liệu thì khoảng một giờ sau sẽ thấy ở đây.
-      </EmptyState>
+      <>
+        <EmptyState title={data.since ? `Chưa có số liệu từ ngày ${day(data.since)}` : 'Chưa có số liệu'}>
+          Số liệu được gom mỗi giờ một lần. Có người xem hay tải tài liệu thì khoảng một giờ sau sẽ thấy ở đây.
+        </EmptyState>
+        <CounterFiles thisMonth={to} />
+      </>
     );
   }
   return <Filled data={data} />;
@@ -65,6 +69,8 @@ function Filled({ data }: { data: UsageReport }) {
           }))} />
         )}
       </section>
+
+      <CounterFiles thisMonth={data.to} />
 
       <p className="hint">
         {data.since && `Đếm từ ngày ${day(data.since)}. `}
