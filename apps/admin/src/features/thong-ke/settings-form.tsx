@@ -7,7 +7,7 @@ import type { Settings } from './types';
 
 const FIELDS: [keyof Settings, string][] = [
   ['textbookPer1000', 'Bản giáo trình trên 1.000 người học'],
-  ['requiredPer1000', 'Bản tài liệu bắt buộc trên 1.000 người học'],
+  ['requiredPer1000', 'Bản tài liệu bắt buộc, tham khảo trên 1.000 người học'],
   ['coveragePercent', 'Tỷ lệ đầu tài liệu đủ bản để học phần đạt (%)'],
   ['unusedMonths', 'Số tháng không dùng thì coi là không ai đọc'],
 ];

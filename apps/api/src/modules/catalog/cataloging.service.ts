@@ -175,6 +175,11 @@ export class CatalogingService {
     });
   }
 
+  /** Bản MARC hiện tại của đúng các biểu ghi này, cho gói gửi ra ngoài (public/marc.ts). Người gọi tự xét biểu ghi nào được đưa ra. */
+  async marcMany(tx: Tx, ids: readonly string[]): Promise<Map<string, MarcRecord>> {
+    return new Map((await this.loadMany(tx, ids)).map((record) => [record.id, current(record)]));
+  }
+
   subjects(q: string): Promise<string[]> {
     return this.db.transaction(async (tx) => {
       const { patterns } = await this.terms(tx, q);

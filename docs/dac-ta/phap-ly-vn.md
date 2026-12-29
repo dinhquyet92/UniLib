@@ -395,3 +395,19 @@ Mỗi pull request dưới khoảng 800 dòng, không tính bài thử; vượt 
 **Chưa làm:** bảng `retention_rule` và màn hình sửa hạn lưu (các việc nền vẫn dùng số ngày viết cứng 90 và 30), việc nền tạo yêu cầu xoá cho người rời trường quá 12 tháng, thư nhắc mốc 24/48/66 giờ và thư hoàn tất cho người yêu cầu, màn hình sổ sự cố ở ứng dụng thủ thư, chạy lại yêu cầu xoá sau khi khôi phục sao lưu (lệnh vận hành), khoá nút Xoá khi chưa khai hạn lưu sổ phí, bài thử riêng cho phần chặn sinh lại trong nhập lớp (`course/sync.ts`); E5 (báo cáo theo thông tư, gói gửi Thư viện Quốc gia, mẫu hồ sơ); phê duyệt của pháp chế (mục 10), nhất là câu chữ bốn mục đồng ý, mô tả `keep` của từng nguồn và căn cứ `basis`; nối nhà cung cấp kiểm trùng lặp; gửi tự động tới Thư viện Quốc gia hoặc cổng bảo vệ dữ liệu; in có đóng dấu; mức "đọc mở, không tải"; xác nhận người đủ điều kiện dùng bản dễ tiếp cận; đối chiếu lượt dùng học liệu sau khi đợt B có đếm lượt tải. Chưa thử bằng trình duyệt thật (tải ZIP, axe) và chưa thử `STEP_UP=on`.
 
 **Lựa chọn của E4 chờ pháp chế xác nhận:** (1) đề tài đã che nhan đề thì người duyệt khoa không xem được, người giữ vai trò `repository_restricted` duyệt thay để bản nộp không kẹt; (2) người nộp không xem kết quả trùng lặp của mình, cả trên màn hình lẫn trong bản xuất dữ liệu cá nhân. Hai điểm này đang là mặc định, đổi được sau khi có ý kiến.
+
+**Đã làm (E5, 2026-12-29):** cờ `compliance_reports` (mặc định tắt, tắt thì 404), vai trò `compliance_reporter`.
+
+- Lược đồ `92-compliance.sql`, migration 0035: `standard`, `facility`, `internal_collection`, `report`, `delivery`, `delivery_item`, `thesis_deposit`. Báo cáo đã chốt chỉ thêm, CSDL tự kiểm SHA-256.
+- Báo cáo: 10 chỉ số và báo cáo năm; trạng thái *Đạt, Chưa đạt, Chưa kết luận* (ngưỡng chưa ai đối chiếu), *Chưa có số liệu*. Còn một cơ sở chưa nhập thì cả trường là chưa có số liệu. Sửa ngưỡng là mất xác nhận cũ. Chốt lại phải nêu lý do. `.xlsx` tự ghi, không thêm thư viện; trang in A4.
+- Gói gửi Thư viện Quốc gia: `marc21.xml`, `marc21.mrc`, `danh-sach.csv`, `manifest.json`. Loại cả biểu ghi khi đang ẩn, đã gỡ, đang duyệt, hoặc có **bất kỳ** tệp nào đang `closed` hay chưa đặt quyền đọc (chọn "Đóng" lúc tải tệp lên không ghi dòng nào, nên hai trường hợp không phân biệt được). Xét lại ở mỗi lần tải và lúc ghi nhận đã gửi. Đợt đã gửi chỉ tải lại được khi dựng ra đúng gói cũ.
+- Toàn văn: chọn từng cuốn kèm căn cứ; không cho chọn khi cuốn đó còn tệp nào bị embargo hay hết giấy phép. Worker chép ra `BULK_DIR` và băm lại; không nằm trong ZIP, không gửi đi đâu.
+- Nộp luận án: ba tình trạng, chỉ ghi nhận. Mẫu hồ sơ ở [đánh giá tác động](../mau/danh-gia-tac-dong.md) và [cấp độ](../mau/ho-so-cap-do.md); bảng kê tự động ở màn hình *Bảng kê hồ sơ dữ liệu*.
+- Báo cáo kiểm định ([analytics](analytics.md)) xét thêm số bản của tài liệu tham khảo, không đổi kết luận của học phần.
+
+**Quyết định đã đặt (E5):** module `compliance` chỉ **đọc** bảng của module khác, mỗi câu lệnh một schema, như ngoại lệ của `analytics`. Người học của năm là số sinh viên khác nhau có tên trong lớp của năm đó, chưa quy đổi. Chỉ số bản sách và diện tích kho tính theo số bản lúc xem, kể cả khi xem năm cũ.
+
+**Chưa làm (E5):**
+
+- **Chưa xác minh:** ngưỡng TT 14/2023 và hiệu lực cuối 2026; ngày áp dụng và nghĩa "lượt hợp lệ" của TT 83/2026 tiêu chí 3.3; cách quy đổi tài liệu số ra bản, người học quy đổi; mẫu báo cáo năm; định dạng, kênh gửi của Thư viện Quốc gia; mốc 100.000 và 10.000 của NĐ 331; Mẫu 10 của NĐ 356.
+- OAI-PMH theo set riêng cho Thư viện Quốc gia, nhắc cập nhật hồ sơ 6 tháng, tự xoá thư mục toàn văn sau khi gửi (người vận hành xoá tay).

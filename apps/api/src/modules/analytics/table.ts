@@ -1,7 +1,7 @@
 export type Cell = string | number | null;
 
 /** Excel coi ô bắt đầu bằng =, +, -, @ là công thức. */
-const safe = (value: Cell): string => {
+export const safe = (value: Cell): string => {
   const text = value === null ? '' : String(value);
   return typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
 };

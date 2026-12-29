@@ -44,7 +44,8 @@ beforeAll(async () => {
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
 });
-beforeEach(() => admin.query('DELETE FROM discovery.search_log'));
+// Chỉ xoá nhật ký của hai trường thử này: các tệp thử khác dùng chung CSDL và chạy song song.
+beforeEach(() => admin.query('DELETE FROM discovery.search_log WHERE tenant_id = ANY($1)', [[a.id, b.id]]));
 afterAll(async () => {
   await app?.close();
   await Promise.all([idp?.stop(), admin?.end()]);

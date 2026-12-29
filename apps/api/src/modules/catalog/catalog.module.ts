@@ -11,6 +11,7 @@ import { Authorities } from './authority/authority.service.js';
 import { AuthorityMerges } from './authority/merge.service.js';
 import { CatalogReader } from './catalog-reader.js';
 import { BulkEditCatalog } from './public/bulk-edit.js';
+import { CatalogMarc } from './public/marc.js';
 import { CatalogingController } from './cataloging.controller.js';
 import { CatalogingService } from './cataloging.service.js';
 import { type CitationSource, cite } from './citation.js';
@@ -119,13 +120,13 @@ class HandleController {
   imports: [AccessModule, CirculationModule, UsageModule],
   controllers: [InstanceController, HandleController, CatalogingController, CollectionsController, SheetImportController, AuthorityController],
   providers: [
-    BulkEditCatalog, CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient, Authorities, AuthorityMerges,
+    BulkEditCatalog, CatalogMarc, CatalogReader, CatalogingService, Collections, ItemEditor, MarcImporter, SheetImporter, SruClient, Authorities, AuthorityMerges,
     { provide: PublicRecords, inject: [Database], useFactory: (db: Database) => new PublicRecords(db) },
     { provide: Handles, inject: [Database], useFactory: (db: Database) => new Handles(db) },
     declareWebhookEvent('vn.edu.unilib.instance.published.v1', 'Công bố biểu ghi'),
     declareWebhookEvent('vn.edu.unilib.instance.updated.v1', 'Sửa biểu ghi đang công khai'),
     declareWebhookEvent('vn.edu.unilib.instance.withdrawn.v1', 'Gỡ biểu ghi'),
   ],
-  exports: [BulkEditCatalog, CatalogReader, Handles, PublicRecords],
+  exports: [BulkEditCatalog, CatalogMarc, CatalogReader, Handles, PublicRecords],
 })
 export class CatalogModule {}

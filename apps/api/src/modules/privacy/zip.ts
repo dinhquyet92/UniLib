@@ -1,5 +1,8 @@
 import { crc32 } from 'node:zlib';
 
+/** 01/01/1980: ngày cố định, hợp lệ, để cùng nội dung luôn ra cùng một tệp. */
+const DATE = 0x0021;
+
 /** ZIP tối giản: không nén, tên tệp UTF-8. Đủ cho gói vài trăm KB, không thêm thư viện. */
 export function zip(files: readonly { readonly name: string; readonly data: Buffer }[]): Buffer {
   const locals: Buffer[] = [];
@@ -12,6 +15,7 @@ export function zip(files: readonly { readonly name: string; readonly data: Buff
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4); // bản tối thiểu để đọc
     local.writeUInt16LE(0x0800, 6); // tên UTF-8
+    local.writeUInt16LE(DATE, 12);
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(data.length, 22);
@@ -22,6 +26,7 @@ export function zip(files: readonly { readonly name: string; readonly data: Buff
     entry.writeUInt16LE(20, 4);
     entry.writeUInt16LE(20, 6);
     entry.writeUInt16LE(0x0800, 8);
+    entry.writeUInt16LE(DATE, 14);
     entry.writeUInt32LE(crc, 16);
     entry.writeUInt32LE(data.length, 20);
     entry.writeUInt32LE(data.length, 24);
