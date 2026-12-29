@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto';
 export default async function tapChi({ open, shot, staff, admin, adminPort, slug, sql, idp }) {
   const tenant = `(SELECT id FROM tenancy.tenant WHERE slug = '${slug}')`;
   const base = `http://${admin}:${adminPort}`;
-  sql(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES (${tenant}, 'TC-1', 'Vũ Tạp Chí')`);
-  sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) SELECT tenant_id, id, 'serials_clerk' FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TC-1'`);
+  sql(`INSERT INTO iam.person (tenant_id, external_id, full_name) VALUES (${tenant}, 'TCD-1', 'Vũ Tạp Chí')`);
+  sql(`INSERT INTO iam.role_grant (tenant_id, person_id, role) SELECT tenant_id, id, 'serials_clerk' FROM iam.person WHERE tenant_id = ${tenant} AND external_id = 'TCD-1'`);
   sql(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES (${tenant}, 'serials', true) ON CONFLICT (tenant_id, key) DO UPDATE SET enabled = true`);
   sql(`INSERT INTO acquisition.vendor (tenant_id, code, name) VALUES (${tenant}, 'TC-NCC', 'Nhà cung cấp tạp chí thử')`);
   const journal = randomUUID();
@@ -15,7 +15,7 @@ export default async function tapChi({ open, shot, staff, admin, adminPort, slug
   sql(`INSERT INTO catalog.identifier (tenant_id, instance_id, scheme, value) VALUES (${tenant}, '${journal}', 'issn', '12345679')`);
 
   const page = await open();
-  idp.user = { sub: randomUUID(), code: 'TC-1', amr: ['totp'] };
+  idp.user = { sub: randomUUID(), code: 'TCD-1', amr: ['totp'] };
   await page.goto(`${base}/api/auth/login?ve=/tap-chi`);
   await page.waitForURL(/\/tap-chi$/);
   await page.getByRole('heading', { name: 'Chưa có đăng ký tạp chí nào' }).waitFor();
