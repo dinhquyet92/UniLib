@@ -97,8 +97,9 @@ Dưới `/v1/analytics`, vai trò `analyst`. Cờ tắt: `GET` tổng quan và k
 
 **Đã làm:** mục 1 đến 7. Bài thử ở `apps/api/test/analytics.test.ts`, `docs/database/verify/80-analytics.sql`, `apps/admin/test/tinh-nang/thong-ke.mjs`.
 
+**Làm tiếp ở nơi khác:** đếm lượt tải tệp và lượt xem trang biểu ghi, lọc robot, báo cáo IR/TR/PR/DR và SUSHI ở [bao-quan-thong-ke](bao-quan-thong-ke.md#33-ghi-lượt-dùng-không-làm-chậm-đường-đọc). Báo cáo IR của mục 6 giữ nguyên cách tính cũ.
+
 **Chưa làm:**
-- Đếm lượt tải tệp và lượt xem trang biểu ghi: cần một lời gọi trong module `access` và `catalog` (ngoài vùng của T10).
 - Chia độ phủ theo chương trình đào tạo, diện tích và chỗ ngồi: chưa có dữ liệu.
 - Màn hình học liệu dùng chung ngưỡng đã cấu hình.
 

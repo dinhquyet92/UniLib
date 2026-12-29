@@ -14,6 +14,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 import type {} from '../../api/test/global-setup.js'; // kiểu của inject()
 import { createApp } from '../../api/src/app.js';
 import { ReadSessions } from '../../api/src/modules/access/public.js';
+import { UsageSink } from '../../api/src/modules/analytics/public/usage.js';
 import { Ingestion, Uploads } from '../../api/src/modules/repository/public.js';
 import { TenantContext } from '../../api/src/tenancy/tenant-context.js';
 import { makePdf } from '../../api/test/pdf.mjs';
@@ -433,6 +434,40 @@ describe('Tệp mở ở tên miền kho, cho LMS', () => {
     expect([head.status, head.headers['content-length'], head.body.length]).toEqual([200, String(size), 0]);
     expect((await content(a, id, { range: 'bytes=0-0' }, 'HEAD')).status).toBe(206);
     expect((await content(a, id, {}, 'POST')).status).toBe(403); // chỉ GET và HEAD được miễn Origin
+  });
+
+  it('Đếm lượt tải: cả tệp là một request theo IP và trình duyệt của bạn đọc; HEAD, dải tiếp theo và bytes=0-0 của LMS thì không', async () => {
+    const sink = app.get(UsageSink, { strict: false });
+    const id = await document(a, { level: 'open' });
+    const agent = { 'user-agent': 'LMS-DSpace/1.0' };
+    await content(a, id, agent, 'HEAD');
+    await content(a, id, { ...agent, range: 'bytes=0-0' });
+    await content(a, id, { ...agent, range: 'bytes=500-' });
+    await content(a, id, agent);
+    await content(a, id, { ...agent, range: 'bytes=0-' });
+    await content(a, id, { ...agent, 'x-forwarded-for': '203.0.113.77' });
+    await content(a, id, { 'user-agent': 'Googlebot/2.1' });
+    await sink.flush();
+    const { rows } = await admin.query('SELECT kind, bot, subject_hash FROM analytics.usage_event WHERE digital_object_id = $1 ORDER BY at, id', [id]);
+    expect(rows.map((r) => [r.kind, r.bot])).toEqual([['request', false], ['request', false], ['request', false], ['request', true]]);
+    expect([rows[0].subject_hash.equals(rows[1].subject_hash), rows[0].subject_hash.equals(rows[2].subject_hash)]).toEqual([true, false]);
+  });
+
+  it('Đếm mở đọc và tải về bằng vé: mỗi việc một request của cùng người; xin dải để đọc thì không', async () => {
+    const who = await person(a);
+    const object = await document(a, { level: 'authenticated', download: true });
+    const reader = await read(a, object, who);
+    await reader.get('bytes=0-9');
+    await reader.get('bytes=10-19');
+    await app.get(UsageSink, { strict: false }).flush();
+    const count = () => admin.query('SELECT kind, subject_hash FROM analytics.usage_event WHERE digital_object_id = $1 ORDER BY at, id', [object]);
+    expect((await count()).rows).toHaveLength(1);
+    const download = await inSchool(a, () => app.get(ReadSessions).grant({ ticket: reader.ticket, device: reader.cookie.split('=')[1]!, purpose: 'download', bytes: 1 }));
+    expect(download.ok).toBe(true);
+    await app.get(UsageSink, { strict: false }).flush();
+    const { rows } = await count();
+    expect(rows.map((r) => r.kind)).toEqual(['request', 'request']);
+    expect(rows[0].subject_hash.equals(rows[1].subject_hash)).toBe(true);
   });
 
   it('x-robots-tag: noindex mọi nơi, trừ tệp mở phát thành công (Google Scholar cần lập chỉ mục PDF)', async () => {

@@ -1,0 +1,19 @@
+/* Đề nghị mua của bạn đọc (docs/dac-ta/serials-bo-sung.md, mục 4.3). Màu lấy từ biến của nhận diện trường. */
+.dn-form { display: grid; gap: 14px; max-width: 640px; margin: 24px 0 40px; }
+.dn-form h2, .dn-form h3, .dn-form p { margin: 0; }
+.dn-field > label { display: block; margin-bottom: 6px; font-weight: 600; }
+.dn-field input:not([type=checkbox]), .dn-field select, .dn-field textarea {
+  width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); font: inherit; color: inherit; box-sizing: border-box;
+}
+.dn-field textarea { display: block; resize: vertical; }
+.dn-field p { margin: 4px 0 0; }
+.dn-error { color: var(--bad-fg); font-weight: 600; }
+.dn-have { display: grid; gap: 8px; padding: 14px 18px; border-left: 4px solid var(--accent); background: var(--warn-bg); }
+.dn-have ul { margin: 0; padding-left: 20px; }
+.dn-check { display: flex; gap: 10px; align-items: center; }
+.dn-list { margin: 0; padding: 0; list-style: none; }
+.dn-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 12px 0; border-top: 1px solid var(--line); }
+.dn-list li > div { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.dn-list li > div > * { display: block; }
+.dn-note { white-space: pre-line; }
+.dn-form button, .dn-list button { min-height: 46px; padding: 6px 18px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; justify-self: start; }
