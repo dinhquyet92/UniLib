@@ -50,9 +50,6 @@ export interface PreviewRow {
   readonly changes: Record<string, { from: unknown; to: unknown }>;
 }
 
-const EDIT = sql`
-  id, state, created_by AS "createdBy", selection, operations, instance_ids AS "instanceIds", snapshot, preview,
-  applied_by AS "appliedBy", undone_by AS "undoneBy", finished_at AS "finishedAt", created_at AS "createdAt"`;
 
 /** Một biên mục viên toàn trường (không bị khoá vào một cơ sở): sửa hàng loạt chạm biểu ghi của mọi cơ sở. */
 const mayBulkEdit = ({ roles }: Principal) => roles.some(({ role, libraryId }) => role === 'cataloger' && libraryId === null);
@@ -74,14 +71,16 @@ export class BulkEdits {
     @Inject(BulkEditCatalog) private readonly catalog: BulkEditCatalog,
   ) {}
 
-  async options() {
+  async options(user: Principal) {
+    this.wide(user);
     if (!(await this.features.isOn(FEATURE))) return { enabled: false };
     return this.db.transaction(async (tx) => ({
       enabled: true, operations: CATALOGUE, kindMoves: KIND_MOVES, collections: await this.catalog.collections(tx), limits: LIMITS,
     }));
   }
 
-  async list() {
+  async list(user: Principal) {
+    this.wide(user);
     if (!(await this.features.isOn(FEATURE))) return { enabled: false, edits: [] };
     const edits = await this.db.transaction((tx) => tx.query(sql`
       SELECT e.id, e.state, e.operations, e.preview, e.created_at AS "createdAt", e.finished_at AS "finishedAt",
@@ -183,10 +182,12 @@ export class BulkEdits {
         UPDATE preservation.bulk_edit SET state = 'applying', applied_by = ${by}, applied_at = now()
          WHERE id = ${id} AND state = 'previewed' RETURNING 1`);
       if (!moved) throw refuse('state', 'Lượt này vừa được người khác áp dụng');
-      await tx.query(sql`
+      // Biểu ghi đã bị xoá từ lúc xem trước thì không còn gì để sửa: bỏ qua, ghi số đó vào audit.
+      const queued = await tx.query(sql`
         INSERT INTO preservation.bulk_change (bulk_edit_id, instance_id, seen_at)
-        SELECT ${id}, key::uuid, value::timestamptz FROM jsonb_each_text(${JSON.stringify(edit.snapshot)}::jsonb)`);
-      await audit(tx, by, 'bulk.edit.queued', `bulk-edits/${id}`, { records: changed, operations: edit.operations });
+        SELECT ${id}, s.key::uuid, s.value::timestamptz FROM jsonb_each_text(${JSON.stringify(edit.snapshot)}::jsonb) s
+          JOIN catalog.instance i ON i.id = s.key::uuid RETURNING 1`);
+      await audit(tx, by, 'bulk.edit.queued', `bulk-edits/${id}`, { records: queued.length, deleted: changed - queued.length, operations: edit.operations });
       return this.view(tx, id);
     });
   }
@@ -208,7 +209,8 @@ export class BulkEdits {
     });
   }
 
-  async get(id: string) {
+  async get(user: Principal, id: string) {
+    this.wide(user);
     return this.db.transaction(async (tx) => {
       await this.load(tx, id);
       return this.view(tx, id);
@@ -220,7 +222,8 @@ export class BulkEdits {
   work(): Promise<number> {
     return this.db.transaction(async (tx) => {
       const [edit] = await tx.query<EditRow>(sql`
-        SELECT ${EDIT} FROM preservation.bulk_edit WHERE state IN ('applying','undoing')
+        SELECT id, state, created_by AS "createdBy", selection, operations, instance_ids AS "instanceIds", snapshot, preview,
+               applied_by AS "appliedBy", undone_by AS "undoneBy", finished_at AS "finishedAt", created_at AS "createdAt" FROM preservation.bulk_edit WHERE state IN ('applying','undoing')
          ORDER BY created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`);
       if (!edit) return 0;
       const undoing = edit.state === 'undoing';
@@ -335,13 +338,18 @@ export class BulkEdits {
     return { ids, unmatched: [], selection: { by: 'filter', q, status } };
   }
 
-  private async allowed(user: Principal) {
+  private wide(user: Principal) {
     if (!mayBulkEdit(user)) throw new ForbiddenException({ code: 'library_wide_only', message: 'Chỉ biên mục viên toàn trường mới sửa hàng loạt' });
+  }
+
+  private async allowed(user: Principal) {
+    this.wide(user);
     if (!(await this.features.isOn(FEATURE))) throw refuse('feature_off', 'Tính năng sửa metadata hàng loạt đang tắt. Quản trị trường bật ở mục Tính năng.');
   }
 
   private async load(tx: Tx, id: string): Promise<EditRow> {
-    const [edit] = await tx.query<EditRow>(sql`SELECT ${EDIT} FROM preservation.bulk_edit WHERE id = ${id}`);
+    const [edit] = await tx.query<EditRow>(sql`SELECT id, state, created_by AS "createdBy", selection, operations, instance_ids AS "instanceIds", snapshot, preview,
+               applied_by AS "appliedBy", undone_by AS "undoneBy", finished_at AS "finishedAt", created_at AS "createdAt" FROM preservation.bulk_edit WHERE id = ${id}`);
     if (!edit) throw new NotFoundException();
     return edit;
   }

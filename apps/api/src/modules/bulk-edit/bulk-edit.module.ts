@@ -13,14 +13,14 @@ class BulkEditController {
   constructor(@Inject(BulkEdits) private readonly edits: BulkEdits) {}
 
   @Get()
-  list() {
-    return this.edits.list();
+  list(@CurrentUser() user: Principal) {
+    return this.edits.list(user);
   }
 
   /** Danh mục thao tác, bộ sưu tập và giới hạn, để màn hình dựng biểu mẫu. */
   @Get('options')
-  options() {
-    return this.edits.options();
+  options(@CurrentUser() user: Principal) {
+    return this.edits.options(user);
   }
 
   @Post()
@@ -29,8 +29,8 @@ class BulkEditController {
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.edits.get(id);
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
+    return this.edits.get(user, id);
   }
 
   @Post(':id/preview')
