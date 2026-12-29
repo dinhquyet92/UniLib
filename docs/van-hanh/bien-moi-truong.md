@@ -34,6 +34,7 @@ Mỗi biến một dòng. "Dịch vụ" là ứng dụng có đọc biến đó 
 | `OFFLINE_RESET_WAIT_HOURS` | api, worker | (không) | Mất máy chính: chờ chừng này giờ thì mọi máy cũ bị thu hồi. |
 | `OPENSEARCH_URL` | api, worker; cổng ops (mọi dịch vụ) | `null` | Không đặt: tìm kiếm chạy ở chế độ đơn giản trên PostgreSQL. |
 | `OPS_ALLOW_LOOPBACK` | cổng ops (mọi dịch vụ) | `` | Danh sách tên biến (cách nhau dấu phẩy) được phép trỏ về máy này, cho tiến trình cùng pod. Dùng với @unilib/ops. |
+| `OPS_BIND` | cổng ops (mọi dịch vụ) | `0.0.0.0` | Địa chỉ cổng ops lắng nghe. Mặc định 0.0.0.0 (trong container); đặt 127.0.0.1 khi chạy thẳng trên máy ảo. |
 | `OPS_FILE_VARS` | cổng ops (mọi dịch vụ) | `` | Danh sách tên biến bí mật bổ sung có thể đặt qua <TÊN>_FILE (ngoài danh sách mặc định). |
 | `OPS_PORT` | cổng ops (mọi dịch vụ) | `9100` | Cổng của cổng ops (/healthz, /readyz, /metrics), chỉ mạng nội bộ. |
 | `OPS_SERVICE` | cổng ops (mọi dịch vụ) | (không) | Tên dịch vụ (api, worker, web, admin, media-gateway). Ảnh Docker đặt sẵn; có đặt thì @unilib/ops bật log JSON, cổng ops và kiểm cấu hình. |

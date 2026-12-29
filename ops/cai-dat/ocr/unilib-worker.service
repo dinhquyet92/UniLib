@@ -1,0 +1,24 @@
+# Dịch vụ người dùng (systemctl --user) của tài khoản unilib-ocr; bat-ocr.sh cài vào ~/.config/systemd/user/.
+# Chạy không root để Podman không cần quyền root: container OCR thoát ra ngoài cũng chỉ là tài khoản này.
+[Unit]
+Description=UniLib worker (xử lý tệp, OCR bằng Podman không root)
+After=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/unilib/worker.env
+WorkingDirectory=@DEST@/app
+ExecStart=@DEST@/node --import @unilib/ops/register --import @unilib/telemetry/register dist/worker.js
+Restart=always
+RestartSec=5
+# Worker không được làm chậm cổng bạn đọc: ít ưu tiên CPU hơn các dịch vụ khác, trần RAM riêng
+# (container OCR nằm ngoài giới hạn này, bị chặn bởi --memory và --cpus của chính nó).
+Nice=10
+CPUWeight=50
+MemoryMax=640M
+TasksMax=512
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

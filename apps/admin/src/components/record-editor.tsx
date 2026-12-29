@@ -4,23 +4,27 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
   type CatalogRecord, type Duplicate, emptyForm, FIELDS, KINDS, LANGUAGES, type RecordForm, ROLES, show, VISIBILITY, when,
 } from '../lib/cataloging';
+import { NameLink } from '../features/authority/name-link';
 import { explain, send } from '../lib/send';
 import { Duplicates } from './duplicates';
 import { Field, Options } from './field';
 
+type Linked = { readonly id: string; readonly label: string } | null;
+interface Person { key: number; name: string; role: string; linked: Linked }
+
 /** Ô nhập giữ nguyên chữ người dùng gõ; chỉ đổi sang kiểu của API khi gửi. */
 interface Draft {
   kind: string; title: string; subtitle: string; language: string; publisher: string; year: string;
-  abstractVi: string; abstractEn: string; contributors: { key: number; name: string; role: string }[];
+  abstractVi: string; abstractEn: string; contributors: Person[];
   subjects: string[]; isbn: string; issn: string; doi: string;
 }
 let nextKey = 0;
-const person = (name = '', role = 'author') => ({ key: nextKey++, name, role });
+const person = (name = '', role = 'author', linked: Linked = null): Person => ({ key: nextKey++, name, role, linked });
 
-const toDraft = (form: RecordForm): Draft => ({
+const toDraft = (form: RecordForm, authorities: CatalogRecord['authorities'] = {}): Draft => ({
   kind: form.kind, title: form.title, subtitle: form.subtitle ?? '', language: form.language, publisher: form.publisher ?? '',
   year: form.publishedYear?.toString() ?? '', abstractVi: form.abstract.vi ?? '', abstractEn: form.abstract.en ?? '',
-  contributors: form.contributors.map(({ name, role }) => person(name, role)), subjects: form.subjects,
+  contributors: form.contributors.map(({ name, role, authorityId }) => person(name, role, authorityId ? { id: authorityId, label: authorities[authorityId] ?? name } : null)), subjects: form.subjects,
   isbn: form.isbn.join(', '), issn: form.issn.join(', '), doi: form.doi.join(', '),
 });
 const split = (text: string) => text.split(/[,;\n]/).map((part) => part.trim()).filter(Boolean);
@@ -29,17 +33,22 @@ const toForm = (draft: Draft): RecordForm => ({
   publisher: draft.publisher.trim() || null,
   publishedYear: draft.year.trim() === '' ? null : /^\d{4}$/.test(draft.year.trim()) ? Number(draft.year) : -1, // -1: để API báo sai
   abstract: { vi: draft.abstractVi.trim() || null, en: draft.abstractEn.trim() || null },
-  contributors: draft.contributors.filter(({ name }) => name.trim()).map(({ name, role }) => ({ name: name.trim(), role })),
+  contributors: draft.contributors.filter(({ name }) => name.trim()).map(({ name, role, linked }) => ({ name: name.trim(), role, authorityId: linked?.id ?? null })),
   subjects: draft.subjects, isbn: split(draft.isbn), issn: split(draft.issn), doi: split(draft.doi),
 });
-const edited = (key: keyof RecordForm, base: RecordForm, mine: unknown) => show(key, base[key]) !== show(key, mine);
+/** So như người đọc thấy; riêng người tham gia thì so cả tên chuẩn đang nối, vì hai tên chuẩn khác nhau hiện ra giống nhau. */
+const differ = (key: keyof RecordForm, one: unknown, two: unknown) => {
+  const links = (value: unknown) => (key === 'contributors' ? (value as RecordForm['contributors']).map(({ authorityId }) => authorityId ?? '').join() : '');
+  return show(key, one) !== show(key, two) || links(one) !== links(two);
+};
+const edited = (key: keyof RecordForm, base: RecordForm, mine: unknown) => differ(key, base[key], mine);
 const fingerprint = (draft: Draft) => JSON.stringify(toForm(draft));
 
 /** Biểu mẫu đơn giản, dùng cho cả thêm mới (record = null) và sửa. */
 export function RecordEditor({ record: initial, start, marcText }: { record: CatalogRecord | null; start?: RecordForm; marcText?: string }) {
   const router = useRouter();
   const [record, setRecord] = useState(initial);
-  const [draft, setDraft] = useState(() => toDraft(initial?.form ?? start ?? emptyForm()));
+  const [draft, setDraft] = useState(() => toDraft(initial?.form ?? start ?? emptyForm(), initial?.authorities));
   const [saved, setSaved] = useState(() => (initial ? fingerprint(draft) : ''));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ text: string; good: boolean } | null>(null);
@@ -61,7 +70,7 @@ export function RecordEditor({ record: initial, start, marcText }: { record: Cat
 
   const set = (change: Partial<Draft>) => setDraft((old) => ({ ...old, ...change }));
   const adopt = (next: CatalogRecord) => {
-    const fresh = toDraft(next.form);
+    const fresh = toDraft(next.form, next.authorities);
     setRecord(next);
     setDraft(fresh);
     setSaved(fingerprint(fresh));
@@ -164,7 +173,9 @@ export function RecordEditor({ record: initial, start, marcText }: { record: Cat
             const mine = toForm(draft);
             const kept = Object.fromEntries(Object.entries(mine).filter(([key, value]) => record && edited(key as keyof RecordForm, record.form, value)));
             adopt(conflict);
-            setDraft(toDraft({ ...conflict.form, ...kept }));
+            setDraft(toDraft({ ...conflict.form, ...kept }, {
+              ...conflict.authorities, ...Object.fromEntries(draft.contributors.flatMap(({ linked }) => (linked ? [[linked.id, linked.label]] : []))),
+            }));
             setConflict(null);
             setMessage({ text: 'Đã ghép, chưa lưu. Xem lại rồi bấm lưu.', good: true });
           }} />
@@ -259,11 +270,11 @@ function People({ people, error, onChange }: { people: Draft['contributors']; er
     <div>
       {error && <p className="error" id="nguoi-loi">{error}</p>}
       <ul className="people">
-        {people.map(({ key, name, role }, i) => (
+        {people.map(({ key, name, role, linked }, i) => (
           <li key={key}>
             <label>
               <span>Họ tên người {i + 1}</span>
-              <input value={name} autoComplete="off" onChange={(e) => replace(i, { name: e.target.value })}
+              <input value={name} autoComplete="off" onChange={(e) => replace(i, { name: e.target.value, linked: null })}
                 ref={(node) => { if (node && added.current === key) { added.current = null; node.focus(); } }} />
             </label>
             <label>
@@ -276,6 +287,8 @@ function People({ people, error, onChange }: { people: Draft['contributors']; er
               <button type="button" aria-label={`Bỏ ${name || `người ${i + 1}`}`}
                 onClick={() => { onChange(people.filter((_, j) => j !== i)); document.getElementById('them-nguoi')?.focus(); }}>Bỏ</button>
             </div>
+            {/* Sửa tên là bỏ nối, vì tên khác có thể là người khác. */}
+            <NameLink name={name} linked={linked} onLink={(to) => replace(i, { linked: to })} />
           </li>
         ))}
       </ul>
@@ -329,7 +342,7 @@ function Subjects({ subjects, error, onChange }: { subjects: string[]; error?: s
 function Conflict({ current, mine, base, busy, onTheirs, onMine }: {
   current: CatalogRecord; mine: RecordForm; base: RecordForm | null; busy: boolean; onTheirs: () => void; onMine: () => void;
 }) {
-  const differs = (Object.keys(mine) as (keyof RecordForm)[]).filter((key) => show(key, mine[key]) !== show(key, current.form[key]));
+  const differs = (Object.keys(mine) as (keyof RecordForm)[]).filter((key) => differ(key, mine[key], current.form[key]));
   return (
     <div className="alert" role="alert" tabIndex={-1} ref={(node) => node?.focus()}>
       <h2>{current.updatedBy ?? 'Người khác'} đã sửa biểu ghi này trong lúc bạn làm</h2>

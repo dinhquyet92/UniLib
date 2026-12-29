@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult, type EraseScope } from '../privacy/public/source.js';
 
 export const spaceData = declarePersonalData({
   key: 'space',
@@ -22,5 +22,15 @@ export const spaceData = declarePersonalData({
        WHERE b.person_id = ${personId}
        ORDER BY lower(b.slot) DESC LIMIT ${EXPORT_LIMIT}`);
     return { booking: rows.map((r) => ({ ...r, from: iso(r.from), to: iso(r.to), createdAt: iso(r.createdAt) })) };
+  },
+  erase: async (tx, personId, scope: EraseScope): Promise<EraseResult> => {
+    if (scope === 'optional') return { deleted: 0, anonymised: 0, kept: 0 };
+    // Đặt chỗ còn hiệu lực ('booked') phải huỷ trước: CHECK chỉ cho bỏ liên kết khi state <> 'booked'.
+    // Huỷ cả lượt đã quá giờ mà chưa nhận phòng, vì lượt đó cũng không còn dùng được.
+    await tx.query(sql`UPDATE space.booking SET state = 'cancelled' WHERE person_id = ${personId} AND state = 'booked'`);
+    const [a] = await tx.query<{ n: number }>(sql`
+      WITH u AS (UPDATE space.booking SET person_id = NULL WHERE person_id = ${personId} RETURNING 1)
+      SELECT count(*)::int AS n FROM u`);
+    return { deleted: 0, anonymised: a?.n ?? 0, kept: 0 };
   },
 });

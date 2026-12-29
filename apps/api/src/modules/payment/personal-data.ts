@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult, type Hold } from '../privacy/public/source.js';
 
 /**
  * Không xuất số tài khoản và mã ngân hàng (là tài khoản nhận tiền của trường), mã giao dịch của ngân hàng, ghi chú xử lý
@@ -32,5 +32,19 @@ export const paymentData = declarePersonalData({
       reference: reference.map((r) => ({ ...r, createdAt: iso(r.createdAt) })),
       transaction: transactions.map((r) => ({ ...r, importedAt: iso(r.importedAt) })),
     };
+  },
+  // Chứng từ kế toán: giữ hết, không xoá hay ẩn danh gì.
+  erase: async (tx, personId): Promise<EraseResult> => {
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      SELECT (SELECT count(*) FROM payment.reference WHERE person_id = ${personId})::int
+           + (SELECT count(*) FROM payment.transaction WHERE person_id = ${personId})::int AS n`)) as [{ n: number }];
+    return { deleted: 0, anonymised: 0, kept: n };
+  },
+  holds: async (tx, personId) => {
+    const out: Hold[] = [];
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM payment.transaction WHERE person_id = ${personId} AND status = 'pending'`)) as [{ n: number }];
+    if (n > 0) out.push({ code: 'pending_payment', message: { vi: `Còn ${n} khoản chuyển tiền đang chờ đối soát`, en: `${n} bank transfer(s) awaiting reconciliation` } });
+    return out;
   },
 });

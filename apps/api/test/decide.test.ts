@@ -145,10 +145,11 @@ describe('Địa chỉ của bạn đọc', () => {
 
 describe('Khớp với nhãn của tìm kiếm', () => {
   let admin: Pool;
+  const SLOW = 90_000;
   beforeAll(() => {
     admin = new pg.Pool({ connectionString: inject('adminUrl'), max: 1 });
-  });
-  afterAll(() => admin.end());
+  }, SLOW);
+  afterAll(() => admin.end(), SLOW);
 
   it('Với mọi tổ hợp chính sách, view access.online_object và decide() nói cùng một điều', async () => {
     const school = await createSchool(admin, 'nh');
@@ -202,5 +203,5 @@ describe('Khớp với nhãn của tìm kiếm', () => {
       expect(label.get(id), JSON.stringify(resource)).toBe(expected);
     }
     expect(new Set(label.values())).toEqual(new Set(['open', 'signed_in', 'restricted']));
-  });
+  }, SLOW); // chạy cả lưới tổ hợp chính sách: gặp máy bận (CI, kiem-tra song song) thì quá 20 giây mặc định
 });

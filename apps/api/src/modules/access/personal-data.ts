@@ -1,5 +1,5 @@
-import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { sql, type Sql } from '../../database/sql.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult, type EraseScope } from '../privacy/public/source.js';
 
 type When = Date | string | null;
 
@@ -58,5 +58,28 @@ export const accessPersonalData = declarePersonalData({
       reader_device: devices.map((r) => ({ name: r.name, isPrimary: r.isPrimary, createdAt: iso(r.createdAt), lastSeenAt: iso(r.lastSeenAt), revokedAt: iso(r.revokedAt), revokedBy: r.revokedBy })),
       device_request: requests.map((r) => ({ kind: r.kind, deviceName: r.deviceName, status: r.status, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt), effectiveAt: iso(r.effectiveAt) })),
     };
+  },
+  erase: async (tx, personId, scope: EraseScope): Promise<EraseResult> => {
+    // Các bảng này không có bảng con tham chiếu tới chúng nên xoá theo thứ tự nào cũng được.
+    const count = async (statement: Sql): Promise<number> => (await tx.query<{ n: number }>(statement))[0]?.n ?? 0;
+    let deleted = 0;
+    let anonymised = 0;
+    deleted += await count(sql`WITH x AS (DELETE FROM access.read_session WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM x`);
+    deleted += await count(sql`WITH x AS (DELETE FROM access.read_usage WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM x`);
+    deleted += await count(sql`WITH x AS (DELETE FROM access.reader_device WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM x`);
+    deleted += await count(sql`WITH x AS (DELETE FROM access.device_request WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM x`);
+    if (scope === 'full') {
+      deleted += await count(sql`WITH x AS (DELETE FROM access.review_grant WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM x`);
+      // Lượt mượn đã đóng: bỏ liên kết (CHECK chỉ cho NULL khi đã đóng). Lượt còn mở giữ nguyên.
+      anonymised += await count(sql`
+        WITH u AS (UPDATE access.digital_loan SET person_id = NULL
+                    WHERE person_id = ${personId} AND ended_at IS NOT NULL RETURNING 1)
+        SELECT count(*)::int AS n FROM u`);
+    }
+    // 'optional' không đụng lượt mượn số và quyền đọc thử nên chúng cũng còn.
+    const kept = await count(sql`
+      SELECT ((SELECT count(*) FROM access.digital_loan WHERE person_id = ${personId})
+            + (SELECT count(*) FROM access.review_grant WHERE person_id = ${personId}))::int AS n`);
+    return { deleted, anonymised, kept };
   },
 });

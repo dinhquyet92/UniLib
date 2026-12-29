@@ -57,7 +57,7 @@ export function startOpsServer(state: OpsState, port: number): Server {
   });
   // Cổng bận (Next.js tách tiến trình con thừa kế NODE_OPTIONS): tiến trình đầu giữ cổng, các tiến trình sau im lặng bỏ qua.
   server.on('error', (error: NodeJS.ErrnoException) => { if (error.code !== 'EADDRINUSE') console.error('ops:', error.message); });
-  server.listen(port, '0.0.0.0');
+  server.listen(port, process.env.OPS_BIND || '0.0.0.0'); // OPS_BIND=127.0.0.1 khi worker chạy thẳng trên máy ảo, ngoài container
   server.unref();
   return server;
 }

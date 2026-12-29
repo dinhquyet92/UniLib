@@ -15,3 +15,10 @@ SELECT pg_temp.must_fail('Hạn phản hồi không muộn hơn hạn thực hi�
 SELECT pg_temp.must_fail('Đã xong thì phải có ngày đóng', $q$UPDATE privacy.request SET state = 'done' WHERE id = '90000000-0000-0000-0000-000000000001'$q$, '23514');
 SELECT pg_temp.must_fail('Gia hạn phải nêu lý do', $q$UPDATE privacy.request SET extended_until = due_at + interval '5 days' WHERE id = '90000000-0000-0000-0000-000000000001'$q$, '23514');
 SELECT pg_temp.must_fail('Mục đích đồng ý phải đúng', $q$INSERT INTO privacy.consent_event (person_id, purpose, granted, version, channel) VALUES ('00000000-0000-0000-0000-000000000001', 'khac', true, 'v1', 'web')$q$, '23514');
+
+-- Xoá dữ liệu cá nhân: hai người khác nhau, dấu danh tính đã xoá, bản ghi chỉ được mất người khi đã đóng.
+SELECT pg_temp.must_fail('Người duyệt xoá phải khác người xin', $q$UPDATE privacy.request SET erase_requested_by = '00000000-0000-0000-0000-000000000001', erase_approved_by = '00000000-0000-0000-0000-000000000001' WHERE id = '90000000-0000-0000-0000-000000000001'$q$, '23514');
+SELECT pg_temp.must_fail('Dấu danh tính đã xoá phải dài 32 byte', $q$INSERT INTO privacy.erased_identity (code_hash) VALUES ('\x00'::bytea)$q$, '23514');
+INSERT INTO privacy.erased_identity (code_hash, request_id) VALUES (decode(repeat('ab', 32), 'hex'), '90000000-0000-0000-0000-000000000001');
+SELECT pg_temp.must_fail('Một danh tính chỉ ghi dấu một lần', $q$INSERT INTO privacy.erased_identity (code_hash) VALUES (decode(repeat('ab', 32), 'hex'))$q$, '23505');
+SELECT pg_temp.must_fail('Đặt chỗ còn hiệu lực không được mất người', $q$INSERT INTO space.booking (room_id, person_id, slot, state) VALUES (gen_random_uuid(), NULL, tstzrange(now(), now() + interval '1 hour'), 'booked')$q$, '23514');

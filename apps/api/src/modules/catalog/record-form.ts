@@ -8,6 +8,13 @@ export const KINDS: readonly InstanceKind[] = [
 export const ROLES = ['author', 'advisor', 'editor', 'translator', 'contributor'] as const;
 export type Role = (typeof ROLES)[number];
 
+export interface Contributor {
+  readonly name: string;
+  readonly role: Role;
+  /** Tên chuẩn do người biên mục chọn. Không có khoá này: giữ liên kết đã có theo tên, như trước. null: bỏ liên kết. */
+  readonly authorityId?: string | null;
+}
+
 /** Những gì biểu mẫu đơn giản sửa được. Phần còn lại của biểu ghi nằm trong MARC và không bị đụng tới. */
 export interface RecordForm {
   readonly kind: InstanceKind;
@@ -17,7 +24,7 @@ export interface RecordForm {
   readonly publisher: string | null;
   readonly publishedYear: number | null;
   readonly abstract: { readonly vi: string | null; readonly en: string | null };
-  readonly contributors: readonly { readonly name: string; readonly role: Role }[];
+  readonly contributors: readonly Contributor[];
   readonly subjects: readonly string[];
   readonly isbn: readonly string[];
   readonly issn: readonly string[];
@@ -30,6 +37,7 @@ export const LIMITS = { title: 1000, publisher: 300, name: 300, subject: 300, ab
 export const oneLine = (value: string) => value.normalize('NFC').replace(/\s+/g, ' ').trim();
 const paragraphs = (value: string) =>
   value.normalize('NFC').replaceAll('\r\n', '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const unique = <T>(values: readonly T[]) => [...new Set(values)];
 
 export function parseForm(input: unknown): { form: RecordForm } | { errors: FieldErrors } {
@@ -85,11 +93,14 @@ export function parseForm(input: unknown): { form: RecordForm } | { errors: Fiel
       en: text(abstract.en, 'abstractEn', LIMITS.abstract, paragraphs),
     },
     contributors: list(raw.contributors, 'contributors').flatMap((entry) => {
-      const { name: rawName, role } = (entry && typeof entry === 'object' ? entry : {}) as { name?: unknown; role?: unknown };
+      const { name: rawName, role, authorityId } = (entry && typeof entry === 'object' ? entry : {}) as Record<'name' | 'role' | 'authorityId', unknown>;
       const name = text(rawName, 'contributors', LIMITS.name);
       if (!name) return [];
       if (!ROLES.includes(role as Role)) errors.contributors = `Hãy chọn vai trò của “${name}”`;
-      return { name, role: role as Role };
+      if (authorityId === undefined) return { name, role: role as Role };
+      const chosen = typeof authorityId === 'string' && UUID.test(authorityId);
+      if (authorityId !== null && !chosen) errors.contributors = `Tên chuẩn của “${name}” không hợp lệ`;
+      return { name, role: role as Role, authorityId: chosen ? (authorityId as string).toLowerCase() : null };
     }),
     subjects: unique(list(raw.subjects, 'subjects').flatMap((value) => text(value, 'subjects', LIMITS.subject) ?? [])),
     isbn: identifiers('isbn', normalizeIsbn, 'không phải ISBN đúng: kiểm tra lại từng chữ số'),
@@ -103,10 +114,16 @@ export function parseForm(input: unknown): { form: RecordForm } | { errors: Fiel
 export function changesBetween(before: RecordForm, after: RecordForm): Record<string, { from: unknown; to: unknown }> {
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   for (const key of Object.keys(after) as (keyof RecordForm)[]) {
-    if (!same(before[key], after[key], UNORDERED.has(key))) changes[key] = { from: before[key], to: after[key] };
+    if (key === 'contributors' ? samePeople(before[key], after[key]) : same(before[key], after[key], UNORDERED.has(key))) continue;
+    changes[key] = { from: before[key], to: after[key] };
   }
   return changes;
 }
+
+/** Bên gửi không nói gì về tên chuẩn (biểu mẫu cũ, MARC, bảng tính) thì liên kết không tính là khác. */
+const samePeople = (before: readonly Contributor[], after: readonly Contributor[]) =>
+  before.length === after.length && after.every(({ name, role, authorityId }, i) =>
+    before[i]!.name === name && before[i]!.role === role && (authorityId === undefined || authorityId === (before[i]!.authorityId ?? null)));
 
 const UNORDERED = new Set<keyof RecordForm>(['subjects', 'isbn', 'issn', 'doi']);
 export function same(a: unknown, b: unknown, unordered = false): boolean {

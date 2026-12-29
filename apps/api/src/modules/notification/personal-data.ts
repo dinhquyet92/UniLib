@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult } from '../privacy/public/source.js';
 
 /**
  * Không xuất `data` (số cuốn, hạn trả, trạng thái luận văn... chép từ nghiệp vụ lúc xếp thư), `ref` (mã nội bộ của đối tượng)
@@ -30,5 +30,16 @@ export const notificationData = declarePersonalData({
       preference,
       message: messages.map((r) => ({ ...r, createdAt: iso(r.createdAt), finishedAt: iso(r.finishedAt) })),
     };
+  },
+  // 'optional': thông báo đã gửi. 'full': thêm lựa chọn nhận thư.
+  erase: async (tx, personId, scope): Promise<EraseResult> => {
+    const [{ n: messages }] = (await tx.query<{ n: number }>(sql`
+      WITH d AS (DELETE FROM notification.message WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`)) as [{ n: number }];
+    let preferences = 0;
+    if (scope === 'full') {
+      [{ n: preferences }] = (await tx.query<{ n: number }>(sql`
+        WITH d AS (DELETE FROM notification.preference WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`)) as [{ n: number }];
+    }
+    return { deleted: messages + preferences, anonymised: 0, kept: 0 };
   },
 });

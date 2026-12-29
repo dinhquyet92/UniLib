@@ -13,7 +13,11 @@ export function ItemList({ recordId, items: initial, libraries }: { recordId: st
   const [items, setItems] = useState(initial);
   const [editing, setEditing] = useState<Item | null>(null);
   const [message, setMessage] = useState('');
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
   useEffect(() => setItems(initial), [initial]);
+  // In nhãn: mặc định chọn hết, bỏ tích những bản không cần.
+  const chosen = items.filter(({ id }) => !unticked.has(id));
+  const tick = (id: string) => setUnticked((prev) => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; });
   const mine = libraries.filter(({ editable }) => editable);
   const done = (next: Item[], text: string) => {
     setItems(next);
@@ -28,11 +32,12 @@ export function ItemList({ recordId, items: initial, libraries }: { recordId: st
         <div className="scroll copies" tabIndex={0} role="region" aria-label="Danh sách bản in">
           <table>
             <thead>
-              <tr>{['Mã vạch', 'Cơ sở', 'Kệ', 'Ký hiệu xếp giá', 'Cách mượn', 'Tình trạng'].map((label) => <th key={label} scope="col">{label}</th>)}<td /></tr>
+              <tr><td />{['Mã vạch', 'Cơ sở', 'Kệ', 'Ký hiệu xếp giá', 'Cách mượn', 'Tình trạng'].map((label) => <th key={label} scope="col">{label}</th>)}<td /></tr>
             </thead>
             <tbody>
               {items.map((item) => (
                 <tr key={item.id}>
+                  <td><input type="checkbox" checked={!unticked.has(item.id)} aria-label={`In nhãn bản ${item.barcode}`} onChange={() => tick(item.id)} /></td>
                   <th scope="row">{item.barcode}</th>
                   <td data-label="Cơ sở">{nameOf(item.library)}</td>
                   <td data-label="Kệ">{item.shelf}</td>
@@ -45,6 +50,13 @@ export function ItemList({ recordId, items: initial, libraries }: { recordId: st
             </tbody>
           </table>
         </div>
+      )}
+      {items.length > 0 && (
+        <p>
+          {chosen.length > 0
+            ? <a className="button" href={`/in-nhan?ids=${chosen.slice(0, 500).map(({ id }) => id).join(',')}`}>In nhãn ({chosen.length})</a>
+            : <span className="muted">Tích chọn bản in để in nhãn.</span>}
+        </p>
       )}
       <p role="status" className="good">{message}</p>
       {mine.length === 0 ? <p className="muted">Bạn chưa phụ trách cơ sở nào nên không thêm được bản in.</p> : (
