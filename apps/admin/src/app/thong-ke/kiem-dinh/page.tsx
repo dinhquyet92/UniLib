@@ -48,11 +48,11 @@ function Body({ data: { summary, units, courses, settings } }: { data: Accredita
           </section>
           <section className="panel" aria-labelledby="hoc-phan">
             <h2 id="hoc-phan">Theo học phần</h2>
-            <Table label="Độ phủ theo học phần" head={['Học phần', 'Người học', 'Giáo trình', 'Bắt buộc', 'Tham khảo có', 'Kết quả']} rows={courses.map((c) => ({
+            <Table label="Độ phủ theo học phần" head={['Học phần', 'Người học', 'Giáo trình', 'Bắt buộc', 'Tham khảo', 'Kết quả']} rows={courses.map((c) => ({
               key: c.code,
               cells: [
                 `${c.code} · ${c.title}`, number.format(c.learners), shown(c.textbook), shown(c.required),
-                c.recommended.listed ? `${c.recommended.available}/${c.recommended.listed}` : '—', STATUS[c.status],
+                shown(c.recommended), STATUS[c.status],
               ],
             }))} />
           </section>

@@ -40,7 +40,8 @@ export function judge(course: CourseCoverage, settings: Settings): CourseRow {
   const status = listed === 0 ? 'no_list' : (textbook.enough + required.enough) * 100 >= settings.coveragePercent * listed ? 'met' : 'short';
   return {
     code: course.code, title: course.title, unit: course.orgUnit, learners: course.learners,
-    textbook, required, recommended: count('recommended', null), status,
+    // Tham khảo có cùng định mức với bắt buộc (TT 14/2023 Đ.4 k.2c, chưa đối chiếu nguyên văn) nhưng không tính vào kết luận của học phần.
+    textbook, required, recommended: count('recommended', settings.requiredPer1000), status,
   };
 }
 
@@ -86,13 +87,13 @@ const STATUS: Record<CourseStatus, string> = { met: 'Đạt', short: 'Chưa đ�
 export async function accreditationCsv(tx: Tx): Promise<string> {
   const report = await accreditation(tx);
   const { settings: s } = report;
-  const note: Cell[] = [`Ngày ${report.day}. Ngưỡng (giả định, cần đối chiếu văn bản gốc): giáo trình ${s.textbookPer1000}/1000, bắt buộc ${s.requiredPer1000}/1000, học phần đạt khi ${s.coveragePercent}% đầu tài liệu đủ bản`];
+  const note: Cell[] = [`Ngày ${report.day}. Ngưỡng (giả định, cần đối chiếu văn bản gốc): giáo trình ${s.textbookPer1000}/1000, bắt buộc và tham khảo ${s.requiredPer1000}/1000, học phần đạt khi ${s.coveragePercent}% đầu tài liệu đủ bản`];
   const head: Cell[] = [
     'Đơn vị', 'Mã học phần', 'Tên học phần', 'Người học', 'Giáo trình', 'Giáo trình có', 'Giáo trình đủ',
-    'Bắt buộc', 'Bắt buộc có', 'Bắt buộc đủ', 'Tham khảo', 'Tham khảo có', 'Kết quả',
+    'Bắt buộc', 'Bắt buộc có', 'Bắt buộc đủ', 'Tham khảo', 'Tham khảo có', 'Tham khảo đủ', 'Kết quả',
   ];
   return csv([note, head, ...report.courses.map((c) => [
     c.unit, c.code, c.title, c.learners, c.textbook.listed, c.textbook.available, c.textbook.enough,
-    c.required.listed, c.required.available, c.required.enough, c.recommended.listed, c.recommended.available, STATUS[c.status],
+    c.required.listed, c.required.available, c.required.enough, c.recommended.listed, c.recommended.available, c.recommended.enough, STATUS[c.status],
   ])]);
 }

@@ -55,7 +55,7 @@ Xét học phần có lớp đang mở hoặc sắp mở.
 | Con số | Cách tính |
 |---|---|
 | Có | Giáo trình, tài liệu bắt buộc, tham khảo đã gắn biểu ghi và có ít nhất một bản in hoặc bản số |
-| Đủ | Bản in + lượt đọc đồng thời ≥ số cần; số cần = làm tròn lên (người học × ngưỡng ÷ 1.000) |
+| Đủ | Bản in + lượt đọc đồng thời ≥ số cần; số cần = làm tròn lên (người học × ngưỡng ÷ 1.000). Tham khảo dùng cùng ngưỡng với bắt buộc, chỉ để xem, không tính vào kết luận của học phần |
 | Học phần đạt | Có giáo trình hoặc tài liệu bắt buộc, và tỷ lệ "đủ" trong số đó ≥ tỷ lệ yêu cầu |
 | Bản trên người học | Tổng bản in đang lưu hành ÷ số sinh viên có tên trong lớp đang mở |
 
@@ -66,7 +66,7 @@ Gộp theo đơn vị của học phần (`course.org_unit`), vì chưa có dữ
 | Tham số | Mặc định |
 |---|---|
 | Bản giáo trình trên 1.000 người học | 50 |
-| Bản tài liệu bắt buộc trên 1.000 người học | 20 |
+| Bản tài liệu bắt buộc, tham khảo trên 1.000 người học | 20 |
 | Tỷ lệ đầu tài liệu phải đủ để học phần đạt | 100% |
 | Số tháng không dùng thì coi là không ai đọc | 12 |
 
