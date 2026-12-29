@@ -447,7 +447,7 @@ describe('Nhập gói về trường khác', () => {
     const job = (await call(other, 'POST', 'imports', { name: 'gioi-han' })).body;
     const xml = (title: string) => buildDublinCore({ kind: 'book', title, subtitle: null, language: 'vi', publisher: null, publishedYear: null, abstract: { vi: null, en: null }, contributors: [], subjects: [], isbn: [], issn: [], doi: [] });
     const importer = app.get(BulkImport);
-    const run = (body: object, limit: number) => inSchool(b, () => importer.addItem(job.id, body, { actorId: other.id }, { limit }));
+    const run = (body: Record<string, unknown>, limit: number) => inSchool(b, () => importer.addItem(job.id, body, { actorId: other.id }, { limit }));
     expect(await run({ name: 'a', dublinCore: xml('Giới hạn 1'), contents: '' }, 1)).toMatchObject({ status: 'created' });
     expect(await run({ name: 'a', dublinCore: xml('Giới hạn 1'), contents: '' }, 1)).toMatchObject({ seq: 1, status: 'created' }); // gửi lại, cùng mục
     await expect(run({ name: 'b', dublinCore: xml('Giới hạn 2'), contents: '' }, 1)).rejects.toMatchObject({ status: 422 });
