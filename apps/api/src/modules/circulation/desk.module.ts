@@ -13,6 +13,7 @@ import { TransferController, Transfers } from './transfers.js';
 import { ClearancePort } from './public/clearance.js';
 import { LedgerPort } from './public/ledger.js';
 import { LoanPort } from './public/loans.js';
+import { circulationPersonalData } from './personal-data.js';
 
 /** Quầy mượn trả, trang bạn đọc, việc nền của đặt trước (docs/14-muon-tra.md). */
 @Module({
@@ -21,6 +22,7 @@ import { LoanPort } from './public/loans.js';
   providers: [
     Desk,
     LoanNotices,
+    circulationPersonalData,
     LibraryCalendar,
     Overrides,
     Transfers,
