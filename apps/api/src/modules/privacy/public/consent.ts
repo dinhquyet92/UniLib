@@ -42,3 +42,12 @@ export async function consentStates(tx: Tx, personId: string): Promise<ConsentSt
 export async function hasConsent(tx: Tx, personId: string, purpose: Purpose): Promise<boolean> {
   return (await consentStates(tx, personId)).find((s) => s.purpose === purpose)!.granted;
 }
+
+/**
+ * Trợ lý AI gửi câu hỏi cho nhà cung cấp bên ngoài, nên cần đồng ý `ai`. Chỉ áp khi trường đã bật cờ `privacy_requests`
+ * (chưa bật thì chưa có chỗ để bạn đọc đồng ý, và trường chưa qua duyệt pháp chế).
+ */
+export async function aiAllowed(tx: Tx, personId: string): Promise<boolean> {
+  const [flag] = await tx.query<{ enabled: boolean }>(sql`SELECT enabled FROM platform.feature WHERE key = 'privacy_requests'`);
+  return !flag?.enabled || hasConsent(tx, personId, 'ai');
+}
