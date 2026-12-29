@@ -8,8 +8,11 @@ import { accreditation, accreditationCsv } from './accreditation.js';
 import { itemReport } from './counter.js';
 import { dashboard, PERIODS, unusedCsv } from './dashboard.js';
 import { Analytics } from './public/record.js';
+import { UsageModule } from './public/usage.js';
 import { Readings } from './readings.js';
 import { parseSettings, saveSettings } from './settings.js';
+import { UsageRollup } from './usage-rollup.js';
+import { UsageController } from './usage.controller.js';
 
 const FEATURE = 'analytics';
 interface Reply {
@@ -81,11 +84,13 @@ class AnalyticsController {
 }
 
 @Module({
-  controllers: [AnalyticsController],
+  imports: [UsageModule],
+  controllers: [AnalyticsController, UsageController],
   providers: [
     declareFeature(FEATURE, 'Thống kê và báo cáo kiểm định', 'Bảng điều khiển lượt dùng, báo cáo độ phủ học liệu và số liệu COUNTER. Lượt đọc online vẫn được đếm ẩn danh khi đang tắt.'),
     Analytics,
     Readings,
+    UsageRollup,
   ],
   exports: [Analytics],
 })
