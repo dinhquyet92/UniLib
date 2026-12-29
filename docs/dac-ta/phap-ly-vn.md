@@ -382,7 +382,7 @@ Mỗi pull request dưới khoảng 800 dòng, không tính bài thử; vượt 
 
 **Đã làm (E4, 2026-12-29):**
 
-- Lược đồ 33 (`unit_reviewer`, `similarity_check`, `submission_target.unit_review`, `submission.unit_code`, trạng thái `unit_review`) với migration 0033; lược đồ **39** (`exception_kind`, `licence_exception`, trigger) với migration 0034. Chọn số 39 vì 37 đã dùng ở E3 và 38 là yêu cầu bản sao.
+- Lược đồ 31 (`unit_reviewer`, `similarity_check`, `submission_target.unit_review`, `submission.unit_code`, trạng thái `unit_review`) với migration 0033; lược đồ **39** (`exception_kind`, `licence_exception`, trigger) với migration 0034. Chọn số 39 vì 37 đã dùng ở E3 và 38 là yêu cầu bản sao.
 - Duyệt theo khoa: bật ở từng loại nhận nộp, mặc định tắt. Khoa được chốt lúc nộp, nên đổi cờ giữa chừng không ảnh hưởng bản đang duyệt. Khoa trống, không có trong danh mục, hoặc chưa có người duyệt khác người nộp thì không nộp được. Không bỏ được người duyệt cuối cùng khi khoa còn bản đang duyệt. Khoa đồng ý hoặc trả lại, không từ chối hẳn.
 - Người duyệt không phải vai trò. Họ dùng màn hình `/luan-van/duyet-khoa` của ứng dụng thủ thư (có bước xác thực thứ hai), chỉ thấy bản nộp của khoa mình đã tới bước này; khoa khác và phiên cổng bạn đọc nhận 404. Đọc thử qua nhánh `reviewing` ở `access-facts.ts`; `decide.ts` không đổi.
 - Đề tài phải che nhan đề: người duyệt của khoa chỉ thấy "Đề tài hạn chế"; người giữ `repository_restricted` duyệt thay để bản nộp không kẹt.
