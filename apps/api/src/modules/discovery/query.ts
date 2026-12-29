@@ -24,6 +24,10 @@ export interface SearchRequest {
   readonly languages: readonly string[];
   /** Mã khoa. Không gửi thì không lọc. */
   readonly units?: readonly string[];
+  /** Khoá tác giả ("a:…" hoặc "n:…"), mã chủ đề, mã bộ sưu tập (gồm bộ con). */
+  readonly authors?: readonly string[];
+  readonly subjects?: readonly string[];
+  readonly collections?: readonly string[];
   readonly ready: boolean;
   readonly sort: 'relevance' | 'newest';
   readonly page: number;
@@ -33,6 +37,8 @@ export interface SearchRequest {
 }
 export const PAGE_SIZE = 20;
 export const MAX_PAGE = 50;
+/** Số mục mỗi nhóm lọc tác giả, chủ đề, bộ sưu tập. */
+export const FACET_SIZE = 20;
 
 const FIELDS = ['title', 'subtitle', 'authors', 'subjects', 'abstract'] as const;
 const WEIGHT: Record<(typeof FIELDS)[number], number> = { title: 4, subtitle: 2, authors: 3, subjects: 2, abstract: 1 };
@@ -95,15 +101,21 @@ export function buildQuery(request: SearchRequest, day: string, loose = false, t
       : [],
     languages: request.languages.length ? [{ terms: { language: request.languages } }] : [],
     units: request.units?.length ? [{ terms: { orgUnit: request.units } }] : [],
+    authors: request.authors?.length ? [{ terms: { authorKeys: request.authors } }] : [],
+    subjects: request.subjects?.length ? [{ terms: { subjectKeys: request.subjects } }] : [],
+    shelves: request.collections?.length ? [{ terms: { collectionPath: request.collections } }] : [],
     ready: request.ready ? [{ term: { ready: day } }] : [],
     collection: request.scope?.collection ? [{ term: { collections: request.scope.collection } }] : [],
     digital: request.scope?.digital ? [{ term: { digital: true } }] : [],
   };
   // Số bên cạnh mỗi lựa chọn tính theo các bộ lọc KHÁC, để biết chọn thêm thì được bao nhiêu.
-  const facet = (own: string, count: object) => ({
+  const facet = (own: string, count: object, extra: Record<string, object> = {}) => ({
     filter: { bool: { filter: Object.entries(filters).flatMap(([name, clauses]) => (name === own ? [] : clauses)) } },
-    aggs: { count },
+    aggs: { count, ...extra },
   });
+  // Mục đang chọn có thể rớt khỏi 20 mục đầu; hỏi riêng để vẫn có số đúng (kể cả 0 thì không có bucket).
+  const top = (own: string, field: string, chosen: readonly string[] | undefined) =>
+    facet(own, { terms: { field, size: FACET_SIZE } }, chosen?.length ? { chosen: { terms: { field, include: chosen, size: chosen.length } } } : {});
   const pageSize = request.pageSize ?? PAGE_SIZE;
   const newest = request.sort === 'newest' || words(q).length === 0;
   return {
@@ -128,6 +140,9 @@ export function buildQuery(request: SearchRequest, day: string, loose = false, t
       }),
       languages: facet('languages', { terms: { field: 'language', size: 10 } }),
       units: facet('units', { terms: { field: 'orgUnit', size: 60 } }),
+      authors: top('authors', 'authorKeys', request.authors),
+      subjects: top('subjects', 'subjectKeys', request.subjects),
+      shelves: top('shelves', 'collectionPath', request.collections),
     },
   };
 }

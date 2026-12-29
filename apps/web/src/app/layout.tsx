@@ -46,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </a>
             <nav aria-label="Chính">
               <a href="/vi/tim-kiem">Tìm tài liệu</a>
+              <a href="/vi/duyet-kho">Duyệt kho</a>
               {user ? (
               <>
                 <a href="/tai-khoan">{user.name ?? 'Khách'}</a>

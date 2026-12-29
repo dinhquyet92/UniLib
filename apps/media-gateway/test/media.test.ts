@@ -435,6 +435,20 @@ describe('Tệp mở ở tên miền kho, cho LMS', () => {
     expect((await content(a, id, {}, 'POST')).status).toBe(403); // chỉ GET và HEAD được miễn Origin
   });
 
+  it('x-robots-tag: noindex mọi nơi, trừ tệp mở phát thành công (Google Scholar cần lập chỉ mục PDF)', async () => {
+    const id = await document(a, { level: 'open' });
+    for (const method of ['GET', 'HEAD']) {
+      expect((await content(a, id, {}, method)).headers['x-robots-tag'], method).toBeUndefined();
+      expect((await content(a, id, { range: 'bytes=0-0' }, method)).headers['x-robots-tag'], `${method} dải`).toBeUndefined();
+    }
+    // Từ chối, không có, và các đường khác vẫn noindex.
+    for (const reply of [await content(a, await document(a, { level: 'authenticated' })), await content(a, randomUUID()), await content(b, id)]) {
+      expect(reply.headers['x-robots-tag']).toBe('noindex');
+    }
+    const other = await gateway.inject({ url: '/v1/download', headers: { host: `repo.${a.host}` } });
+    expect(other.headers['x-robots-tag']).toBe('noindex');
+  });
+
   it('Tệp hạn chế: 401. Không có, đã đóng, đã gỡ, của trường khác: 404. Không phát byte nào', async () => {
     for (const policy of [{ level: 'authenticated' }, { level: 'read_online' }, { level: 'open', embargo: '2099-01-01' }, { level: 'open', valid: '[2020-01-01,2021-01-01)' }, { level: 'open', onsite: true }]) {
       for (const headers of [{}, { range: 'bytes=0-0' }] as Record<string, string>[]) {
