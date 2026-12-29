@@ -299,7 +299,7 @@ Nhánh việc từ `develop` mới nhất; PR vào `develop` (đổi đích, `gh
 
 **Đã làm, PR 3 (COUNTER 5.1, SUSHI):**
 - `analytics/counter51/`: IR, TR, PR, DR dạng JSON và TSV; `GET /v1/analytics/counter51/:report`.
-- Migration `0014-sushi.sql` (`sushi_client`), cờ `sushi`, bốn đường `/v1/sushi/r51`, quản khoá và màn hình Cấu hình SUSHI.
+- Migration `0016-sushi.sql` (`sushi_client`), cờ `sushi`, bốn đường `/v1/sushi/r51`, quản khoá và màn hình Cấu hình SUSHI.
 - Bài thử: `counter-usage.test.ts`, `counter51-sushi.test.ts`, `verify/81-analytics-usage.sql`, `tinh-nang/luot-tai.mjs`, `tinh-nang/sushi.mjs`.
 
 **Khác thiết kế ban đầu:**
