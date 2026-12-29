@@ -157,6 +157,9 @@ describe('Tạp chí định kỳ', () => {
     expect(list.body.issues[0]).toMatchObject({ suggestedBarcode: 'TC1-1', status: 'expected' });
     const overview = await call(clerk, 'GET', '/subscriptions');
     expect(overview.body.subscriptions[0]).toMatchObject({ title: 'Tạp chí thử', issn: '03178471', vendorName: 'Nhà cung cấp một', nextLabel: 'v.12 no.1 (2030-03)', hasPattern: true });
+    expect((await call(clerk, 'GET', '/journals?q=th%E1%BB%AD')).body.journals.map((j: { title: string }) => j.title)).toEqual(['Tạp chí thử']);
+    expect((await call(clerk, 'GET', '/journals?q=0317-8471')).body.journals).toHaveLength(1);
+    expect((await call(clerk, 'GET', '/journals?q=%25')).body.journals).toEqual([]); // ký tự đại diện không khớp tất cả
     expect((await call(clerk, 'GET', '/vendors-lite')).body.vendors.map((v: { code: string }) => v.code).sort()).toEqual(['NCC1', 'NCC2']);
   });
 

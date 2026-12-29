@@ -58,6 +58,25 @@ export class SerialDesk {
     }));
   }
 
+  /** Tìm biểu ghi tạp chí để lập đăng ký: theo nhan đề hoặc ISSN. Không cần quyền biên mục. */
+  async journals(q: string) {
+    const enabled = await this.features.isOn(FEATURE);
+    const term = q.normalize('NFC').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 100);
+    if (!enabled || !term) return { enabled, journals: [] };
+    const like = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+    const issn = term.replace(/[-\s]/g, '').toUpperCase();
+    return this.db.transaction(async (tx) => ({
+      enabled,
+      journals: await tx.query(sql`
+        SELECT i.id, i.title, i.visibility,
+               (SELECT x.value FROM catalog.identifier x WHERE (x.tenant_id, x.instance_id) = (i.tenant_id, i.id) AND x.scheme = 'issn' ORDER BY x.value LIMIT 1) AS issn
+          FROM catalog.instance i
+         WHERE i.kind = 'journal' AND i.visibility <> 'withdrawn'
+           AND (i.title ILIKE ${like} OR EXISTS (SELECT FROM catalog.identifier x WHERE (x.tenant_id, x.instance_id) = (i.tenant_id, i.id) AND x.scheme = 'issn' AND x.value = ${issn}))
+         ORDER BY i.title, i.id LIMIT 20`),
+    }));
+  }
+
   async list(user: Principal, filters: { status?: string; vendor?: string; late?: string }) {
     const enabled = await this.features.isOn(FEATURE);
     if (!enabled) return { enabled, libraries: [], subscriptions: [], lateTotal: 0 };

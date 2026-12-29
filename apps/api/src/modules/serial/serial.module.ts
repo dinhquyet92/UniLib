@@ -17,6 +17,12 @@ class SerialController {
     return this.serials.vendors();
   }
 
+  @Get('journals')
+  @Access({ roles: ['serials_clerk'] })
+  journals(@Query('q') q: string | undefined) {
+    return this.serials.journals(q ?? '');
+  }
+
   @Get('subscriptions')
   @Access({ roles: ['serials_clerk'] })
   list(@CurrentUser() user: Principal, @Query() query: Record<string, string>) {
