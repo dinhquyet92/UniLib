@@ -31,7 +31,7 @@ export default async function taiKhoanChuaKhop({ open, shot, web, webPort, admin
   const staff = await open();
   await signIn(staff, `http://${admin}:${adminPort}`, { sub: randomUUID(), code: 'TT-TK', amr: ['totp'] }, '/');
   await staff.waitForURL(/\/tai-khoan-chua-khop$/);
-  await staff.getByRole('link', { name: 'Đang chờ (2)' }).waitFor();
+  await staff.getByRole('link', { name: 'Đang chờ 2' }).waitFor();
   assert.equal(await staff.getByRole('link', { name: 'Biểu ghi' }).count(), 0); // không có vai trò biên mục
   await shot(staff, 'tai-khoan-chua-khop');
 
