@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Access, CurrentUser, type Principal } from '../../../auth/public.js';
 import { Authorities, AUTHORITY_KINDS, type AuthorityKind } from './authority.service.js';
+import { AuthorityMerges } from './merge.service.js';
 
 type Raw = Record<string, unknown>;
 
@@ -8,7 +9,10 @@ type Raw = Record<string, unknown>;
 @Controller('v1/authority')
 @Access({ roles: ['cataloger', 'authority_manager'] })
 export class AuthorityController {
-  constructor(@Inject(Authorities) private readonly authorities: Authorities) {}
+  constructor(
+    @Inject(Authorities) private readonly authorities: Authorities,
+    @Inject(AuthorityMerges) private readonly merges: AuthorityMerges,
+  ) {}
 
   @Get()
   list(@Query() raw: Raw) {
@@ -26,6 +30,32 @@ export class AuthorityController {
   @Access({ roles: ['authority_manager'] })
   duplicates(@Query('kind') kind: unknown) {
     return this.authorities.duplicates(kindOf(kind));
+  }
+
+  @Post('merge/preview')
+  @HttpCode(200)
+  @Access({ roles: ['authority_manager'] })
+  preview(@Body() body: Raw | undefined) {
+    return this.merges.preview(body ?? {});
+  }
+
+  @Post('merge')
+  @Access({ roles: ['authority_manager'] })
+  merge(@Body() body: Raw | undefined, @CurrentUser() user: Principal) {
+    return this.merges.apply(body ?? {}, user);
+  }
+
+  @Get('merges')
+  @Access({ roles: ['authority_manager'] })
+  recentMerges(@Query('page') page: unknown) {
+    return this.merges.list(pageOf(page));
+  }
+
+  @Post('merges/:id/undo')
+  @HttpCode(200)
+  @Access({ roles: ['authority_manager'] })
+  undo(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: Principal) {
+    return this.merges.undo(id, user);
   }
 
   @Post()
