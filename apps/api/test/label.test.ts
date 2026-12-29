@@ -85,7 +85,8 @@ describe('Nhãn bản in', () => {
     expect(reply.status).toBe(200);
     expect(reply.body.labels).toHaveLength(1);
     const [label] = reply.body.labels;
-    expect(label).toMatchObject({ barcode: one.barcode, callNumber: '005.1 NGU', shelf: 'A1' });
+    expect(reply.body).toHaveProperty('webBase');
+    expect(label).toMatchObject({ instanceId: instance, barcode: one.barcode, callNumber: '005.1 NGU', shelf: 'A1' });
     expect(Array.from(label.title)).toHaveLength(60);
     expect(label.title.endsWith('…')).toBe(true);
     const [entry] = await audits('label.print');

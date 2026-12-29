@@ -1,6 +1,7 @@
 import { ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
 import type { Principal } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
+import { Addresses } from '../../tenancy/addresses.js';
 import { sql } from '../../database/sql.js';
 import { actorOf, audit, invalid } from '../catalog/public.js';
 
@@ -12,7 +13,7 @@ const ITEM_ROLES = ['cataloger', 'circulation_desk', 'circulation_manager'];
 const CARD_ROLES = ['circulation_desk', 'circulation_manager'];
 
 export interface ItemLabel {
-  id: string; barcode: string; callNumber: string | null; title: string; library: string; shelf: string | null;
+  id: string; instanceId: string; barcode: string; callNumber: string | null; title: string; library: string; shelf: string | null;
 }
 export interface CardLabel {
   id: string; code: string; name: string; kind: string | null; validTo: string | null;
@@ -37,7 +38,10 @@ function scope(user: Principal, roles: readonly string[]): string[] | null {
 
 @Injectable()
 export class Labels {
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(Addresses) private readonly addresses: Addresses,
+  ) {}
 
   /** Nhãn bản in. Đúng một cách chọn: ids, barcodes, instanceId, sessionId hoặc libraryId (kèm kệ, khoảng số gọi). */
   async items(query: Record<string, unknown>, user: Principal) {
@@ -65,8 +69,8 @@ export class Labels {
     const byIds = ids.length ? ids : null;
     const byBarcodes = barcodes.length ? barcodes : null;
     return this.db.transaction(async (tx) => {
-      const rows = await tx.query<{ id: string; barcode: string; callNumber: string | null; title: string; library: Record<string, string>; shelf: string | null }>(sql`
-        SELECT i.id, i.barcode, i.call_number AS "callNumber", c.title, l.name AS library, i.shelf
+      const rows = await tx.query<{ id: string; instanceId: string; barcode: string; callNumber: string | null; title: string; library: Record<string, string>; shelf: string | null }>(sql`
+        SELECT i.id, i.instance_id AS "instanceId", i.barcode, i.call_number AS "callNumber", c.title, l.name AS library, i.shelf
           FROM catalog.item i
           JOIN catalog.instance c ON (c.tenant_id, c.id) = (i.tenant_id, i.instance_id)
           JOIN iam.library l ON (l.tenant_id, l.id) = (i.tenant_id, i.library_id)
@@ -84,13 +88,14 @@ export class Labels {
          LIMIT ${MAX_LABELS + 1}`);
       if (rows.length > MAX_LABELS) throw tooMany();
       const labels: ItemLabel[] = rows.map((row) => ({
-        id: row.id, barcode: row.barcode, callNumber: row.callNumber, title: cut(row.title),
+        id: row.id, instanceId: row.instanceId, barcode: row.barcode, callNumber: row.callNumber, title: cut(row.title),
         library: row.library.vi ?? Object.values(row.library)[0] ?? '', shelf: row.shelf,
       }));
       // Ghi số lượng và cách chọn, không ghi danh sách mã.
       await audit(tx, actor, 'label.print', 'label:items', { kind: 'items', count: labels.length, source });
       const missing = source === 'barcodes' ? barcodes.filter((code) => !rows.some(({ barcode }) => barcode === code)) : [];
-      return { labels, missing };
+      // Địa chỉ cổng bạn đọc lấy từ tên miền trường đã khai, để QR ở nhãn gáy trỏ tới trang tài liệu. null: chưa khai thì không in QR.
+      return { labels, missing, webBase: await this.addresses.of('web') };
     });
   }
 
