@@ -3,6 +3,7 @@ import { Access, CurrentUser, type Principal } from '../../auth/public.js';
 import { Database } from '../../database/database.js';
 import { Features } from '../events/public/features.js';
 import { Notifier } from '../notification/public/notify.js';
+import { SuggestionConsumers } from './consumers.js';
 import type { Raw } from './input.js';
 import { Suggestions } from './suggestions.js';
 import { TEMPLATES } from './templates.js';
@@ -74,6 +75,7 @@ class SuggestionQueueController {
   controllers: [SuggestionController, SuggestionQueueController],
   providers: [
     ...TEMPLATES,
+    SuggestionConsumers,
     {
       provide: Suggestions, inject: [Database, Features, Notifier],
       useFactory: (db: Database, features: Features, notifier: Notifier) => new Suggestions(db, features, notifier),
