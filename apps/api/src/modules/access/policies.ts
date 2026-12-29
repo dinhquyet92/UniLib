@@ -3,6 +3,7 @@ import { Database, type Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import { loadObjects } from './access-facts.js';
 import { decide, type ReasonCode, type Resource } from './decide.js';
+import { assertException } from './exceptions.js';
 import { today } from './online-access.js';
 import type { PolicySettings } from './policy-settings.js';
 
@@ -72,6 +73,10 @@ export class Policies {
       const [shared] = await tx.query(sql`
         SELECT 1 FROM access.policy WHERE licence_id = ${row.licenceId} AND digital_object_id <> ${objectId} LIMIT 1`);
       const licence = shared ? await insertLicence(tx, settings, row.licenceId) : row.licenceId;
+      // Căn cứ ngoại lệ phải đủ điều kiện ở từng câu lệnh, mà ở đây giấy phép đổi trước mức đọc: đóng lại rồi mới đổi.
+      if (settings.basis === 'statutory_exception' && row.level !== 'closed') {
+        await tx.query(sql`UPDATE access.policy SET level = 'closed' WHERE digital_object_id = ${objectId}`);
+      }
       if (!shared) {
         await tx.query(sql`
           UPDATE access.licence
@@ -108,8 +113,9 @@ export class Policies {
   }
 }
 
-async function assertOpenable(tx: Tx, objectId: string, { level }: PolicySettings): Promise<void> {
-  if (level === 'closed' || !(await isRestricted(tx, objectId))) return;
+async function assertOpenable(tx: Tx, objectId: string, settings: PolicySettings): Promise<void> {
+  if (settings.level === 'closed') return;
+  if (!(await isRestricted(tx, objectId))) return assertException(tx, objectId, settings);
   throw new ConflictException({ code: 'restricted', message: 'Tài liệu đang bị hạn chế công bố nên chỉ để được mức "không cho đọc". Người phụ trách tài liệu hạn chế gỡ hạn chế trước.' });
 }
 

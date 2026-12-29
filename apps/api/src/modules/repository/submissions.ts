@@ -4,21 +4,26 @@ import type { Database, Tx } from '../../database/database.js';
 import { sql } from '../../database/sql.js';
 import type { Addresses } from '../../tenancy/addresses.js';
 import { parsePolicy, type Policies, type PolicySettings, today } from '../access/public.js';
+import { assertException } from '../access/public/exception.js';
 import { grantReview } from '../access/public/review.js';
 import { actorOf, audit, createThesisRecord, invalid, publishThesisRecord, renameThesisRecord } from '../catalog/public.js';
 import type { OpenPeriods, PeriodView } from './open-period.js';
 import { dateOf, holds, MASK, RESTRICTED, type Restrictions, type SubmissionRestriction } from './restrictions.js';
+import { recordSimilarity, type SimilarityGate, similarityOf, type SimilarityView } from './similarity.js';
 import { type FieldErrors, metadataOf, missing, parseMetadata, type SubmissionMetadata } from './submission-form.js';
+import type { UnitRef, UnitReviewers } from './unit-review.js';
 import { MAX_BYTES, PART_BYTES, type Uploads, type UploadView } from './uploads.js';
 
 export type SubmissionState =
-  | 'draft' | 'submitted' | 'advisor_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
+  | 'draft' | 'submitted' | 'advisor_review' | 'unit_review' | 'library_review' | 'changes_requested' | 'approved' | 'published' | 'rejected';
 /** Ai đang xem: quyết định phần nào hiện ra và nút nào bấm được. */
-export type Viewer = 'submitter' | 'advisor' | 'library';
+export type Viewer = 'submitter' | 'advisor' | 'unit' | 'library';
 
 const EDITABLE: readonly SubmissionState[] = ['draft', 'changes_requested'];
 const DRAFT_TITLE = 'Luận văn đang soạn';
 export const MANAGER = 'repository_manager';
+/** Trạng thái thư viện nhập được kết quả kiểm trùng lặp: đang duyệt, chưa công bố. */
+const CHECKABLE: readonly SubmissionState[] = ['advisor_review', 'unit_review', 'library_review', 'approved'];
 
 export interface SubmissionFile {
   readonly objectId: string;
@@ -58,11 +63,25 @@ export interface SubmissionView {
   readonly restriction: SubmissionRestriction | null;
   /** Thời gian công khai toàn văn. null: trường chưa bật, hoặc GVHD đang xem. */
   readonly period: PeriodView | null;
+  /** Khoa phải duyệt, chốt lúc nộp. null: chưa nộp hoặc loại này không qua khoa. reviewers: tên người duyệt, chỉ thư viện thấy. */
+  readonly unit: (UnitRef & { readonly reviewers: string[] | null }) | null;
+  /** Khoa chọn được khi soạn. null: loại này không qua khoa, hoặc người xem không phải người nộp. */
+  readonly units: UnitRef[] | null;
+  /** Kết quả kiểm trùng lặp, mới nhất trước. null: người xem không phải thư viện hay khoa. */
+  readonly similarity: SimilarityView[] | null;
   readonly can: {
+    readonly decideUnit: boolean; readonly recordSimilarity: boolean;
     readonly edit: boolean; readonly submit: boolean; readonly advise: boolean; readonly decide: boolean; readonly publish: boolean;
     readonly proposeRestriction: boolean; readonly cancelRestriction: boolean; readonly confirmRestriction: boolean;
   };
   readonly limits: { readonly maxBytes: number; readonly partBytes: number; readonly today: string };
+}
+export interface UnitQueue {
+  readonly units: UnitRef[];
+  /** Đang chờ khoa duyệt, cũ trước. */
+  readonly waiting: SubmissionSummary[];
+  /** Đã qua bước duyệt của khoa, mới đổi trước. */
+  readonly handled: SubmissionSummary[];
 }
 export interface SubmissionSummary {
   readonly id: string;
@@ -87,6 +106,8 @@ interface Row {
   readonly metadata: unknown;
   readonly access: { settings: PolicySettings | null } | null;
   readonly submittedAt: string | null;
+  readonly targetId: string | null;
+  readonly unitCode: string | null;
 }
 
 /**
@@ -101,6 +122,8 @@ export class Submissions {
     private readonly addresses: Addresses,
     private readonly restrictions: Restrictions,
     private readonly periods: OpenPeriods,
+    private readonly reviewers: UnitReviewers,
+    private readonly similarity: SimilarityGate,
   ) {}
 
   targets() {
@@ -227,13 +250,18 @@ export class Submissions {
       const row = await this.own(tx, id, me);
       await this.expect(tx, row, body.version, 'submitter');
       if (!EDITABLE.includes(row.state)) throw busy();
-      const errors: FieldErrors = missing(metadataOf(row.metadata));
+      const metadata = metadataOf(row.metadata);
+      const errors: FieldErrors = missing(metadata);
       if (!row.advisorId) errors.advisorEmail = 'Hãy nhập email trường của giảng viên hướng dẫn';
       else if (!(await isLecturer(tx, row.advisorId))) errors.advisorEmail = 'Người này không còn là giảng viên đang hoạt động của trường';
       const files = await this.filesProblem(tx, row.instanceId);
       if (files) errors.files = files;
+      const unitCode = (await this.needsUnit(tx, row.targetId)) ? metadata.orgUnit : undefined;
+      const unit = unitCode === undefined ? null : await this.reviewers.problem(tx, unitCode, me);
+      if (unit) errors.orgUnit = unit;
       if (body.agree !== true) errors.agree = 'Hãy đọc và đồng ý thoả thuận bản quyền';
       if (Object.keys(errors).length) throw invalid(errors);
+      await tx.query(sql`UPDATE repository.submission SET unit_code = ${unitCode ?? null} WHERE id = ${id}`);
       await this.move(tx, row, 'advisor_review', me, null, { agree: true });
       return this.view(tx, id, 'submitter');
     });
@@ -249,7 +277,7 @@ export class Submissions {
       if (!row || row.advisorId !== me || row.submittedAt === null) throw new NotFoundException();
       await this.expect(tx, row, body.version, 'advisor');
       if (row.state !== 'advisor_review') throw busy('Bản nộp này không còn chờ bạn duyệt');
-      await this.move(tx, row, decision === 'approve' ? 'library_review' : 'changes_requested', me, note);
+      await this.move(tx, row, decision === 'changes' ? 'changes_requested' : row.unitCode ? 'unit_review' : 'library_review', me, note);
       return this.view(tx, id, 'advisor');
     });
   }
@@ -339,6 +367,10 @@ export class Submissions {
       if (decision === 'approve') {
         const errors = missing(metadataOf(row.metadata));
         if (Object.keys(errors).length) throw invalid(errors);
+        // Báo ngay lúc duyệt, thay vì để tới lúc công bố mới bị từ chối.
+        if (access?.settings && !(await this.restrictions.active(tx, row.instanceId))) {
+          for (const objectId of (await this.policies.views(row.instanceId)).keys()) await assertException(tx, objectId, access.settings);
+        }
         await this.move(tx, row, 'approved', me, note, { access });
         // Hệ thống đào tạo xét điều kiện tốt nghiệp (docs/04 mục 4.6). Không có nhan đề hay nội dung.
         await tx.query(sql`
@@ -357,20 +389,14 @@ export class Submissions {
    * Thủ thư đọc thử toàn văn trước khi duyệt hay công bố. Endpoint đã đòi vai trò ở ứng dụng quản trị; trình đọc nằm
    * ở cổng bạn đọc nên trả về địa chỉ đăng nhập cổng rồi mở thẳng tài liệu.
    */
-  async preview(id: string, user: Principal): Promise<{ urls: Record<string, string> }> {
-    const me = actorOf(user);
-    const web = await this.addresses.of('web');
-    if (!web) throw new ServiceUnavailableException('Trường chưa có tên miền cổng bạn đọc');
-    return this.db.transaction(async (tx) => {
+  preview(id: string, user: Principal): Promise<{ urls: Record<string, string> }> {
+    return this.opened(actorOf(user), async (tx) => {
       const row = await this.libraryRow(tx, id, false, user);
       // Tài liệu hạn chế: chỉ người có repository_restricted. Tài liệu thường: chỉ thủ thư kho số.
       const role = (await this.restrictions.active(tx, row.instanceId)) ? RESTRICTED : MANAGER;
-      if (!holds(user, role)) throw new ForbiddenException({ code: 'restricted', message: 'Bạn không có vai trò đọc thử tài liệu này.' });
+      if (!holds(user, role)) throw noPreview();
       if (row.state !== 'library_review' && row.state !== 'approved') throw busy('Chỉ đọc thử khi bản nộp đang chờ thư viện');
-      await grantReview(tx, me, row.instanceId);
-      await audit(tx, me, 'repository.submission.preview', id, {});
-      const objects = await tx.query<{ id: string }>(sql`SELECT id FROM repository.digital_object WHERE instance_id = ${row.instanceId}`);
-      return { urls: Object.fromEntries(objects.map((o) => [o.id, `${web}/api/auth/login?ve=${encodeURIComponent(`/vi/doc/${o.id}`)}`])) };
+      return row;
     });
   }
 
@@ -405,7 +431,104 @@ export class Submissions {
     });
   }
 
+  /** Kết quả kiểm trùng lặp thủ thư nhập tay. Không đổi trạng thái: tỷ lệ chỉ để người xem xét. */
+  recordSimilarity(id: string, body: Record<string, unknown>, user: Principal): Promise<SubmissionView> {
+    const me = actorOf(user);
+    return this.db.transaction(async (tx) => {
+      const row = await this.libraryRow(tx, id, true, user);
+      if (!CHECKABLE.includes(row.state)) throw busy('Chỉ nhập kết quả khi bản nộp đang được duyệt');
+      await this.similarity.submit(tx, row);
+      await recordSimilarity(tx, this.similarity.key, id, body, me);
+      return this.view(tx, id, 'library', holds(user, RESTRICTED));
+    });
+  }
+
+  // ---------------------------------------------------------------- duyệt theo khoa
+
+  async reviewedUnits(user: Principal): Promise<UnitRef[]> {
+    const me = actorOf(user);
+    return user.app === 'admin' ? this.db.transaction((tx) => this.reviewers.unitsOf(tx, me)) : [];
+  }
+
+  async unitQueue(user: Principal): Promise<UnitQueue> {
+    const me = actorOf(user);
+    if (user.app !== 'admin') return { units: [], waiting: [], handled: [] };
+    return this.db.transaction(async (tx) => {
+      const units = await this.reviewers.unitsOf(tx, me);
+      const all = await unitSummaries(tx, units.map(({ code }) => code), me, holds(user, RESTRICTED));
+      return { units, waiting: all.filter((s) => s.state === 'unit_review'), handled: all.filter((s) => s.state !== 'unit_review') };
+    });
+  }
+
+  getForUnit(id: string, user: Principal): Promise<SubmissionView> {
+    return this.db.transaction(async (tx) => {
+      await this.unitRow(tx, id, false, user);
+      return this.view(tx, id, 'unit', holds(user, RESTRICTED));
+    });
+  }
+
+  /** Đồng ý thì sang thư viện, còn lại trả về người nộp. Từ chối hẳn là việc của thư viện. */
+  decideForUnit(id: string, body: { decision?: unknown; note?: unknown; version?: unknown }, user: Principal): Promise<SubmissionView> {
+    const me = actorOf(user);
+    const { decision } = body;
+    if (decision !== 'approve' && decision !== 'changes') throw invalid({ decision: 'Hãy chọn đồng ý hoặc trả lại' });
+    const note = noteOf(body.note, decision === 'changes');
+    return this.db.transaction(async (tx) => {
+      const row = await this.unitRow(tx, id, true, user);
+      await this.expect(tx, row, body.version, 'unit', user);
+      if (row.state !== 'unit_review') throw busy('Bản nộp này không còn chờ khoa duyệt');
+      await this.move(tx, row, decision === 'approve' ? 'library_review' : 'changes_requested', me, note);
+      return this.view(tx, id, 'unit', holds(user, RESTRICTED));
+    });
+  }
+
+  previewForUnit(id: string, user: Principal): Promise<{ urls: Record<string, string> }> {
+    const me = actorOf(user);
+    return this.opened(me, async (tx) => {
+      const row = await this.unitRow(tx, id, false, user);
+      if ((await this.restrictions.active(tx, row.instanceId)) && !holds(user, RESTRICTED)) throw noPreview();
+      if (row.state !== 'unit_review') throw busy('Chỉ đọc thử khi bản nộp đang chờ khoa duyệt');
+      return row;
+    });
+  }
+
   // ---------------------------------------------------------------- phần trong
+
+  /** Cấp phép đọc thử rồi trả về địa chỉ mở từng tệp ở cổng bạn đọc. check: tìm bản nộp và kiểm quyền. */
+  private async opened(me: string, check: (tx: Tx) => Promise<Row>): Promise<{ urls: Record<string, string> }> {
+    const web = await this.addresses.of('web');
+    if (!web) throw new ServiceUnavailableException('Trường chưa có tên miền cổng bạn đọc');
+    return this.db.transaction(async (tx) => {
+      const row = await check(tx);
+      await grantReview(tx, me, row.instanceId);
+      await audit(tx, me, 'repository.submission.preview', row.id, {});
+      const objects = await tx.query<{ id: string }>(sql`SELECT id FROM repository.digital_object WHERE instance_id = ${row.instanceId}`);
+      return { urls: Object.fromEntries(objects.map((o) => [o.id, `${web}/api/auth/login?ve=${encodeURIComponent(`/vi/doc/${o.id}`)}`])) };
+    });
+  }
+
+  private async needsUnit(tx: Tx, targetId: string | null): Promise<boolean> {
+    const [target] = await tx.query<{ needed: boolean }>(sql`SELECT unit_review AS needed FROM repository.submission_target WHERE id = ${targetId}::uuid`);
+    return target?.needed ?? false;
+  }
+
+  /**
+   * Chỉ người duyệt của đúng khoa, trong ứng dụng quản trị, và không phải bản của chính mình; người khác nhận 404 như không có.
+   * Đề tài phải che nhan đề thì chỉ người giữ repository_restricted mở được, và họ duyệt thay khoa để bản nộp không kẹt.
+   */
+  private async unitRow(tx: Tx, id: string, lock: boolean, user: Principal): Promise<Row> {
+    const me = actorOf(user);
+    const row = user.app === 'admin' ? await this.row(tx, id, lock) : null;
+    if (!row || row.submittedAt === null || row.unitCode === null || row.submitterId === me) throw new NotFoundException();
+    const masked = await this.restrictions.masked(tx, row.instanceId);
+    const mine = (await this.reviewers.unitsOf(tx, me)).some(({ code }) => code === row.unitCode);
+    if (!mine && !(masked && holds(user, RESTRICTED))) throw new NotFoundException();
+    const [reached] = await tx.query(sql`
+      SELECT 1 FROM repository.submission_event WHERE submission_id = ${id} AND to_state = 'unit_review' LIMIT 1`);
+    if (!reached) throw new NotFoundException();
+    await this.restrictions.assertVisible(tx, row.instanceId, user);
+    return row;
+  }
 
   /** agree: người nộp vừa đồng ý thoả thuận. access: quyền đọc thủ thư đặt khi duyệt. */
   private async move(
@@ -432,6 +555,8 @@ export class Submissions {
         JOIN iam.person p ON (p.tenant_id, p.id) = (s.tenant_id, s.submitter_id)
         LEFT JOIN iam.person a ON (a.tenant_id, a.id) = (s.tenant_id, s.advisor_id)
        WHERE s.id = ${row.id}`);
+    if (row.state === 'unit_review') await this.reviewers.settled(row.id);
+    if (to === 'unit_review') await this.reviewers.announce(tx, row.id);
   }
 
   /** Lệch phiên bản: báo kèm bản hiện tại để màn hình hiện lại, không ghi gì. */
@@ -447,7 +572,7 @@ export class Submissions {
     if (lock) await tx.query(sql`SELECT 1 FROM repository.submission WHERE id = ${id} FOR UPDATE`);
     const [row] = await tx.query<Row>(sql`
       SELECT id, version, state, submitter_id AS "submitterId", advisor_id AS "advisorId", instance_id AS "instanceId",
-             collection_id AS "collectionId", metadata, access, submitted_at AS "submittedAt"
+             collection_id AS "collectionId", metadata, access, submitted_at AS "submittedAt", target_id AS "targetId", unit_code AS "unitCode"
         FROM repository.submission WHERE id = ${id}`);
     return row ?? null;
   }
@@ -496,7 +621,8 @@ export class Submissions {
       SELECT s.id, s.version, s.state, s.metadata, s.instance_id AS "instanceId", s.access, s.submitter_id AS "submitterId",
              s.created_at AS "createdAt", s.submitted_at AS "submittedAt", s.published_at AS "publishedAt",
              s.updated_at AS "updatedAt", s.licence_agreed_at AS "licenceAgreedAt",
-             t.id AS "targetId", coalesce(t.label->>'vi', c.name->>'vi', 'Luận văn') AS "targetLabel", t.degree,
+             t.id AS "targetId", coalesce(t.label->>'vi', c.name->>'vi', 'Luận văn') AS "targetLabel", t.degree, coalesce(t.unit_review, false) AS "unitReview",
+             s.unit_code AS "unitCode", u.name->>'vi' AS "unitName",
              p.full_name AS "submitterName", p.external_id AS "submitterCode",
              a.full_name AS "advisorName", a.email AS "advisorEmail",
              (SELECT value FROM catalog.identifier d WHERE (d.tenant_id, d.instance_id) = (s.tenant_id, s.instance_id) AND d.scheme = 'handle') AS handle
@@ -504,6 +630,7 @@ export class Submissions {
         JOIN iam.person p ON (p.tenant_id, p.id) = (s.tenant_id, s.submitter_id)
         LEFT JOIN iam.person a ON (a.tenant_id, a.id) = (s.tenant_id, s.advisor_id)
         LEFT JOIN repository.submission_target t ON (t.tenant_id, t.id) = (s.tenant_id, s.target_id)
+        LEFT JOIN iam.org_unit u ON (u.tenant_id, u.code) = (s.tenant_id, s.unit_code)
         LEFT JOIN catalog.collection c ON (c.tenant_id, c.id) = (s.tenant_id, s.collection_id)
        WHERE s.id = ${id}`);
     if (!row) throw new NotFoundException();
@@ -521,9 +648,14 @@ export class Submissions {
         FROM repository.submission_event e JOIN iam.person p ON (p.tenant_id, p.id) = (e.tenant_id, e.actor_id)
        WHERE e.submission_id = ${id} ORDER BY e.at DESC, e.id DESC`);
     const editable = viewer === 'submitter' && EDITABLE.includes(state);
-    const restriction = await this.restrictions.latest(tx, instanceId, viewer !== 'library' || cleared);
+    const restriction = await this.restrictions.latest(tx, instanceId, viewer === 'submitter' || viewer === 'advisor' || cleared);
     const pending = restriction?.state === 'proposed' || restriction?.state === 'confirmed';
     const enabled = await this.restrictions.enabled();
+    const unitCode = row.unitCode as string | null;
+    const reviewers = unitCode && viewer === 'library' ? await tx.query<{ name: string }>(sql`
+      SELECT p.full_name AS name FROM iam.person p JOIN repository.submission s ON s.id = ${id} AND s.submitter_id <> p.id
+       WHERE p.id IN (SELECT repository.active_reviewers(s.tenant_id, s.unit_code)) ORDER BY 1`) : null;
+    const staff = viewer === 'library' || viewer === 'unit';
     return {
       id, version: row.version as number, state, viewer,
       target: { id: row.targetId as string | null, label: row.targetLabel as string, degree: row.degree as string | null },
@@ -538,13 +670,18 @@ export class Submissions {
       events,
       access: viewer === 'library' ? (row.access as { settings: PolicySettings | null } | null) : null,
       restriction,
-      period: viewer === 'advisor' ? null : await this.periods.view(tx, id),
+      period: viewer === 'advisor' || viewer === 'unit' ? null : await this.periods.view(tx, id),
+      unit: unitCode ? { code: unitCode, name: row.unitName as string, reviewers: reviewers?.map(({ name }) => name) ?? null } : null,
+      units: editable && row.unitReview ? await this.reviewers.available(tx, row.submitterId as string) : null,
+      similarity: staff ? await similarityOf(tx, id) : null,
       can: {
         proposeRestriction: enabled && viewer === 'submitter' && state !== 'rejected' && !pending && restriction?.state !== 'active',
         cancelRestriction: viewer === 'submitter' && pending,
         confirmRestriction: viewer === 'advisor' && restriction?.state === 'proposed',
         edit: editable, submit: editable,
         advise: viewer === 'advisor' && state === 'advisor_review',
+        decideUnit: viewer === 'unit' && state === 'unit_review',
+        recordSimilarity: viewer === 'library' && CHECKABLE.includes(state) && !pending && restriction?.state !== 'active',
         decide: viewer === 'library' && state === 'library_review',
         publish: viewer === 'library' && state === 'approved',
       },
@@ -579,6 +716,27 @@ async function summaries(
      LIMIT 200`);
 }
 
+/**
+ * Bản nộp đã tới bước duyệt của các khoa này, trừ bản của chính người xem; bản đang chờ lên trước, cũ trước. cleared: người giữ
+ * repository_restricted, thấy thêm đề tài phải che nhan đề ở mọi khoa vì chỉ họ duyệt được.
+ */
+function unitSummaries(tx: Tx, units: readonly string[], me: string, cleared: boolean): Promise<SubmissionSummary[]> {
+  return tx.query<SubmissionSummary & Record<string, unknown>>(sql`
+    SELECT s.id, CASE WHEN m.restricted AND NOT ${cleared}::boolean THEN ${MASK} ELSE coalesce(nullif(s.metadata->>'title', ''), ${DRAFT_TITLE}) END AS title,
+           m.restricted, s.state, coalesce(t.label->>'vi', 'Luận văn') AS target, p.full_name AS submitter,
+           s.updated_at AS "updatedAt", s.submitted_at AS "submittedAt"
+      FROM repository.submission s
+      JOIN iam.person p ON (p.tenant_id, p.id) = (s.tenant_id, s.submitter_id)
+      LEFT JOIN repository.submission_target t ON (t.tenant_id, t.id) = (s.tenant_id, s.target_id)
+      CROSS JOIN LATERAL (SELECT repository.is_masked(s.tenant_id, s.instance_id) AS restricted) m
+     WHERE s.unit_code IS NOT NULL AND s.submitter_id <> ${me}
+       AND (s.unit_code = ANY (${[...units]}::text[]) OR (m.restricted AND ${cleared}::boolean))
+       AND EXISTS (SELECT FROM repository.submission_event e
+                    WHERE (e.tenant_id, e.submission_id) = (s.tenant_id, s.id) AND e.to_state = 'unit_review')
+     ORDER BY s.state = 'unit_review' DESC, CASE WHEN s.state = 'unit_review' THEN s.updated_at END ASC, s.updated_at DESC, s.id
+     LIMIT 200`);
+}
+
 /** Email trường của GVHD sang mã hồ sơ. Trống: chưa chọn. */
 async function advisorOf(tx: Tx, raw: unknown, me: string): Promise<string | null> {
   if (raw === undefined || raw === null || raw === '') return null;
@@ -608,5 +766,6 @@ function noteOf(raw: unknown, required: boolean): string | null {
   return note || null;
 }
 
+const noPreview = () => new ForbiddenException({ code: 'restricted', message: 'Bạn không có vai trò đọc thử tài liệu này.' });
 const busy = (message = 'Bản nộp đang được duyệt, chưa sửa được') => new ConflictException({ code: 'state', message });
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

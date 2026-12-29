@@ -42,11 +42,19 @@ export async function loadObjects(
            EXISTS (SELECT FROM iam.role_grant r
                     WHERE r.tenant_id = o.tenant_id AND r.person_id = ${personId}::uuid
                       AND r.role = 'repository_restricted' AND (r.expires_at IS NULL OR r.expires_at > now())) AS cleared,
-           -- Đọc thử khi duyệt: người hướng dẫn lúc chờ họ; thủ thư kho số, hay người phụ trách tài liệu hạn chế, lúc chờ thư
+           -- Đọc thử khi duyệt: người hướng dẫn lúc chờ họ; người duyệt của khoa lúc chờ khoa, sau khi bấm "Đọc thử"; thủ thư kho số, hay người phụ trách tài liệu hạn chế, lúc chờ thư
            -- viện, sau khi bấm "Đọc thử". Tài liệu hạn chế thì mayReview() ở decide.ts thu hẹp tiếp.
            EXISTS (SELECT FROM repository.submission s
                     WHERE (s.tenant_id, s.instance_id) = (o.tenant_id, o.instance_id) AND (
                           (s.state = 'advisor_review' AND s.advisor_id = ${personId}::uuid)
+                       OR (s.state = 'unit_review' AND s.submitter_id <> ${personId}::uuid
+                           AND EXISTS (SELECT FROM access.review_grant g
+                                        WHERE (g.tenant_id, g.instance_id) = (s.tenant_id, s.instance_id)
+                                          AND g.person_id = ${personId}::uuid AND g.expires_at > now())
+                           AND (${personId}::uuid IN (SELECT repository.active_reviewers(s.tenant_id, s.unit_code))
+                                OR EXISTS (SELECT FROM iam.role_grant r
+                                            WHERE r.tenant_id = s.tenant_id AND r.person_id = ${personId}::uuid
+                                              AND r.role = 'repository_restricted' AND (r.expires_at IS NULL OR r.expires_at > now()))))
                        OR (s.state IN ('library_review','approved')
                            AND EXISTS (SELECT FROM access.review_grant g
                                         WHERE (g.tenant_id, g.instance_id) = (s.tenant_id, s.instance_id)

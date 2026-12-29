@@ -102,6 +102,10 @@ export class Uploads {
       const parsed = parsePolicy(input.policy, today());
       if ('errors' in parsed) Object.assign(errors, parsed.errors);
       else policy = parsed.settings;
+      // Căn cứ gắn với tài liệu số, mà tài liệu này chưa có: báo ngay thay vì để tệp hỏng lúc vào kho.
+      if (policy?.basis === 'statutory_exception' && policy.level !== 'closed') {
+        errors.basis = 'Hãy tải tệp lên với mức "chưa cho ai đọc", khai căn cứ ở mục "Ngoại lệ bản quyền", rồi mới mở';
+      }
     }
     if (Object.keys(errors).length) throw invalid(errors);
 

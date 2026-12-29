@@ -3,6 +3,7 @@ import { declareTemplate } from '../notification/public/notify.js';
 export const PENDING = 'restriction.pending';
 export const STOPPED = 'restriction.stopped';
 export const REVIEW_DUE = 'restriction.review_due';
+export const UNIT_REVIEW = 'submission.unit_review';
 export const PERIOD_MET = 'submission.public_period_met';
 
 const count = (items: readonly unknown[]) => ({ so_viec: String(items.length) });
@@ -34,6 +35,15 @@ export const TEMPLATES = [
     wording: {
       vi: { subject: 'Có hạn chế công bố đến ngày xét lại', body: 'Chào bạn,\n\nCó {{so_viec}} hạn chế công bố đã đến ngày xét lại. Tài liệu vẫn đang bị hạn chế cho tới khi có người gỡ. Hãy mở ứng dụng thủ thư, mục "Tài liệu hạn chế".' },
       en: { subject: 'A publication restriction is due for review', body: 'Hello,\n\n{{so_viec}} publication restriction(s) are due for review. The documents stay restricted until someone lifts the restriction. Open the librarian application, section "Tài liệu hạn chế".' },
+    },
+    fill: count, path: () => '/', sample: [{}],
+  }),
+  declareTemplate({
+    key: UNIT_REVIEW, label: 'Luận văn chờ khoa duyệt', about: 'Gửi cho người duyệt của khoa khi giảng viên hướng dẫn đã đồng ý một bản nộp phải qua khoa.',
+    vars: HOW,
+    wording: {
+      vi: { subject: 'Có luận văn chờ khoa duyệt', body: 'Kính gửi thầy cô,\n\nCó {{so_viec}} bản nộp luận văn đang chờ khoa duyệt. Hãy mở ứng dụng quản trị thư viện, mục "Duyệt theo khoa".' },
+      en: { subject: 'Thesis submissions waiting for your faculty', body: 'Hello,\n\n{{so_viec}} thesis submission(s) are waiting for faculty approval. Open the library administration application, section "Duyệt theo khoa".' },
     },
     fill: count, path: () => '/', sample: [{}],
   }),
