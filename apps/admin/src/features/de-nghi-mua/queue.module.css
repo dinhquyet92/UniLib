@@ -1,0 +1,13 @@
+.layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 24px; align-items: start; }
+.table button.link { all: unset; cursor: pointer; color: var(--primary); text-decoration: underline; font-weight: 600; }
+.table button.link:focus-visible { outline: 3px solid var(--warn-edge); outline-offset: 2px; }
+.table tr[aria-current='true'] { background: var(--warn-bg); }
+.detail { position: sticky; top: 16px; padding: 20px 24px; border: 1px solid var(--line); background: var(--paper); }
+.detail h2, .detail h3, .detail p { margin: 0 0 8px; }
+.detail dl { margin: 0 0 16px; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+.detail dt { color: var(--muted); }
+.detail dd { margin: 0; overflow-wrap: anywhere; }
+.reason { white-space: pre-line; }
+.choices { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; border: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } .detail { position: static; } }

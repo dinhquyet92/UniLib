@@ -129,7 +129,9 @@ async function snapshot(school: School): Promise<Record<string, string>> {
   const { rows } = await admin.query<{ name: string }>(`
     SELECT format('%I.%I', c.table_schema, c.table_name) AS name FROM information_schema.columns c
       JOIN information_schema.tables t USING (table_schema, table_name)
-     WHERE c.column_name = 'tenant_id' AND t.table_type = 'BASE TABLE' ORDER BY 1`);
+     WHERE c.column_name = 'tenant_id' AND t.table_type = 'BASE TABLE'
+       -- Phân vùng nhật ký được việc nền tạo và xoá theo tháng, nên không ổn định giữa hai lần chụp; bảng cha đã gồm dữ liệu của chúng.
+       AND NOT (SELECT relispartition FROM pg_class WHERE oid = format('%I.%I', c.table_schema, c.table_name)::regclass) ORDER BY 1`);
   const result: Record<string, string> = {};
   for (const { name } of rows) {
     const found = await admin.query(`SELECT count(*)::text || ':' || md5(coalesce(string_agg(t::text, ',' ORDER BY t::text), '')) AS print FROM ${name} t WHERE tenant_id = $1`, [school.id]);

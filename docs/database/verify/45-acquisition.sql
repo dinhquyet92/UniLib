@@ -18,3 +18,12 @@ INSERT INTO acquisition.receipt (request_id, quantity, unit_price, request_key, 
 SELECT pg_temp.must_fail('Một khoá nhận chỉ dùng một lần',
   $q$ INSERT INTO acquisition.receipt (request_id, quantity, unit_price, request_key, received_by)
       VALUES ('45000000-0000-0000-0000-000000000002', 1, 100, 'k45', '00000000-0000-0000-0000-000000000001') $q$, '23505');
+
+-- Nhà cung cấp
+INSERT INTO acquisition.vendor (id, code, name) VALUES ('45000000-0000-0000-0000-0000000000a1', 'NXB1', 'Nhà xuất bản thử');
+SELECT pg_temp.must_fail('Mã nhà cung cấp không trùng',
+  $q$ INSERT INTO acquisition.vendor (code, name) VALUES ('NXB1', 'Khác') $q$, '23505');
+SELECT pg_temp.must_fail('Loại nhà cung cấp phải hợp lệ',
+  $q$ INSERT INTO acquisition.vendor (code, name, kind) VALUES ('NXB2', 'X', 'la') $q$, '23514');
+SELECT pg_temp.must_fail('Định dạng đơn phải hợp lệ',
+  $q$ INSERT INTO acquisition.vendor (code, name, order_format) VALUES ('NXB3', 'X', 'xml') $q$, '23514');

@@ -75,3 +75,23 @@ CREATE TABLE acquisition.receipt (           -- một đợt nhận
   FOREIGN KEY (tenant_id, received_by) REFERENCES iam.person
 );
 CREATE INDEX ON acquisition.receipt (tenant_id, request_id);
+
+-- Nhà cung cấp (docs/dac-ta/serials-bo-sung.md mục 3.1). Đặt ở tầng 45 vì serial.subscription (46) trỏ tới.
+-- Hai cột chuỗi cũ purchase_order.vendor và eresource.resource.provider giữ nguyên.
+CREATE TABLE acquisition.vendor (
+  tenant_id     uuid NOT NULL DEFAULT tenancy.current_tenant() REFERENCES tenancy.tenant,
+  id            uuid NOT NULL DEFAULT uuidv7(),
+  code          text NOT NULL CHECK (code ~ '^[A-Za-z0-9._-]{1,30}$'),
+  name          text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+  kind          text NOT NULL DEFAULT 'publisher' CHECK (kind IN ('publisher','agent','aggregator','other')),
+  email         text CHECK (length(email) <= 200),
+  phone         text CHECK (length(phone) <= 50),
+  address       text CHECK (length(address) <= 500),
+  tax_code      text CHECK (length(tax_code) <= 30),
+  claim_email   text CHECK (length(claim_email) <= 200),          -- nơi thủ thư gửi thư đòi số
+  order_format  text NOT NULL DEFAULT 'csv' CHECK (order_format IN ('csv','pdf','edifact')),
+  active        boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, code)
+);
