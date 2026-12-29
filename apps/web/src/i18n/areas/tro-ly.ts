@@ -34,7 +34,8 @@ export const troLy = defineArea(
       person_budget: 'Bạn đã dùng hết hạn mức hỏi của hôm nay. Mai bạn hỏi tiếp nhé.',
       school_budget: 'Trường đã dùng hết hạn mức trợ lý AI của hôm nay. Mai bạn hỏi tiếp nhé.',
       course_off: 'Giảng viên đã tắt trợ lý AI cho học phần này.',
-    } as Record<'off' | 'person_budget' | 'school_budget' | 'course_off', string>,
+      consent: 'Bạn cần đồng ý gửi câu hỏi cho nhà cung cấp AI trước. Vào Tài khoản, mục Dữ liệu của tôi để bật.',
+    } as Record<'off' | 'person_budget' | 'school_budget' | 'course_off' | 'consent', string>,
   },
   {
     title: 'AI assistant',
@@ -68,6 +69,7 @@ export const troLy = defineArea(
       person_budget: 'You have used up today’s question limit. Please ask again tomorrow.',
       school_budget: 'The school has used up today’s AI assistant limit. Please ask again tomorrow.',
       course_off: 'The lecturer has turned off the AI assistant for this course.',
-    } as Record<'off' | 'person_budget' | 'school_budget' | 'course_off', string>,
+      consent: 'You need to agree to send your questions to the AI provider first. Open Account, then My data, to turn it on.',
+    } as Record<'off' | 'person_budget' | 'school_budget' | 'course_off' | 'consent', string>,
   },
 );

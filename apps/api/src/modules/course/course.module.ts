@@ -9,6 +9,7 @@ import type { FeedKind } from './feed.js';
 import { MyCourses } from './my-courses.js';
 import { CourseReserves, isStatusFilter } from './reserves.js';
 import { CourseSync } from './sync.js';
+import { courseData } from './personal-data.js';
 
 type Raw = Record<string, unknown>;
 interface Reply {
@@ -106,7 +107,7 @@ class MyCoursesController {
   imports: [AccessModule],
   controllers: [CourseReservesController, MyCoursesController],
   providers: [
-    CourseSync, CourseReserves, MyCourses,
+    CourseSync, CourseReserves, MyCourses, courseData,
     declareWebhookEvent('vn.edu.unilib.readinglist.updated.v1', 'Học liệu của học phần thay đổi'),
   ],
   exports: [CourseSync],

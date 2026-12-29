@@ -21,6 +21,7 @@ import { CatalogSuggester } from './http/suggest.js';
 import { AssistantProvider } from './public/provider.js';
 import { FEATURE, Readiness } from './readiness.js';
 import { Retriever } from './retriever.js';
+import { assistantData } from './personal-data.js';
 
 /** Hạn mức và tình trạng, cho người quản lý trợ lý AI. Không có đường nào xem ai hỏi gì, vì không lưu. */
 @Controller('v1/assistant/settings')
@@ -66,6 +67,7 @@ export function chooseProvider(name: string | undefined, development: boolean): 
   imports: [AnalyticsModule, CatalogModule, DiscoveryModule],
   controllers: [AssistantSettingsController, AssistantReaderController, AssistantCatalogingController],
   providers: [
+    assistantData,
     declareFeature(FEATURE, 'Trợ lý AI', 'Hỏi đáp trên học liệu của môn, có trích dẫn trang. Chỉ dùng tài liệu có giấy phép cho phép AI. Nội dung được gửi tới nhà cung cấp mô hình mà máy chủ đang cấu hình.'),
     { provide: AssistantProvider, useFactory: () => chooseProvider(process.env.ASSISTANT_PROVIDER, loadConfig().allowHttp) },
     {

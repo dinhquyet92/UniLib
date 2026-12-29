@@ -339,6 +339,18 @@ describe('Trả lời', () => {
     expect(rows).toEqual([{ subject: 'assistant/answers', data: { outcome: expect.any(String), citations: expect.any(Number), dropped: 0, cost: expect.any(Number) } }]);
   });
 
+  it('Trường bật "Dữ liệu của tôi": chưa đồng ý gửi câu hỏi cho nhà cung cấp AI thì từ chối, đồng ý rồi mới hỏi', async () => {
+    await admin.query(`INSERT INTO platform.feature (tenant_id, key, enabled) VALUES ($1, 'privacy_requests', true)`, [b.id]);
+    try {
+      expect(await ask(b, QUESTION, student)).toEqual({ status: 'refused', reason: 'consent' });
+      await admin.query(
+        `INSERT INTO privacy.consent_event (tenant_id, person_id, purpose, granted, version, channel) VALUES ($1, $2, 'ai', true, 'v1', 'web')`, [b.id, student.person!.id]);
+      expect((await ask(b, QUESTION, student)).status).toBe('answered');
+    } finally {
+      await admin.query(`DELETE FROM platform.feature WHERE tenant_id = $1 AND key = 'privacy_requests'`, [b.id]);
+    }
+  });
+
   it('Tắt cờ thì từ chối, không gọi gì ra ngoài', async () => {
     await world.turn(b, false);
     expect(await ask(b, QUESTION, student)).toEqual({ status: 'refused', reason: 'off' });

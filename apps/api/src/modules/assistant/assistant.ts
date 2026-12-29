@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { AssistantEvents } from '@unilib/contracts/events/assistant';
 import type { Principal } from '../../auth/public.js';
 import type { Database } from '../../database/database.js';
+import { aiAllowed } from '../privacy/public/consent.js';
 import { emitter } from '../events/public/emit.js';
 import type { Budget } from './budget.js';
 import { verify } from './citations.js';
@@ -9,6 +10,8 @@ import { AssistantOff, BudgetExceeded } from './public/errors.js';
 import type { AnswerRequest } from './public/provider.js';
 import type { Readiness } from './readiness.js';
 import type { Retriever } from './retriever.js';
+
+class AiConsentMissing extends Error {}
 
 export interface Citation {
   readonly objectId: string;
@@ -27,7 +30,7 @@ export type Answer =
   | { readonly status: 'answered'; readonly claims: readonly AnsweredClaim[] }
   /** Tài liệu người này đọc được không có câu trả lời. Gợi ý hỏi thủ thư. */
   | { readonly status: 'unknown' }
-  | { readonly status: 'refused'; readonly reason: 'off' | 'person_budget' | 'school_budget' };
+  | { readonly status: 'refused'; readonly reason: 'off' | 'person_budget' | 'school_budget' | 'consent' };
 
 const MAX_QUESTION = 500;
 const MAX_OUTPUT_TOKENS = 800;
@@ -49,6 +52,7 @@ export class Assistant {
     try {
       return await this.answer(question, principal, options);
     } catch (error) {
+      if (error instanceof AiConsentMissing) return { status: 'refused', reason: 'consent' };
       if (error instanceof AssistantOff) return { status: 'refused', reason: 'off' };
       if (error instanceof BudgetExceeded && error.limit !== 'index_budget') return { status: 'refused', reason: error.limit };
       throw error;
@@ -60,6 +64,8 @@ export class Assistant {
     const passages = await this.retriever.search(question, principal, options);
     if (passages.length === 0) return this.done({ status: 'unknown' }, 0, 0);
     const personId = principal.person!.id; // có đoạn văn thì chắc chắn là thành viên
+    // Câu hỏi sắp rời khỏi hệ thống: trường đã bật "Dữ liệu của tôi" thì phải có đồng ý của người hỏi (docs/dac-ta/phap-ly-vn.md, mục 3.2).
+    if (!(await this.db.transaction((tx) => aiAllowed(tx, personId)))) throw new AiConsentMissing();
 
     const sources = passages.map(({ title, page, text }, n) => ({ ref: `S${n + 1}`, title, page, text }));
     const request: AnswerRequest = { question, sources, maxOutputTokens: MAX_OUTPUT_TOKENS };

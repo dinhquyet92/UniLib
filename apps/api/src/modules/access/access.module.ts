@@ -17,6 +17,7 @@ import { PublicFiles } from './public-files.js';
 import { ReadSessions } from './read-sessions.js';
 import { CopyAccess } from './public/copy.js';
 import { AccessStatus } from './public/rights.js';
+import { accessPersonalData } from './personal-data.js';
 import { ReadingController } from './reading.controller.js';
 
 const CHANGES: Record<string, { vi: string; en: string }> = {
@@ -34,6 +35,7 @@ const SILENT = { send: async () => undefined };
   providers: [
     // Chỉ ghi số đếm; không import AnalyticsModule vì module đó gọi ngược vào đây (vòng import).
     Analytics,
+    accessPersonalData,
     declareFeature(FEATURE, 'Đọc offline', 'Cho bạn đọc lưu đệm mã hoá trang đã đọc trên tối đa vài thiết bị đã đăng ký, chỉ với tài liệu được phép. Nên thử trên điện thoại thật trước khi mở cho bạn đọc.'),
     declareTemplate({
       key: NOTICE, label: 'Thay đổi thiết bị đọc offline', about: 'Gửi khi bạn đọc thêm, gỡ, đổi thiết bị chính hoặc yêu cầu đặt lại thiết bị đọc offline.',
