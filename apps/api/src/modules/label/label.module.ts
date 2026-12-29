@@ -13,6 +13,13 @@ class LabelController {
     return this.labels.items(query, user);
   }
 
+  /** Cơ sở mà người dùng được in nhãn, cho ô chọn ở màn hình In nhãn. */
+  @Get('libraries')
+  @Access({ roles: ['cataloger', 'circulation_desk', 'circulation_manager'] })
+  libraries(@CurrentUser() user: Principal) {
+    return this.labels.libraries(user);
+  }
+
   @Get('cards')
   @Access({ roles: ['circulation_desk', 'circulation_manager'] })
   cards(@Query() query: Record<string, unknown>, @CurrentUser() user: Principal) {

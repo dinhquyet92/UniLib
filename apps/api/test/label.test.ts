@@ -113,6 +113,12 @@ describe('Nhãn bản in', () => {
     expect((await call(q, tokens.otherSchool!, b)).body.labels).toHaveLength(0);
   });
 
+  it('Danh sách cơ sở theo phạm vi vai trò', async () => {
+    expect((await call('/libraries', tokens.cataloger!)).body).toHaveLength(2);
+    expect((await call('/libraries', tokens.catalogerSecond!)).body.map((l: { id: string }) => l.id)).toEqual([second]);
+    expect((await call('/libraries', tokens.clerk!)).status).toBe(403);
+  });
+
   it('Theo đợt kiểm kê: chỉ cuốn đã quét', async () => {
     const scanned = await item(main, 'K1', null);
     await item(main, 'K2', null);

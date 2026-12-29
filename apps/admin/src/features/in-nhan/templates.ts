@@ -74,3 +74,7 @@ export const callLines = (callNumber: string | null): string[] => (callNumber ??
 
 /** Mã vạch ngắn nhất còn quét được: dưới mức này thì cảnh báo (module mm). */
 export const MIN_MODULE_MM = 0.19;
+
+/** Bề ngang (mm) mà mã vạch được dùng trong ô, để biết trước vạch có quá mảnh không. 0: mẫu không in mã vạch. */
+export const barcodeWidthMm = (template: Template): number =>
+  template.look === 'card' ? 45 : template.look === 'spine-tall' ? template.cell.w - 3 : template.cell.w - 3;

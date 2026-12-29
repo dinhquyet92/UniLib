@@ -43,6 +43,13 @@ export class Labels {
     @Inject(Addresses) private readonly addresses: Addresses,
   ) {}
 
+  async libraries(user: Principal) {
+    const allowed = scope(user, ITEM_ROLES);
+    return this.db.transaction((tx) => tx.query<{ id: string; code: string; name: Record<string, string> }>(sql`
+      SELECT id, code, name FROM iam.library
+       WHERE (${allowed}::uuid[] IS NULL OR id = ANY (${allowed}::uuid[])) ORDER BY code`));
+  }
+
   /** Nhãn bản in. Đúng một cách chọn: ids, barcodes, instanceId, sessionId hoặc libraryId (kèm kệ, khoảng số gọi). */
   async items(query: Record<string, unknown>, user: Principal) {
     const actor = actorOf(user);
