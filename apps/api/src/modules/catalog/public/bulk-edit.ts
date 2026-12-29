@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Tx } from '../../../database/database.js';
-export { kindFits } from '../marc/mapping.js';
+export { kindFits } from '../bulk-edit-kind.js';
 import { sql } from '../../../database/sql.js';
 import { audit } from '../audit.js';
 import { type StoredRecord, CatalogingService, type Visibility } from '../cataloging.service.js';
 import { instanceEvent } from '../events.js';
 import { normalizeIsbn } from '../identifiers.js';
-import { derive, merge } from '../marc/mapping.js';
+import { derivedKind } from '../bulk-edit-kind.js';
 import type { InstanceKind } from '../catalog-reader.js';
 import type { RecordForm } from '../record-form.js';
 
@@ -145,9 +145,8 @@ export class BulkEditCatalog {
 }
 
 function toBulk(record: StoredRecord, row: { updatedAt: string; collections: string[]; inReview: boolean }): BulkRecord {
-  const marc = merge(record.marc, record.form, { id: record.id, at: record.createdAt });
   return {
     id: record.id, title: record.form.title, visibility: record.visibility, form: record.form,
-    collections: row.collections, updatedAt: row.updatedAt, derivedKind: derive(marc).form.kind, inReview: row.inReview,
+    collections: row.collections, updatedAt: row.updatedAt, derivedKind: derivedKind(record), inReview: row.inReview,
   };
 }
