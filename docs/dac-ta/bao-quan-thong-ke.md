@@ -297,7 +297,7 @@ Phần này thay các ý về SAF/BagIt ở ba đoạn trên (đoạn "Đã làm
 - Tải gói xuất qua gateway (cần grant mới ở `media.controller.ts`); hiện chỉ hiện đường dẫn thư mục và SHA-256 của manifest.
 - Ghi `preservation.fixity_check` khi xuất phát hiện tệp sai SHA-256 (bảng ở tệp 32 do nhánh fixity làm): hiện chỉ ghi `audit` và `manifest.json`. Nối lại khi nhánh đó vào `develop`.
 - Bản đọc (`bundle:READING`), các phiên bản cũ của tệp, bản ghi chưa công bố: không xuất.
-- Nhập có thể từ chối/giữ lại theo quyền riêng của từng biểu ghi nháp chưa được thử với cờ đề tài mật của Đợt E.
+- Cờ đề tài mật của Đợt E chưa có nên chưa thử; khi có, xuất đã dựa vào `decide.ts` nên chỉ cần đảm bảo `downloadableBy` phản ánh cờ đó.
 - Chưa nhập thử từ DSpace thật (trang SAF bị chặn robots, bố cục chỉ là hiểu biết chung); `dublin_core.xml` của UniLib chưa có `dcterms.*`.
 - Lệnh `bulk-import` chưa chạy thử đầu cuối qua dòng lệnh (tài khoản CSDL thử không thuộc `unilib_app`); hàm `importPackage` mà lệnh dùng đã có bài thử đầy đủ.
 - Bài thử trình duyệt `apps/admin/test/tinh-nang/nhap-xuat.mjs` chưa viết (cần chạy cả bộ `thu-chay.sh`); logic đọc gói và so SHA-256 ở trình duyệt đã thử riêng bằng Node, màn hình mới chỉ qua `typecheck` và `next build`, **chưa bấm thử** bằng trình duyệt thật, chưa chạy axe.
