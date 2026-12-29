@@ -78,7 +78,7 @@ export default async function suaHangLoat({ open, shot, admin, adminPort, slug, 
   // Hoàn tác.
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Hoàn tác lượt này' }).click();
-  await page.getByText('Đã hoàn tác', { exact: true }).waitFor({ timeout: 90_000 });
+  await page.getByText('Đã hoàn tác', { exact: true }).first().waitFor({ timeout: 90_000 });
   assert.equal(language(), 'vi,vi,vi');
 
   // Danh sách các lượt.
