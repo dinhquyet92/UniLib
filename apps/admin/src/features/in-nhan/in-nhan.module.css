@@ -53,13 +53,16 @@
 .rulertext { position: absolute; left: 1mm; right: 1mm; top: 1mm; font-size: 5.5pt; background: white; line-height: 1.2; }
 
 @media print {
-  :global(.shell) { display: block; min-height: 0; }
-  :global(.shell > nav), :global(.skip), .screen { display: none !important; }
-  :global(.shell > main) { max-width: none; padding: 0; }
+  /* body đứng đầu để thắng các luật cùng tên trong globals.css, tệp nạp sau tệp này. */
+  :global(body) { margin: 0; }
+  :global(body .shell) { display: block; min-height: 0; }
+  :global(body .shell > nav), :global(.skip), .screen { display: none !important; }
+  :global(body .shell > main) { max-width: none; padding: 0; }
   :global(.ul-page > :not(.ul-content)) { display: none !important; }
-  :global(.ul-content), :global(.ul-page) { margin: 0; padding: 0; gap: 0; }
-  .preview { overflow: visible; padding: 0; background: none; }
+  :global(body .ul-page), :global(body .ul-page > .ul-content) { margin: 0 !important; padding: 0; gap: 0; }
+  .preview { overflow: visible; margin: 0 !important; padding: 0; background: none; }
   .sheets { zoom: 1 !important; display: block; }
-  .sheet { margin: 0; box-shadow: none; break-after: page; break-inside: avoid; }
+  /* Bớt 0,4 mm chiều cao: làm tròn điểm ảnh khiến trang cao đúng bằng giấy sinh thêm một trang trắng. Ô đặt theo mép trên nên không lệch. */
+  .sheet { margin: 0; box-shadow: none; break-after: page; break-inside: avoid; height: calc(var(--page-h) - 0.4mm) !important; }
   .sheet:last-child { break-after: auto; }
 }

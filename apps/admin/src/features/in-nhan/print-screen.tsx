@@ -45,7 +45,7 @@ export function PrintScreen(props: Props) {
   const [saved, setSaved] = useState<Saved>({});
   const [ready, setReady] = useState(false);
   const [margin, setMargin] = useState(false);
-  const [zoom, setZoom] = useState(0.6);
+  const [zoom, setZoom] = useState(1);
 
   useEffect(() => { setSaved(read()); setReady(true); }, []);
   const update = (change: Saved) => {

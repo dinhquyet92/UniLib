@@ -22,7 +22,7 @@ export function Sheets({ context, pages, mode = 'labels' }: { context: SheetCont
   return (
     <div className={css.sheets}>
       {shown.map((slots, page) => (
-        <section key={page} className={css.sheet} style={{ width: mm(template.page.w), height: mm(template.page.h) }} aria-label={`Trang ${page + 1}`}>
+        <section key={page} className={css.sheet} style={{ width: mm(template.page.w), height: mm(template.page.h), '--page-h': mm(template.page.h) } as CSSProperties} aria-label={`Trang ${page + 1}`}>
           {slots.map((placed) => {
             if (mode === 'margin' && placed.slot !== 0 && placed.slot !== perPage(template) - 1) return null;
             const { left, top } = cellOrigin(template, placed.col, placed.row, context.offset);

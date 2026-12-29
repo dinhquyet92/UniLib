@@ -35,7 +35,7 @@ export default async function PrintLabels({ searchParams }: { searchParams: Prom
   const sessions = holds(user, ['inventory_clerk'])
     ? (await callApi<{ sessions: { id: string; name: string; library: Record<string, string> }[] }>(host, '/v1/inventory/sessions', { token })).sessions.map<Option>(({ id, name, library }) => ({ id, label: `${name} (${library.vi ?? ''})` }))
     : [];
-  const { libraryName } = await brand();
+  const { schoolName } = await brand();
 
   return (
     <Shell user={user} at="/in-nhan">
@@ -44,7 +44,7 @@ export default async function PrintLabels({ searchParams }: { searchParams: Prom
         crumbs={[{ label: 'Kho tài liệu' }, { label: 'In nhãn và thẻ' }]}
         lead="Chọn bản in hoặc bạn đọc, chọn mẫu giấy rồi in từ trình duyệt. Mỗi lần lấy danh sách được ghi vào nhật ký (số lượng, không ghi danh sách)."
       >
-        <PrintScreen kind={kind} canItem={canItem} canCard={canCard} libraries={libraries} sessions={sessions} school={libraryName.vi ?? ''} ids={ids} sessionId={sessionId} />
+        <PrintScreen kind={kind} canItem={canItem} canCard={canCard} libraries={libraries} sessions={sessions} school={schoolName.vi ?? ''} ids={ids} sessionId={sessionId} />
       </ListPage>
     </Shell>
   );
