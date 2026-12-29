@@ -9,6 +9,7 @@ Mỗi biến một dòng. "Dịch vụ" là ứng dụng có đọc biến đó 
 | `ALLOW_HTTP` | admin; api, worker; media-gateway; web; cổng ops (mọi dịch vụ) | (không) | Chỉ cho máy phát triển và bài thử. Máy chủ thật luôn dùng https. |
 | `API_URL` | admin; media-gateway; web; cổng ops (mọi dịch vụ) | `http://127.0.0.1:3001` | Địa chỉ nội bộ của API (ví dụ http://api:3000). Web, admin, media-gateway gọi API qua đây, kèm header Host của trường. Máy thật bắt buộc khai: ảnh Docker từ chối khởi động nếu trỏ về máy này. |
 | `ASSISTANT_PROVIDER` | api, worker | (không) | Nhà cung cấp mô hình cho trợ lý AI (docs/dac-ta/assistant.md). Không đặt: trợ lý chạy chế độ không có mô hình. |
+| `AUTH_FAILURE_KEY` | admin; api, worker; web | (không) | Khoá riêng để hai cổng Next báo đăng nhập hỏng (POST /v1/auth/failures). Không đặt: endpoint đóng. |
 | `CLAMD_HOST` | api, worker; cổng ops (mọi dịch vụ) | `127.0.0.1` | Máy chạy ClamAV (clamd) quét virus tệp nạp vào. Máy thật phải khai (ảnh Docker từ chối nếu trỏ về máy này). |
 | `CLAMD_PORT` | api, worker; cổng ops (mọi dịch vụ) | `3310` | Cổng clamd. |
 | `CSP_MODE` | admin; web | (không) | Chế độ Content-Security-Policy của web và admin: report (mặc định, chỉ báo cáo), enforce (chặn), off. |
@@ -55,6 +56,7 @@ Mỗi biến một dòng. "Dịch vụ" là ứng dụng có đọc biến đó 
 | `SECRETS_DIR` | admin; api, worker; media-gateway; web | `/run/secrets/unilib` | Thư mục bí mật: khoá bọc nội dung, khoá S3, OIDC, webhook-key, mỗi trường một thư mục con. Quyền 0600, chỉ đọc với ứng dụng. |
 | `SIP_PASSWORD` | sip-bridge | (không) | Mật khẩu của thiết bị cho công cụ thử SIP2 (simulator); cầu nối thật đọc cấu hình JSON. |
 | `SIS_DROP_DIR` | api, worker | `null` | Thư mục nhận tệp CSV của Quản lý đào tạo, mỗi trường một thư mục con (docs/dac-ta/sis.md). Không đặt: chỉ nhập bằng tay. |
+| `STEP_UP` | api, worker | (không) | on: thao tác nhạy cảm đòi đăng nhập lại trong 15 phút (claim auth_time). Bật sau khi xác minh WSO2 đưa claim này vào access token. |
 | `TRUSTED_PROXIES` | api, worker | `` | Địa chỉ proxy và cổng web, cách nhau bằng dấu phẩy. Trống: không tin X-Forwarded-For của ai. |
 | `VALKEY_URL` | admin; api, worker; web | `redis://127.0.0.1:6379` | Bộ đếm giới hạn tốc độ dùng chung giữa các instance. Không đặt: mỗi instance đếm riêng (docs/dac-ta/api-cong-khai.md, mục 3.4). |
 | `WEB_PORT` | api, worker | (không) | Cổng của cổng web, media-gateway và tên miền kho trên máy phát triển. Máy thật để trống, dùng 443. |

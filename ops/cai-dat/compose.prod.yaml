@@ -54,6 +54,7 @@ services:
       CLAMD_HOST: clamav
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.0.0/24}
       MEDIA_GATEWAY_KEY_FILE: /run/secrets/unilib/media-gateway-key   # từ 32 ký tự, chung với media-gateway
+      AUTH_FAILURE_KEY_FILE: /run/secrets/unilib/auth-failure-key     # chung với web và admin
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${API_HEAP_MB:-320}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     healthcheck: &hc
@@ -97,6 +98,7 @@ services:
       <<: *chung
       PORT: "3000"
       API_URL: http://api:3000
+      AUTH_FAILURE_KEY_FILE: /run/secrets/unilib/auth-failure-key
       NODE_OPTIONS: --max-old-space-size=${WEB_HEAP_MB:-256}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     tmpfs: ["/tmp", "/app/.next/cache"]
@@ -112,6 +114,7 @@ services:
       <<: *chung
       PORT: "3000"
       API_URL: http://api:3000
+      AUTH_FAILURE_KEY_FILE: /run/secrets/unilib/auth-failure-key
       NODE_OPTIONS: --max-old-space-size=${ADMIN_HEAP_MB:-192}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     tmpfs: ["/tmp", "/app/.next/cache"]
