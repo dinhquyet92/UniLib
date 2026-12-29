@@ -10,7 +10,8 @@ export interface RecordForm {
   publisher: string | null;
   publishedYear: number | null;
   abstract: { vi: string | null; en: string | null };
-  contributors: { name: string; role: string }[];
+  /** authorityId: tên chuẩn đã nối (docs/dac-ta/ill-nhan-authority.md, mục 3.3.4). Gửi null là bỏ nối, không gửi là giữ như cũ. */
+  contributors: { name: string; role: string; authorityId?: string | null }[];
   subjects: string[];
   isbn: string[];
   issn: string[];
@@ -38,6 +39,8 @@ export interface CatalogRecord {
   readonly updatedBy: string | null;
   readonly hasMarc: boolean;
   readonly form: RecordForm;
+  /** Tên chuẩn theo mã, của những người đã nối. */
+  readonly authorities?: Readonly<Record<string, string>>;
   readonly items: Item[];
 }
 export interface Library {
@@ -95,7 +98,7 @@ export function show(field: string, value: unknown): string {
   if (field === 'loanType') return LOAN_TYPES[value as string] ?? String(value);
   if (field === 'condition') return CONDITIONS[value as string] ?? String(value);
   if (field === 'contributors') {
-    return (value as RecordForm['contributors']).map(({ name, role }) => `${name} (${ROLES[role] ?? role})`).join('; ') || '(trống)';
+    return (value as RecordForm['contributors']).map(({ name, role, authorityId }) => `${name} (${ROLES[role] ?? role}${authorityId ? ', đã nối tên chuẩn' : ''})`).join('; ') || '(trống)';
   }
   if (field === 'abstract') {
     const { vi, en } = value as RecordForm['abstract'];
