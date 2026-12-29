@@ -136,6 +136,8 @@ describe('Độ phủ nguồn dữ liệu cá nhân', () => {
   const EXEMPT: Record<string, string> = {
     'catalog.authority_merge': 'Vết nhân viên gộp và hoàn tác authority (merged_by, undone_by), không phải dữ liệu bạn đọc.',
     'eresource.agreement': 'owner_id là nhân viên phụ trách hợp đồng CSDL, không phải dữ liệu bạn đọc.',
+    'preservation.bulk_edit': 'applied_by, undone_by là biên mục viên chạy và hoàn tác lượt sửa hàng loạt, không phải dữ liệu bạn đọc.',
+    'preservation.event': 'agent_id là nhân viên thực hiện thao tác bảo quản (nhật ký PREMIS), không phải dữ liệu bạn đọc.',
     'catalog.authority': 'Bản ghi tác giả nối với người: thông tin trích dẫn, không phải dữ liệu dùng dịch vụ (đợt E2 quyết định cách ẩn).',
   };
 

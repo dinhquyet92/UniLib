@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { CacheKeyRing, encryptCacheBlock, type KeyRing, ObjectMissingError, ObjectStorage } from '@unilib/storage';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
-import { Api, type CacheGrant, type Grant, type GrantRequest, type PageGrant } from './api.js';
+import { Api, type CacheGrant, type Grant, type GrantRequest, type PageGrant, type Visitor } from './api.js';
 import { registerCopy } from './copy.js';
 import { Keys, openPage } from './pages.js';
 import { parseRange } from './range.js';
@@ -219,7 +219,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
     method: ['GET', 'HEAD'], url: '/server/api/core/bitstreams/:id/content', exposeHeadRoute: false, config: { open: true },
     handler: async (request, reply) => {
       const grant = UUID.test(request.params.id)
-        ? await api.publicFile(request.headers.host ?? '', request.params.id)
+        ? await api.publicFile(request.headers.host ?? '', request.params.id, isPartial(request), visitorOf(request))
         : { ok: false as const, status: 404, reason: 'not_found' };
       if (!grant.ok) return refuse(reply, grant);
       const etag = `"${createHash('sha256').update(grant.key).digest('base64url').slice(0, 27)}"`;
@@ -264,7 +264,7 @@ export function createGateway(options: GatewayOptions): FastifyInstance {
 
   function ask(request: FastifyRequest, wanted: GrantRequest): Promise<Grant | PageGrant | CacheGrant> {
     if (!/^[\w-]{43}$/.test(wanted.ticket)) return Promise.resolve({ ok: false, status: 401, reason: 'ticket_unknown' });
-    return api.grant(request.headers.host ?? '', wanted);
+    return api.grant(request.headers.host ?? '', wanted, visitorOf(request));
   }
 
   async function send(
@@ -299,6 +299,17 @@ function allowed(origin: string, hosts: readonly string[], allowHttp: boolean): 
   // Máy phát triển chạy http với cổng tuỳ ý, nên chỉ so tên miền.
   if (allowHttp) return URL.canParse(origin) && hosts.includes(new URL(origin).hostname);
   return hosts.some((host) => origin === `https://${host}`);
+}
+
+const visitorOf = ({ headers, socket }: FastifyRequest): Visitor => ({
+  forwardedFor: [headers['x-forwarded-for'] ?? [], socket.remoteAddress ?? []].flat().join(', '), userAgent: headers['user-agent'],
+});
+
+/** Không phải một lượt tải mới: HEAD, dải không bắt đầu từ đầu tệp (trình xem PDF xin tiếp), hoặc `bytes=0-0` mà LMS dùng để thử quyền. */
+function isPartial({ method, headers: { range } }: FastifyRequest): boolean {
+  if (method === 'HEAD') return true;
+  const asked = range?.includes(',') ? null : parseRange(range, Number.MAX_SAFE_INTEGER);
+  return asked === 'invalid' || (asked !== null && (asked[0] > 0 || asked[1] === 0));
 }
 
 function bearer(request: FastifyRequest): string {

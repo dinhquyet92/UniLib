@@ -48,8 +48,8 @@ export class MediaController {
   @Post('public')
   @HttpCode(200)
   @Access('gateway')
-  open(@Body() body: { objectId?: unknown } | undefined) {
+  open(@Body() body: { objectId?: unknown; partial?: unknown } | undefined) {
     if (typeof body?.objectId !== 'string' || !UUID.test(body.objectId)) throw new BadRequestException();
-    return this.files.grant(body.objectId);
+    return this.files.grant(body.objectId, body.partial !== true);
   }
 }

@@ -4,12 +4,19 @@ import { Database, type Tx } from '../../database/database.js';
 import { today } from '../access/public.js';
 import { actorOf, audit, invalid } from '../catalog/public.js';
 import { declareFeature, Features } from '../events/public/features.js';
+import { RateLimitModule } from '../rate-limit/public.js';
 import { accreditation, accreditationCsv } from './accreditation.js';
 import { itemReport } from './counter.js';
+import { Counter51Controller } from './counter51.controller.js';
 import { dashboard, PERIODS, unusedCsv } from './dashboard.js';
 import { Analytics } from './public/record.js';
+import { UsageModule } from './public/usage.js';
 import { Readings } from './readings.js';
 import { parseSettings, saveSettings } from './settings.js';
+import { SUSHI, SushiClientsController } from './sushi-clients.controller.js';
+import { SushiController } from './sushi.controller.js';
+import { UsageRollup } from './usage-rollup.js';
+import { UsageController } from './usage.controller.js';
 
 const FEATURE = 'analytics';
 interface Reply {
@@ -81,11 +88,14 @@ class AnalyticsController {
 }
 
 @Module({
-  controllers: [AnalyticsController],
+  imports: [UsageModule, RateLimitModule],
+  controllers: [AnalyticsController, UsageController, Counter51Controller, SushiClientsController, SushiController],
   providers: [
     declareFeature(FEATURE, 'Thống kê và báo cáo kiểm định', 'Bảng điều khiển lượt dùng, báo cáo độ phủ học liệu và số liệu COUNTER. Lượt đọc online vẫn được đếm ẩn danh khi đang tắt.'),
+    declareFeature(SUSHI, 'Máy chủ SUSHI', 'Cho bên thu thập có khoá tự lấy báo cáo COUNTER của kho mỗi tháng. Khoá cấp ở màn hình Cấu hình SUSHI.'),
     Analytics,
     Readings,
+    UsageRollup,
   ],
   exports: [Analytics],
 })
