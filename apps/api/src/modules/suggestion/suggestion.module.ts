@@ -7,6 +7,7 @@ import { SuggestionConsumers } from './consumers.js';
 import type { Raw } from './input.js';
 import { Suggestions } from './suggestions.js';
 import { TEMPLATES } from './templates.js';
+import { suggestionPersonalData } from './personal-data.js';
 
 /** Bạn đọc và giảng viên đề nghị mua. Chỉ chính người đó đọc được đề nghị của mình (RLS). */
 @Controller('v1/suggestions')
@@ -76,6 +77,7 @@ class SuggestionQueueController {
   providers: [
     ...TEMPLATES,
     SuggestionConsumers,
+    suggestionPersonalData,
     {
       provide: Suggestions, inject: [Database, Features, Notifier],
       useFactory: (db: Database, features: Features, notifier: Notifier) => new Suggestions(db, features, notifier),
