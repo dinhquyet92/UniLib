@@ -10,6 +10,7 @@
     "start": "node dist/main.js",
     "render-pages": "node dist/render-pages.js",
     "rewrap-keys": "node dist/rewrap-keys.js",
+    "unilib-admin": "node dist/unilib-admin.js",
     "test": "vitest run"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
     "@nestjs/platform-fastify": "^12.7.0",
     "@unilib/contracts": "workspace:*",
     "@unilib/storage": "workspace:*",
+    "@unilib/ops": "workspace:*",
     "@unilib/telemetry": "workspace:*",
     "fastify": "^5.12.10",
     "iovalkey": "^0.4.0",

@@ -41,24 +41,25 @@ services:
   api:
     <<: *nen
     image: ${UNILIB_IMAGE_PREFIX:-unilib}/api:${UNILIB_TAG:-dev}
-    command: ["node", "dist/main.js"]
+    command: ["node", "--import", "@unilib/ops/register", "--import", "@unilib/telemetry/register", "dist/main.js"]
     environment:
       <<: *chung
       PORT: "3000"
-      DATABASE_URL: ${APP_DATABASE_URL:?khai APP_DATABASE_URL (tài khoản thuộc unilib_app)}
+      # Chuỗi kết nối nằm ở SECRETS_DIR/db-app-url (tài khoản thuộc unilib_app), không ở biến môi trường.
+      DATABASE_URL_FILE: /run/secrets/unilib/db-app-url
       DATABASE_POOL_MAX: ${API_POOL_MAX:-10}
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.0.0/24}
-      MEDIA_GATEWAY_KEY: ${MEDIA_GATEWAY_KEY:?khai MEDIA_GATEWAY_KEY (từ 32 ký tự)}
+      MEDIA_GATEWAY_KEY_FILE: /run/secrets/unilib/media-gateway-key   # từ 32 ký tự, chung với media-gateway
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${API_HEAP_MB:-320}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
-    healthcheck: &hc-http
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-      interval: 15s
+    healthcheck: &hc
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9100/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 20s
       timeout: 5s
       retries: 3
-      start_period: 30s
+      start_period: 40s
     mem_limit: ${MEM_API:-512m}
     cpus: ${CPU_API:-1.0}
 
@@ -66,10 +67,11 @@ services:
   worker:
     <<: *nen
     image: ${UNILIB_IMAGE_PREFIX:-unilib}/api:${UNILIB_TAG:-dev}
-    command: ["node", "dist/worker.js"]
+    command: ["node", "--import", "@unilib/ops/register", "--import", "@unilib/telemetry/register", "dist/worker.js"]
     environment:
       <<: *chung
-      DATABASE_URL: ${WORKER_DATABASE_URL:?khai WORKER_DATABASE_URL (tài khoản thuộc unilib_worker)}
+      DATABASE_URL_FILE: /run/secrets/unilib/db-worker-url   # tài khoản thuộc unilib_worker
+      OPS_SERVICE: worker
       DATABASE_POOL_MAX: ${WORKER_POOL_MAX:-5}
       OPENSEARCH_URL: ${OPENSEARCH_URL:-http://opensearch:9200}
       CLAMD_HOST: clamav
@@ -79,9 +81,7 @@ services:
       FILE_PROCESSOR_IMAGE: ${FILE_PROCESSOR_IMAGE:-}
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${WORKER_HEAP_MB:-320}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
-    healthcheck:
-      test: ["CMD", "node", "-e", "process.exit(0)"]   # tạm: cổng ops (PR2) sẽ thay bằng /readyz
-      interval: 30s
+    healthcheck: *hc
     mem_limit: ${MEM_WORKER:-512m}
     cpus: ${CPU_WORKER:-1.0}
     depends_on: [clamav, valkey, opensearch, seaweedfs]
@@ -96,12 +96,7 @@ services:
       NODE_OPTIONS: --max-old-space-size=${WEB_HEAP_MB:-256}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     tmpfs: ["/tmp", "/app/.next/cache"]
-    healthcheck: &hc-tcp
-      test: ["CMD", "node", "-e", "require('net').connect(+process.env.PORT,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
+    healthcheck: *hc
     mem_limit: ${MEM_WEB:-384m}
     cpus: ${CPU_WEB:-1.0}
     depends_on: [api]
@@ -116,7 +111,7 @@ services:
       NODE_OPTIONS: --max-old-space-size=${ADMIN_HEAP_MB:-192}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
     tmpfs: ["/tmp", "/app/.next/cache"]
-    healthcheck: *hc-tcp
+    healthcheck: *hc
     mem_limit: ${MEM_ADMIN:-256m}
     cpus: ${CPU_ADMIN:-0.5}
     depends_on: [api]
@@ -128,10 +123,10 @@ services:
       <<: *chung
       PORT: "3000"
       API_URL: http://api:3000
-      MEDIA_GATEWAY_KEY: ${MEDIA_GATEWAY_KEY:?khai MEDIA_GATEWAY_KEY}
+      MEDIA_GATEWAY_KEY_FILE: /run/secrets/unilib/media-gateway-key
       NODE_OPTIONS: --enable-source-maps --max-old-space-size=${GATEWAY_HEAP_MB:-192}
     volumes: ["${SECRETS_DIR:-./bi-mat}:/run/secrets/unilib:ro"]
-    healthcheck: *hc-http
+    healthcheck: *hc
     mem_limit: ${MEM_GATEWAY:-320m}
     cpus: ${CPU_GATEWAY:-1.0}
     depends_on: [api]

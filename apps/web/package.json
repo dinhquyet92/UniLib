@@ -14,6 +14,7 @@
     "@fontsource-variable/source-sans-3": "^5.3.2",
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "@unilib/auth": "workspace:*",
+    "@unilib/ops": "workspace:*",
     "@unilib/telemetry": "workspace:*",
     "@unilib/ui": "workspace:*",
     "next": "~16.5.2",
