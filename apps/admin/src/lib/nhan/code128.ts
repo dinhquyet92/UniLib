@@ -107,12 +107,16 @@ export function code128Bars(text: string): { bars: { x: number; w: number }[]; w
 /** Số module của mã vạch (chưa tính vùng trắng hai đầu), để biết trước nó có vừa ô nhãn không. */
 export const code128Width = (text: string): number => code128Modules(text).length;
 
-/**
- * SVG độc lập. Đơn vị là module; `quiet` module trắng mỗi bên (chuẩn tối thiểu 10).
- * Chiều rộng co theo khung chứa (`preserveAspectRatio="none"` chỉ co theo chiều ngang, vạch vẫn thẳng).
- */
-export function code128Svg(text: string, { height = 40, quiet = 10 }: { height?: number; quiet?: number } = {}): string {
+/** Đường vẽ (`d` của <path>) và khung nhìn của mã vạch; đơn vị là module, `quiet` module trắng mỗi bên. */
+export function code128Path(text: string, { height = 40, quiet = 10 }: { height?: number; quiet?: number } = {}): { d: string; width: number; height: number } {
   const { bars, width } = code128Bars(text);
-  const path = bars.map(({ x, w }) => `M${x + quiet} 0h${w}v${height}h-${w}z`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width + quiet * 2} ${height}" preserveAspectRatio="none" role="img" aria-label="${text.replace(/[&<>"]/g, '')}"><path d="${path}" fill="#000"/></svg>`;
+  return { d: bars.map(({ x, w }) => `M${x + quiet} 0h${w}v${height}h-${w}z`).join(''), width: width + quiet * 2, height };
+}
+
+/**
+ * SVG độc lập. Chiều rộng co theo khung chứa (`preserveAspectRatio="none"` chỉ co theo chiều ngang, vạch vẫn thẳng).
+ */
+export function code128Svg(text: string, options: { height?: number; quiet?: number } = {}): string {
+  const { d, width, height } = code128Path(text, options);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${text.replace(/[&<>"]/g, '')}"><path d="${d}" fill="currentColor"/></svg>`;
 }
