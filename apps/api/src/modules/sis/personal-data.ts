@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, iso } from '../privacy/public/source.js';
+import { declarePersonalData, iso, type EraseResult } from '../privacy/public/source.js';
 
 export const sisData = declarePersonalData({
   key: 'sis',
@@ -18,5 +18,11 @@ export const sisData = declarePersonalData({
     const rows = await tx.query<{ clear: boolean | null; checkedAt: Date }>(sql`
       SELECT clear, checked_at AS "checkedAt" FROM sis.clearance_state WHERE person_id = ${personId}`);
     return { clearance_state: rows.map((r) => ({ ...r, checkedAt: iso(r.checkedAt) })) };
+  },
+  erase: async (tx, personId, scope): Promise<EraseResult> => {
+    if (scope === 'optional') return { deleted: 0, anonymised: 0, kept: 0 };
+    const [{ n }] = (await tx.query<{ n: number }>(sql`
+      WITH d AS (DELETE FROM sis.clearance_state WHERE person_id = ${personId} RETURNING 1) SELECT count(*)::int AS n FROM d`)) as [{ n: number }];
+    return { deleted: n, anonymised: 0, kept: 0 };
   },
 });

@@ -1,5 +1,5 @@
 import { sql } from '../../database/sql.js';
-import { declarePersonalData, EXPORT_LIMIT, iso, type Hold } from '../privacy/public/source.js';
+import { declarePersonalData, EXPORT_LIMIT, iso, type EraseResult, type EraseScope, type Hold } from '../privacy/public/source.js';
 
 type When = Date | string | null;
 
@@ -74,5 +74,30 @@ export const circulationPersonalData = declarePersonalData({
       out.push({ code: 'fee_balance', message: { vi: `Còn nợ phí ${vnd} đ`, en: `${vnd} VND in fees owed` } });
     }
     return out;
+  },
+  erase: async (tx, personId, scope: EraseScope): Promise<EraseResult> => {
+    let anonymised = 0;
+    let deleted = 0;
+    if (scope === 'full') {
+      // Lượt đã trả: bỏ liên kết tới người (CHECK chỉ cho NULL khi đã trả). Lượt chưa trả giữ nguyên.
+      const [a] = await tx.query<{ n: number }>(sql`
+        WITH u AS (UPDATE circulation.loan SET person_id = NULL
+                    WHERE person_id = ${personId} AND returned_at IS NOT NULL RETURNING 1)
+        SELECT count(*)::int AS n FROM u`);
+      anonymised = a?.n ?? 0;
+      const [d] = await tx.query<{ n: number }>(sql`
+        WITH x AS (DELETE FROM circulation.hold WHERE person_id = ${personId} RETURNING 1)
+        SELECT count(*)::int AS n FROM x`);
+      deleted = d?.n ?? 0;
+    }
+    // Còn lại: lượt mượn (tuỳ chọn giữ lịch sử, hoặc chưa trả), sổ phí chỉ thêm, đề nghị vượt mức, thẻ bị chặn;
+    // 'optional' không xoá gì nên đặt trước cũng còn.
+    const [k] = await tx.query<{ n: number }>(sql`
+      SELECT ((SELECT count(*) FROM circulation.loan WHERE person_id = ${personId})
+            + (SELECT count(*) FROM circulation.hold WHERE person_id = ${personId})
+            + (SELECT count(*) FROM circulation.ledger WHERE person_id = ${personId})
+            + (SELECT count(*) FROM circulation.override WHERE person_id = ${personId})
+            + (SELECT count(*) FROM circulation.card_block WHERE person_id = ${personId}))::int AS n`);
+    return { deleted, anonymised, kept: k?.n ?? 0 };
   },
 });

@@ -94,6 +94,24 @@ afterAll(async () => {
 });
 
 describe('Tệp người học, cán bộ', () => {
+  it('Người đã xoá danh tính không được tạo lại hồ sơ từ tệp (docs/dac-ta/phap-ly-vn.md, mục 3.3)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'unilib-privacy-'));
+    writeFileSync(join(dir, 'privacy-key'), 'khoa-thu-nghiem-rat-dai-khong-xoay-0123456789');
+    const before = process.env.SECRETS_DIR;
+    process.env.SECRETS_DIR = dir;
+    try {
+      const { identityHash } = await import('../src/modules/privacy/public/erased.js');
+      await admin.query(`INSERT INTO privacy.erased_identity (tenant_id, code_hash) VALUES ($1, $2)`, [s.id, await identityHash('code', 'SV88')]);
+      const { preview } = await load(csv('SV88,Đã xoá,dai_hoc,CNTT,,,,', 'SV89,Còn học,dai_hoc,CNTT,,,,'));
+      expect(preview.lines.map((l: { status: string }) => l.status)).toEqual(['skip', 'new']);
+      expect(await person('SV88')).toBeUndefined();
+      expect(await person('SV89')).toBeDefined();
+    } finally {
+      if (before === undefined) delete process.env.SECRETS_DIR; else process.env.SECRETS_DIR = before;
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   it('Xem trước không ghi gì; lỗi gắn với dòng; nhập lại cùng tệp không đổi gì', async () => {
     const file = csv(
       'SV10,Lê Thị Mười,dai_hoc,CNTT,MUOI@truong.example,,07/09/2025,30/06/2029',
