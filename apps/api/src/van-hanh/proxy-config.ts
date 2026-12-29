@@ -27,7 +27,7 @@ export function renderCaddyfile(sites: readonly Site[]): string {
         out.push(
           '\t@tep path_regexp tep ^/server/api/core/bitstreams/[0-9a-fA-F-]{36}/content$',
           '\thandle @tep {', '\t\treverse_proxy media-gateway:3000', '\t}',
-          '\t@api {', '\t\tpath /server/* /.well-known/unilib', '\t}',
+          '\t@api {', '\t\tpath /server/* /.well-known/unilib /v1/sushi/r51 /v1/sushi/r51/*', '\t}',
           '\thandle @api {', '\t\treverse_proxy api:3000', '\t}',
           '\thandle {', '\t\trespond 404', '\t}',
         );

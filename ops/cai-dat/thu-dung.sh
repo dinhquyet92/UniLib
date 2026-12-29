@@ -32,10 +32,12 @@ printf 'postgres://thu_app:%s@postgres:5432/unilib' "$apw" > "$tmp/bi-mat/db-app
 printf 'postgres://thu_worker:%s@postgres:5432/unilib' "$wpw" > "$tmp/bi-mat/db-worker-url"
 rand 24 > "$tmp/bi-mat/media-gateway-key"
 rand 24 > "$tmp/bi-mat/auth-failure-key"
+rand 24 > "$tmp/bi-mat/privacy-key"
 cat > "$tmp/bien.env" <<ENV
 UNILIB_TAG=dev
 DATABASE_TLS=off
 DATA_DIR=$tmp/du-lieu
+BULK_HOST_DIR=$tmp/du-lieu/xuat
 SECRETS_DIR=$tmp/bi-mat
 POSTGRES_PASSWORD=$pgpw
 S3_ADMIN_KEY=$s3k
@@ -48,6 +50,7 @@ chmod 755 "$tmp" "$tmp/bi-mat"; chmod 644 "$tmp"/bi-mat/*   # ảnh chạy UID 1
 
 echo "== kho dữ liệu"
 mkdir -p "$tmp/du-lieu"/{opensearch,seaweedfs}; chmod -R 777 "$tmp/du-lieu"   # thử: UID trong ảnh khác nhau
+install -d -o 10001 -g 10001 -m 700 "$tmp/du-lieu/xuat"   # BULK_DIR: chủ là UID của worker, quyền 0700 (gói xuất hàng loạt)
 dc up -d --wait postgres opensearch seaweedfs valkey clamav
 
 echo "== CSDL: baseline, migration, tài khoản"
@@ -91,6 +94,8 @@ for sv in api media-gateway web admin; do
 done
 sleep 5
 if dc logs worker 2>&1 | grep -q "đang chạy"; then ok "worker đang chạy việc nền"; else bad "worker chưa chạy"; dc logs --tail 20 worker; fi
+# BULK_DIR: tuyệt đối, ghi được, đúng 0700 (điều kiện của prepareJobDir)
+if dc exec -T worker node -e "const f=require('fs');const s=f.statSync(process.env.BULK_DIR);if(!s.isDirectory()||(s.mode&0o077))process.exit(1);f.mkdirSync(process.env.BULK_DIR+'/thu',{mode:0o700});f.rmdirSync(process.env.BULK_DIR+'/thu')"; then ok "BULK_DIR của worker: thư mục 0700, ghi được"; else bad "BULK_DIR của worker sai quyền hoặc không ghi được"; fi
 
 echo "== API nhận ra trường mới qua tên miền"
 code=$(docker run --rm --network "$net" curlimages/curl -s -o /dev/null -w '%{http_code}' -H 'Host: kho.lib.thu.example' http://api:3000/.well-known/unilib 2>/dev/null || echo 000)

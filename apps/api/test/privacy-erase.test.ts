@@ -54,6 +54,12 @@ async function leaver(school: School) {
   await admin.query(`INSERT INTO circulation.ledger (tenant_id, person_id, kind, amount) VALUES ($1, $2, 'fine', 5000), ($1, $2, 'payment', -5000)`, [school.id, p.id]);
   await admin.query(`INSERT INTO notification.message (tenant_id, person_id, template, status, finished_at) VALUES ($1, $2, 'due_soon', 'sent', now())`, [school.id, p.id]);
   await admin.query(`INSERT INTO engagement.shelf (tenant_id, person_id, name) VALUES ($1, $2, 'Để đọc')`, [school.id, p.id]);
+  // Một yêu cầu liên thư viện đã đóng và một yêu cầu chưa ai xử lý.
+  await admin.query(
+    `INSERT INTO ill.request (tenant_id, role, kind, state, person_id, title, note, request_key, closed_at)
+     VALUES ($1, 'borrower', 'loan', 'requested', $2, 'Sách A', 'ghi chú riêng', $3, NULL), ($1, 'borrower', 'loan', 'requested', $2, 'Sách B', NULL, $4, NULL)`,
+    [school.id, p.id, `k1${randomUUID().slice(0, 12)}`, `k2${randomUUID().slice(0, 12)}`]);
+  await admin.query(`UPDATE ill.request SET state = 'cancelled', reason = 'huỷ', closed_at = now() WHERE tenant_id = $1 AND person_id = $2 AND title = 'Sách A'`, [school.id, p.id]);
   return p;
 }
 /** Người đã rời trường không đăng nhập được: thủ thư ghi giúp tại quầy. */
@@ -117,6 +123,8 @@ describe('Xoá dữ liệu cá nhân', () => {
     expect(await count(`SELECT count(*) AS n FROM notification.message WHERE person_id = $1`, p.id)).toBe(0);
     expect(await count(`SELECT count(*) AS n FROM circulation.ledger WHERE person_id = $1`, p.id)).toBe(2); // giữ
     expect(await count(`SELECT count(*) AS n FROM circulation.loan WHERE person_id = $1`, p.id)).toBe(0);
+    expect(await count(`SELECT count(*) AS n FROM ill.request WHERE person_id = $1`, p.id)).toBe(0); // liên thư viện: đã bỏ liên kết
+    expect(await count(`SELECT count(*) AS n FROM ill.request WHERE person_id IS NULL AND anonymized_at IS NOT NULL AND note IS NOT NULL AND tenant_id = $1`, a.id)).toBe(0); // lời ghi đã xoá
     expect(await count(`SELECT count(*) AS n FROM privacy.erased_identity WHERE tenant_id = $1`, a.id)).toBeGreaterThan(0);
     // Người khác cùng trường và người trường khác còn nguyên.
     for (const keep of [other, foreign]) {
