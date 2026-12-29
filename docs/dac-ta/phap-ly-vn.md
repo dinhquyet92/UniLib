@@ -265,16 +265,16 @@ Theo cách đợt A đã chọn: thêm **tệp mới**, không sửa tệp lư�
 
 | Tệp mới | Thay đổi |
 |---|---|
-| `33-thesis-compliance.sql` (schema `repository`) | `restriction` (biểu ghi, loại, căn cứ, số văn bản, xét lại, gỡ lúc, gỡ bởi; một hạn chế còn hiệu lực mỗi biểu ghi). `publication_rule`, `open_period`, `similarity_check`, `unit_reviewer`. `ALTER`: `submission.admission_notice_on`, `submission_target.unit_review`, nới `submission_state_check` thêm `unit_review`. Trigger trên `catalog.instance` |
+| `31-thesis-compliance.sql` (schema `repository`) | `restriction` (biểu ghi, loại, căn cứ, số văn bản, xét lại, gỡ lúc, gỡ bởi; một hạn chế còn hiệu lực mỗi biểu ghi). `publication_rule`, `open_period`, `similarity_check`, `unit_reviewer`. `ALTER`: `submission.admission_notice_on`, `submission_target.unit_review`, nới `submission_state_check` thêm `unit_review`. Trigger trên `catalog.instance` |
 | `37-licence-exception.sql` (schema `access`) | `licence_exception` (loại, người và ngày tra thị trường, số bản, người duyệt); trigger trên `access.policy` chặn mở khi còn hạn chế |
 | `90-privacy.sql` | `request` (loại, trạng thái, `ack_due_at`, `due_at`, `extended_until`, người nhận, người duyệt, lý do, số dòng theo nguồn, `version`); `request_event`, `consent_event`, `incident_event` chỉ thêm, dùng `platform.reject_change()`; `retention_rule`; `incident`; `erased_identity` (`code_hash bytea` 32 byte). `ALTER`: `digital_loan.person_id` được `NULL` **chỉ khi** đã đóng, `booking.person_id` được `NULL` **chỉ khi** hết hiệu lực |
 | `92-compliance.sql` | `standard` (văn bản, chỉ số, ngưỡng, áp dụng từ, người xác nhận), `facility`, `internal_collection`, `report` (ảnh chụp, SHA-256; đã chốt thì không sửa), `delivery`, `delivery_item`, `thesis_deposit` |
 
-- 33, 37, 90, 92 không trùng số các đợt khác đã ghi trong đặc tả (17, 21, 22, 32, 36, 41, 44, 46, 49, 81); 95 giữ cho liên trường. Lúc gộp nếu trùng thì lấy số trống kế tiếp. Tệp 37 tạo ở E3 (trigger), E4 thêm bảng.
+- 31 (đổi từ 33 vì đợt B lấy 33, 34), 37, 90, 92 không trùng số các đợt khác đã ghi trong đặc tả (17, 21, 22, 32, 36, 41, 44, 46, 49, 81); 95 giữ cho liên trường. Lúc gộp nếu trùng thì lấy số trống kế tiếp. Tệp 37 tạo ở E3 (trigger), E4 thêm bảng.
 - Mọi bảng có `tenant_id`, khoá chính, khoá ngoại và khoá duy nhất gồm `tenant_id`; không tự gọi `protect` hay `GRANT`, không thêm hàm `SECURITY DEFINER`.
 - Bảng `request`, `consent_event` cần cả bạn đọc lẫn người phụ trách đọc nên dùng policy chung của trường, mã lọc `person_id`; bài thử gọi chéo người là bắt buộc.
 - **Migration** mỗi PR một tệp, số **kế tiếp lúc gộp**, kiểu mở rộng, không sửa `baseline.sql`. Nới `CHECK` theo ví dụ 2 của [hướng dẫn](../database/migrations/README.md); `DROP NOT NULL` được phép. Bản cũ chưa hiểu `NULL` hay `unit_review` nên việc nền ẩn danh và cờ duyệt theo khoa chỉ bật sau khi mọi máy lên bản mới.
-- `verify/` có tệp cùng số 33, 37, 90, 92: hai trường cùng có dữ liệu; chỉ thêm không sửa được; chính sách của tài liệu hạn chế không mở được bằng SQL; `hidden` không công bố được; lượt mượn số đang mở không mất người.
+- `verify/` có tệp cùng số 31, 37, 90, 92: hai trường cùng có dữ liệu; chỉ thêm không sửa được; chính sách của tài liệu hạn chế không mở được bằng SQL; `hidden` không công bố được; lượt mượn số đang mở không mất người.
 
 ## 6. Tác động tới LMS và DSpace
 
@@ -367,7 +367,7 @@ Mỗi pull request dưới khoảng 800 dòng, không tính bài thử; vượt 
 
 **Đã làm (E3, 2026-12-29):**
 
-- Lược đồ 33 (`repository.restriction`, `publication_rule`, `open_period`, cột `submission.admission_notice_on`), 37 (trigger) và migration 0032. CSDL tự từ chối mở quyền đọc khi còn hạn chế và tự từ chối công khai biểu ghi `hidden`, kể cả khi thao tác từ biên mục; dòng hạn chế không xoá được.
+- Lược đồ 31 (`repository.restriction`, `publication_rule`, `open_period`, cột `submission.admission_notice_on`), 37 (trigger) và migration 0032. CSDL tự từ chối mở quyền đọc khi còn hạn chế và tự từ chối công khai biểu ghi `hidden`, kể cả khi thao tác từ biên mục; dòng hạn chế không xoá được.
 - Hạn chế công bố: người nộp đề nghị, giảng viên hướng dẫn xác nhận, người có vai trò `repository_restricted` quyết. Đặt hạn chế thì đóng quyền đọc, phiên đọc và rút biểu ghi trong cùng giao dịch. Gỡ cần hai người và không tự mở lại. Quá ngày xét lại chỉ nhắc. Nút "Ngừng phát và báo người phụ trách" ẩn biểu ghi, thu hồi khoá tệp, không xoá, hẹn xét lại sau 7 ngày; gỡ hạn chế thì khoá tệp dùng lại được.
 - Hỏi bí mật nhà nước trước khi có ô nhập nhan đề; trả lời "có" thì không tạo bản nộp.
 - Tài liệu `hidden` không lộ nhan đề hay byte nào ở OAI, REST, API công khai, tìm kiếm và chỉ mục, toàn văn, trích dẫn, trợ lý, trang tài liệu, sơ đồ trang và feed, đề mục, webhook, màn hình quầy, học liệu, thống kê; `restriction.test.ts` quét mọi endpoint GET. Nhân viên không có vai trò thấy "Tài liệu hạn chế" hoặc "Đề tài hạn chế".
