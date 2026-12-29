@@ -341,4 +341,6 @@ Mỗi commit một việc, thông điệp tiếng Việt, ví dụ: "Authority: 
 
 **Đã làm:** chỉ có tài liệu này. **Chưa có mã.** Không có bảng, API, màn hình nào của đặc tả này tồn tại; những gì mục 3.3.1 và 3.4 nêu là hiện trạng đã kiểm trong mã (`catalog.authority`, `eresource.*`, `circulation.transfer`).
 
+**Đã làm (authority, PR 2 và 3):** tầng `22-authority.sql`, migration 0021, vai trò `authority_manager`, API `/v1/authority`, gộp có xem trước và hoàn tác 30 ngày, nối tên chuẩn trong biểu ghi, màn hình `/authority` và `/authority/gop`. Chưa có: nối lại hàng loạt, tuỳ chọn đổi tên hiển thị khi gộp, màn hình khung phân loại (đã có bảng), PR 7.
+
 **Chưa làm:** toàn bộ mục 3 đến 5 (6 PR trong mục 9 và PR 7 tuỳ chọn); NCIP và ISO 18626; ILL giữa các trường cùng hệ thống (chờ `lien-truong.md`); thu phí ILL qua sổ cái; SAML/Shibboleth; OpenURL resolver và biểu mẫu web; SUSHI; tải tệp hợp đồng quét; email nhắc hết hạn theo vai trò; PDF máy chủ và máy in nhãn nhiệt; mẫu nhãn dùng chung theo trường; thêm `kind` authority; xác minh các nguồn ở mục 2 ("chưa xác minh"); giữ chỗ số và cờ ở `chia-thread.md` do người điều phối.
