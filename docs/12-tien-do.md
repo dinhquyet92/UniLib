@@ -1,12 +1,12 @@
 # 12. Tiến độ và việc tiếp theo
 
-Cập nhật: 25/12/2026. Tệp này là bảng tóm tắt, do người điều phối cập nhật khi gộp `develop` vào `main`; nhánh tính năng không sửa ([quy trình](quy-trinh-song-song.md)). Chi tiết "đã làm, chưa làm" nằm ở tài liệu của từng phần.
+Cập nhật: 31/12/2026, khi đưa `develop` (đến PR #67) vào `main`. Tệp này là bảng tóm tắt, do người điều phối cập nhật khi gộp `develop` vào `main`; nhánh tính năng không sửa ([quy trình](quy-trinh-song-song.md)). Chi tiết "đã làm, chưa làm" nằm ở tài liệu của từng phần.
 
-**Đang ở đâu:** phần mềm của giai đoạn 1 đến 3 đã viết xong và kiểm bằng dữ liệu giả: kho số, tìm kiếm, đọc online, LMS, luận văn, học liệu, mượn trả (kể cả liên cơ sở, mất mạng, trạm tự mượn, kiểm kê), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, mua bổ sung, thống kê kiểm định, trợ lý AI. Lược đồ CSDL **đã đóng băng** (25/12/2026): đổi `docs/database/schema/` phải kèm migration ([cách làm](database/migrations/README.md)). Chưa cài ở trường nào; mọi tích hợp với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) chưa thử. Giai đoạn 4 (liên trường, di động) chưa có đặc tả viết ra, chờ có trường dùng thật.
+**Đang ở đâu:** phần mềm của giai đoạn 1 đến 3 đã viết xong và kiểm bằng dữ liệu giả: kho số, tìm kiếm, đọc online, LMS, luận văn, học liệu, mượn trả (kể cả liên cơ sở, mất mạng, trạm tự mượn, kiểm kê), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, mua bổ sung, thống kê kiểm định, trợ lý AI. Lược đồ CSDL **đã đóng băng** (25/12/2026): đổi `docs/database/schema/` phải kèm migration ([cách làm](database/migrations/README.md)). Chưa cài ở trường nào; mọi tích hợp với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) chưa thử. Từ 27/12 đến 29/12 đã gộp thêm bảo vệ nội dung số, đọc offline và các đợt của [plan hoàn thiện](ke-hoach/hoan-thien.md) (A đến F, giao diện G0 đến G2); nhiều tính năng mới nằm sau cờ theo trường, mặc định tắt, nhất là đợt E chờ pháp chế duyệt. Giai đoạn 4 (liên trường, di động) chưa có đặc tả viết ra, chờ có trường dùng thật.
 
 **Bắt đầu từ đâu:** đọc [quy trình làm song song](quy-trinh-song-song.md), [kế hoạch](ke-hoach/giai-doan-2-4.md) và tài liệu của phần định sửa; tách nhánh từ `develop` mới nhất. Tài liệu từng tính năng mới ở `docs/dac-ta/`.
 
-**Kiểm tra:** `pnpm kiem-tra`, kết quả ghi ở từng pull request. Nếu bước trọn luồng báo SeaweedFS hết chỗ tạo vùng chứa, `docker compose rm -sfv seaweedfs` rồi `docker compose up -d --wait`. Bài của `ops/` (sao lưu, migration, PgBouncer, đo vết) chưa nằm trong `pnpm kiem-tra`, chạy riêng khi đổi mã hay lược đồ ([tài liệu vận hành](dac-ta/van-hanh.md)).
+**Kiểm tra:** `pnpm kiem-tra`, kết quả ghi ở từng pull request; trước pull request từ `develop` vào `main` chạy thêm `pnpm kiem-tra --day-du`. Nếu bước trọn luồng báo SeaweedFS hết chỗ tạo vùng chứa, `docker compose rm -sfv seaweedfs` rồi `docker compose up -d --wait`. Bài của công cụ migration và lấy lại một trường chạy trong `--day-du`; các bài khác của `ops/` (sao lưu, PgBouncer, đo vết) vẫn chạy riêng khi đổi mã hay lược đồ ([tài liệu vận hành](dac-ta/van-hanh.md)).
 
 | Giai đoạn | Trạng thái | Còn lại |
 |---|---|---|
@@ -17,6 +17,8 @@ Cập nhật: 25/12/2026. Tệp này là bảng tóm tắt, do người điều 
 | 2C. SIP2, tự mượn, kiểm kê, mất mạng | Xong phần mềm ([inventory](dac-ta/inventory.md), [offline-desk](dac-ta/offline-desk.md)) | Thử với thiết bị thật |
 | 3. Mua bổ sung, thống kê kiểm định, trợ lý AI | Xong ([acquisition](dac-ta/acquisition.md), [eresource](dac-ta/eresource.md), [analytics](dac-ta/analytics.md), [assistant](dac-ta/assistant.md)) | Thử với mô hình AI thật |
 | Vận hành | Đo đạc, tải, sao lưu, migration, PgBouncer đã có công cụ ([van-hanh](dac-ta/van-hanh.md)) | Cài thật, đo trên máy chủ thật |
+| Bảo vệ nội dung số, đọc offline | Xong ([bao-ve-noi-dung](dac-ta/bao-ve-noi-dung.md), [doc-offline](dac-ta/doc-offline.md)); đọc offline sau cờ `offline_reading` | Thử Safari, iOS, Firefox thật; WSO2 thật cho bước xác thực thiết bị |
+| Hoàn thiện thành thư viện số tiêu chuẩn: đợt A đến F, giao diện G0 đến G2 | Xong phần mềm ([plan](ke-hoach/hoan-thien.md)); nhiều phần sau cờ mặc định tắt | Pháp chế duyệt đợt E; thử OpenAIRE, Scholar, EZproxy, máy in nhãn, thiết bị SIP2 thật; mục "Chưa làm" của từng đặc tả |
 | 4. Liên trường, di động | Chưa làm, đặc tả chưa viết | T14: mở khi có trường thứ hai hoặc nhu cầu thật |
 
 ## 12.1. Đã làm
@@ -54,6 +56,15 @@ Cập nhật: 25/12/2026. Tệp này là bảng tóm tắt, do người điều 
 | Quầy mượn trả khi mất mạng | `apps/admin/src/lib/offline`, `modules/circulation/offline.ts` | [offline-desk](dac-ta/offline-desk.md). Chưa gia hạn, thu phí khi mất mạng |
 | Trợ lý AI: hỏi đáp trên học liệu, trợ lý biên mục, lọc quyền trước truy xuất | `modules/assistant`, `packages/ai-eval`, `apps/web` (`/tro-ly`), `apps/admin` (`/tro-ly-bien-muc`) | [assistant](dac-ta/assistant.md), [assistant-ung-dung](dac-ta/assistant-ung-dung.md). Mới thử với mô hình giả |
 | Đo đạc, tải, sao lưu, migration, PgBouncer; lược đồ đóng băng | `ops/`, `tests/`, `packages/telemetry`, `docs/database/migrations` | [van-hanh](dac-ta/van-hanh.md) |
+| Phát ảnh trang mã hoá cho tài liệu được bảo vệ, khoá theo từng tài liệu | `apps/file-processor`, `modules/repository/page-render.ts`, `apps/media-gateway`, `apps/web` | [bao-ve-noi-dung](dac-ta/bao-ve-noi-dung.md) |
+| Đọc offline: đệm mã hoá theo thiết bị | `modules/access`, `apps/media-gateway`, `apps/web/src/lib/offline` | [doc-offline](dac-ta/doc-offline.md). Cờ `offline_reading` mặc định tắt |
+| Giao diện dùng chung (G0 đến G2): gói `@unilib/ui`, token, menu gom nhóm, mẫu trang; tiếng Anh cho cổng bạn đọc (`/en`) | `packages/ui`, `apps/admin`, `apps/web/src/i18n` | [giao-dien-thong-nhat](dac-ta/giao-dien-thong-nhat.md) |
+| Đợt A, kho tài liệu chuẩn: duyệt kho, facets, giấy phép, `oai_openaire`, sitemap, RSS, Highwire, yêu cầu bản sao | `modules/repo-*`, `modules/copy-request`, `modules/integration`, `apps/web` | [repo-chuan](dac-ta/repo-chuan.md) và ba tệp `repo-chuan-*` |
+| Đợt B, bảo quản và thống kê: kiểm toàn vẹn tệp, lượt dùng COUNTER, SUSHI, sửa và nhập/xuất hàng loạt | `modules/preservation`, `modules/analytics`, `modules/bulk-edit`, `modules/bulk-transfer`, `apps/admin` | [bao-quan-thong-ke](dac-ta/bao-quan-thong-ke.md). Cờ `preservation`, `sushi` |
+| Đợt C, cài đặt: Dockerfile, compose cho máy ảo 8 GB, `unilib-admin`, runbook, bảng biến môi trường, OCR bằng worker ngoài container | `ops/cai-dat`, `packages/ops`, `apps/api/src/van-hanh` | [cai-dat-van-hanh](dac-ta/cai-dat-van-hanh.md), [cài đặt](van-hanh/cai-dat.md). Chưa có alert, dashboard |
+| Đợt D, API công khai: lỗi RFC 9457, OpenAPI và SDK, giới hạn tốc độ, token máy, nhật ký thao tác, SIP2 chặn thẻ và thu phí | `modules/openapi`, `modules/rate-limit`, `modules/public-api`, `modules/audit` | [api-cong-khai](dac-ta/api-cong-khai.md). Giới hạn tốc độ mặc định chỉ đo |
+| Đợt E, pháp lý Việt Nam: Dữ liệu của tôi, xoá và ẩn danh, hạn chế công bố luận văn, duyệt theo khoa, báo cáo theo thông tư, gói gửi Thư viện Quốc gia | `modules/privacy`, `modules/compliance` | [phap-ly-vn](dac-ta/phap-ly-vn.md). Cờ mặc định tắt, chờ pháp chế duyệt |
+| Đợt F1 và F2: tạp chí định kỳ, nhà cung cấp, quỹ, hoá đơn, đề nghị mua; liên thư viện, in nhãn, authority, hợp đồng CSDL | `modules/serial`, `modules/invoice`, `modules/suggestion`, `modules/ill`, `modules/label`, `modules/catalog/authority`, `modules/eresource/erm.module.ts` | [serials-bo-sung](dac-ta/serials-bo-sung.md), [ill-nhan-authority](dac-ta/ill-nhan-authority.md) |
 
 ## 12.2. Chưa làm, theo thứ tự đề xuất
 
@@ -65,8 +76,8 @@ Thứ tự và cách chia ở [kế hoạch giai đoạn 2 đến 4](ke-hoach/gi
 Từ các phần mới (chi tiết ở mục "Chưa làm" của từng tài liệu trong `docs/dac-ta/`):
 
 - Trợ lý AI: nhà cung cấp mô hình thật, vector cho toàn bộ biểu ghi, bộ đánh giá do thủ thư gán nhãn.
-- Thống kê: đếm lượt tải tệp và xem trang cho báo cáo COUNTER.
-- SIP2 và tự mượn: PIN bạn đọc, lệnh SIP2 còn thiếu (chặn thẻ, nộp phí, đặt trước), màn hình gắn thẻ RFID, đóng gói cầu nối để cài.
+- Thống kê: SUSHI client cho cơ sở dữ liệu mua, đăng ký COUNTER Registry ([bao-quan-thong-ke](dac-ta/bao-quan-thong-ke.md)).
+- SIP2 và tự mượn: PIN bạn đọc, lệnh SIP2 15 và 65 (chờ tài liệu của hãng máy), màn hình gắn thẻ RFID, đóng gói cầu nối để cài.
 - Đồng bộ đào tạo: `ApiFeed` khi có tài liệu API; giới hạn tốc độ `requests_per_s`; báo cho `sis_admin` khi một lần đồng bộ bị chặn.
 - Đặt phòng: thư nhắc lịch, đóng phòng theo lịch nghỉ, tự đánh dấu không đến.
 - Thanh toán: đọc sao kê `.xlsx`, tự lấy sao kê qua API ngân hàng, thư báo đã ghi nhận tiền.
@@ -77,6 +88,7 @@ Việc nhỏ còn nợ:
 
 - Tải logo, biểu tượng trình duyệt và ảnh trang chủ ở màn hình nhận diện (cần chuyển SVG sang PNG sau khi quét, [mục 9.4](09-nhieu-truong.md#94-nhận-diện-thương-hiệu)).
 - Chưa có hạn mức gọi riêng cho IP của LMS, đặt ở hạ tầng khi có IP.
+- Tài liệu cũ cần rà theo [plan hoàn thiện, mục 9](ke-hoach/hoan-thien.md#9-việc-cho-người-điều-phối-khi-gộp): `docs/05-bao-mat.md` và `docs/dac-ta/analytics.md` còn dẫn TT 01/2024; `docs/03-du-lieu.md` mục 3.4 nói lượt mượn số được ẩn danh nhưng mã chưa làm; ghi mục 3 của plan vào [chia thread](ke-hoach/chia-thread.md).
 - Luận văn: GVHD và thủ thư chưa mở được toàn văn khi duyệt; chưa có email báo đổi trạng thái; loại nhận nộp (`repository.submission_target`) phải thêm bằng SQL ([mục 13.8](13-nop-duyet-luan-van.md#138-chưa-làm)).
 
 ## 12.3. Chưa thử với hệ thống thật
