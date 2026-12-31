@@ -301,6 +301,19 @@ async function pagesMode({ paged, visitor, shot, sql, url }) {
       window.__blobs.delete(address);
       revoke(address);
     };
+    // Ghi vài byte đầu của mọi phản hồi mà trang nhận qua fetch. Thân lấy qua `response.body()` của Playwright có thể rỗng
+    // khi trang đọc phản hồi thành blob (đã gặp với Chrome 153), nên kiểm nội dung ảnh trang bằng bản ghi này.
+    window.__fetched = [];
+    const original = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      const copy = response.clone();
+      copy.arrayBuffer().then(
+        (body) => window.__fetched.push({ url: response.url, status: response.status, type: response.headers.get('content-type') ?? '', head: String.fromCharCode(...new Uint8Array(body.slice(0, 8))), size: body.byteLength }),
+        () => {}, // bị huỷ giữa chừng (ra khỏi cửa sổ trang): không có gì để khám
+      );
+      return response;
+    };
   });
   const answers = [];
   let bearer = '';
@@ -459,8 +472,12 @@ async function pagesMode({ paged, visitor, shot, sql, url }) {
   const images = all.filter(({ url: address }) => /\/v1\/page\/\d+$/.test(address) && !address.includes('?'));
   const good = images.filter(({ status }) => status === 200);
   assert.ok(good.length >= 8, `phải có ảnh trang trong ghi nhận mạng, thấy ${good.length}`);
-  assert.ok(good.every(({ type, head }) => type.includes('image/webp') && head.startsWith('RIFF')));
-  assert.deepEqual(all.filter(({ head }) => head.startsWith('%PDF')).map(({ url: address }) => address), [], 'không được có phản hồi PDF nào');
+  const fetched = await reader.evaluate(() => window.__fetched);
+  const received = fetched.filter(({ url: address, status }) => /\/v1\/page\/\d+$/.test(address) && status === 200);
+  assert.ok(received.length >= 8, `trang phải nhận được ảnh trang, thấy ${received.length}`);
+  const notWebp = received.filter(({ type, head }) => !(type.includes('image/webp') && head.startsWith('RIFF')));
+  assert.deepEqual(notWebp.map(({ url: address, type, size }) => `${address} ${type} ${size}`), [], 'mọi ảnh trang phải là WebP');
+  assert.deepEqual([...all, ...fetched].filter(({ head }) => head.startsWith('%PDF')).map(({ url: address }) => address), [], 'không được có phản hồi PDF nào');
   assert.deepEqual(reader.errors, []);
   console.log('Ảnh trang: cửa sổ ±2, không PDF trên đường truyền, /v1/content bị chặn, blob: được nhả, chế độ văn bản đọc ra chữ');
 }
