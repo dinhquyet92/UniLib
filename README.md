@@ -2,7 +2,7 @@
 
 Hệ thống thư viện số cho các trường đại học, một bản cài phục vụ nhiều trường với nhận diện và dữ liệu riêng: tìm kiếm hợp nhất, kho tài liệu nội sinh, mượn trả, học liệu theo học phần, tích hợp sẵn với LMS và quản lý đào tạo.
 
-**Trạng thái:** phần mềm của giai đoạn 1 đến 3 đã viết xong, chạy được trên máy phát triển và đã kiểm bằng dữ liệu giả; chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Gồm đăng nhập riêng từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, kho số và [trình đọc PDF online](#đọc-online), OCR toàn văn, biên mục, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), nộp luận văn, học liệu theo học phần, mượn trả bản in (liên cơ sở, trạm tự mượn qua SIP2, kiểm kê, quầy khi mất mạng), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, đặt phòng, mua bổ sung, thống kê kiểm định và trợ lý AI. Lược đồ CSDL đã đóng băng: đổi lược đồ phải kèm migration. Chưa thử với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) nên chưa dùng thật được; liên trường và ứng dụng di động (giai đoạn 4) chưa làm. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
+**Trạng thái:** phần mềm của giai đoạn 1 đến 3 đã viết xong, chạy được trên máy phát triển và đã kiểm bằng dữ liệu giả; chưa cài ở trường nào ([tiến độ](docs/12-tien-do.md)). Gồm đăng nhập riêng từng trường qua OpenID Connect (thử với WSO2 7.1), tìm kiếm, kho số và [trình đọc PDF online](#đọc-online), OCR toàn văn, biên mục, [giao diện tương thích DSpace và OAI-PMH cho LMS](docs/08-tuong-thich-dspace.md), nộp luận văn, học liệu theo học phần, mượn trả bản in (liên cơ sở, trạm tự mượn qua SIP2, kiểm kê, quầy khi mất mạng), thông báo và webhook, không nợ cho phần mềm đào tạo, thu phí bằng VietQR, đặt phòng, mua bổ sung, thống kê kiểm định và trợ lý AI. Từ 27/12/2026 có thêm: phát ảnh trang mã hoá cho tài liệu được bảo vệ, đọc offline có đệm mã hoá, kho tài liệu chuẩn (duyệt kho, giấy phép, `oai_openaire`, SEO, yêu cầu bản sao), bảo quản tệp và thống kê lượt dùng COUNTER kèm SUSHI, API công khai (OpenAPI, giới hạn tốc độ, token máy, nhật ký thao tác), các yêu cầu pháp lý Việt Nam (Dữ liệu của tôi, xoá và ẩn danh, hạn chế công bố luận văn, báo cáo theo thông tư), tạp chí định kỳ và hoá đơn, liên thư viện, authority, giao diện dùng chung và tiếng Anh cho cổng bạn đọc, cùng bộ [cài đặt](docs/van-hanh/cai-dat.md) cho máy ảo. Lược đồ CSDL đã đóng băng: đổi lược đồ phải kèm migration. Chưa thử với hệ thống thật của trường (WSO2, phần mềm đào tạo, ngân hàng, thiết bị SIP2/RFID, mail server, mô hình AI) nên chưa dùng thật được; liên trường và ứng dụng di động (giai đoạn 4) chưa làm. Xây mới hoàn toàn, không thay thế phần mềm thư viện nào.
 
 **Kiến trúc trong một câu:** modular monolith NestJS trên PostgreSQL, tệp lưu ở SeaweedFS, toàn bộ giao diện bằng Next.js, chỉ tách riêng phần xử lý tệp, phát nội dung số và cầu nối thiết bị.
 
@@ -28,6 +28,8 @@ Hệ thống thư viện số cho các trường đại học, một bản cài 
 | [16. OCR và tìm trong toàn văn](docs/16-ocr-toan-van.md) | Bộ xử lý tệp cách ly, OCR tiếng Việt, làm sạch PDF, chỉ mục trang | Backend, DevOps, thư viện |
 | [17. Tìm kiếm và nhập liệu](docs/17-tim-kiem-nhap-lieu.md) | Gợi ý khi gõ, lọc theo khoa, trích dẫn, nhập bảng tính kèm ZIP, nhận diện, bộ sưu tập | Backend, frontend, thủ thư |
 | [18. Các việc nhỏ còn nợ](docs/18-viec-nho-con-no.md) | Gỡ nhật ký cũ, hạn mức dung lượng, tài khoản chưa khớp, phân quyền và đăng nhập cho quản trị trường | Backend, frontend, quản trị trường |
+| [Cài đặt](docs/van-hanh/cai-dat.md), [runbook](docs/van-hanh/runbook.md), [biến môi trường](docs/van-hanh/bien-moi-truong.md) | Cài trên máy ảo, tạo trường bằng `unilib-admin`, xử lý sự cố, mọi biến môi trường | DevOps |
+| [Plan hoàn thiện](docs/ke-hoach/hoan-thien.md) | Các đợt A đến F và giao diện G0 đến G2, thứ tự, điểm dễ conflict | Mọi người viết mã |
 | [Quy trình làm song song](docs/quy-trinh-song-song.md) | Thêm tính năng ở đâu để không conflict, các bước tới lúc gộp | Mọi người viết mã |
 | [Kế hoạch giai đoạn 2 đến 4](docs/ke-hoach/giai-doan-2-4.md) | Thứ tự việc, chia thread, hợp đồng giữa các phần | Mọi người |
 
@@ -57,6 +59,10 @@ Bài thử tự tạo CSDL riêng từ `docs/database/schema/` rồi xoá. Để
 pnpm build && PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=postgres scripts/thu-chay.sh
 ```
 
+## Cài đặt
+
+Cài trên máy ảo bằng Docker Compose, PostgreSQL ở máy riêng: làm theo [hướng dẫn cài đặt](docs/van-hanh/cai-dat.md). Tạo trường bằng lệnh `unilib-admin tenant create` (mục 6 của hướng dẫn); `docs/database/seed-truong-dau-tien.sql` vẫn dùng được trên máy phát triển nhưng không chạy lại được. Khoá bọc ảnh trang `content-kek-<v>.key` và khoá đệm đọc offline `content-cache-<v>.key` nằm trong thư mục bí mật của media-gateway; đổi khoá theo [runbook](docs/van-hanh/runbook.md), giữ tệp cũ. Danh sách đủ biến môi trường ở [bảng biến môi trường](docs/van-hanh/bien-moi-truong.md); bảng dưới đây chỉ là các biến của phần đọc online.
+
 ## Đọc online
 
 Ngoài API và cổng web, phần đọc online cần kho tệp SeaweedFS, máy quét ClamAV (đều có trong `compose.yaml`) và `apps/media-gateway`. Với mỗi trường:
@@ -83,7 +89,7 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 
 ## Kết nối LMS
 
-1. Thêm tên miền kho vào `tenancy.domain` với `app = 'repo'` (lệnh tạo trường đầu tiên đã thêm `kho.<tên miền>`), và cho proxy chia đường theo [mục 8.2](docs/08-tuong-thich-dspace.md#82-địa-chỉ-và-cấu-hình).
+1. Thêm tên miền kho vào `tenancy.domain` với `app = 'repo'` (`unilib-admin tenant create` và bản seed trường đầu tiên đều đã thêm `kho.<tên miền>`), và cho proxy chia đường theo [mục 8.2](docs/08-tuong-thich-dspace.md#82-địa-chỉ-và-cấu-hình).
 2. Khi có tiền tố handle đã đăng ký thì đặt `tenancy.tenant.handle_prefix`; worker tự cấp handle cho tài liệu đã công bố. Chưa có tiền tố thì LMS vẫn dùng được, chỉ OAI-PMH là trống. Đừng tự nghĩ ra tiền tố, vì handle đã phát đi thì không đổi được.
 3. Phía LMS đặt ba địa chỉ ở cùng mục 8.2.
 
@@ -110,7 +116,7 @@ node apps/api/dist/ingest.js --truong <mã trường> --bieu-ghi <mã biểu ghi
 | `packages/auth/` | Phiên đăng nhập dùng chung cho cổng bạn đọc và ứng dụng thủ thư |
 | `packages/test-idp/` | Máy chủ định danh giả, chỉ cho bài thử |
 | `scripts/wso2-dev.mjs` | Cấu hình một WSO2 trống trên máy phát triển |
-| `docs/database/seed-truong-dau-tien.sql` | Tạo trường đầu tiên với phong cách A |
+| `docs/database/seed-truong-dau-tien.sql` | Tạo trường đầu tiên với phong cách A trên máy phát triển (không chạy lại được; cài thật dùng `unilib-admin`) |
 
 ## CI
 
